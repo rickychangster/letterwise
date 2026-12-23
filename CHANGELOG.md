@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-23
+
+### Fixed (found by running the iOS app in the iPhone Simulator)
+- On phones with a notch or Dynamic Island, scrolled content and dialogs no longer go under the clock: an opaque strip covers the status bar, and dialogs stay inside the safe area.
+- Opening Settings focuses its heading instead of the first picker, which iOS was popping open by itself.
+- After "Delete everything", the open Settings shows the reminder off straight away, and old messages are cleared when Settings reopens.
+- A looked-up word now counts as soon as you move to another tab or open Settings, not only at the next look-up.
+- The reminder confirmation uses the same clock format as the time picker.
+
 ## [0.5.1] - 2026-12-23
 
 ### Fixed

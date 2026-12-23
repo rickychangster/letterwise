@@ -51,6 +51,7 @@ header{border-top:6px solid var(--ink);border-bottom:1px solid var(--line);backg
 .iconbtn{border:0;width:44px;padding:0;display:grid;place-items:center}
 .iconbtn svg{width:24px;height:24px}
 main{padding:28px 0 60px}
+h2:focus{outline:none}
 h2{font-weight:800;font-stretch:112%;font-size:clamp(1.75rem,5vw,2.75rem);line-height:1.05;margin:0 0 6px;letter-spacing:-.015em}
 h3{font-size:1.1rem;margin:28px 0 8px}
 .sub{color:var(--grey);margin:0 0 20px;max-width:62ch}
@@ -171,6 +172,9 @@ ol li{margin:4px 0}
 
 /* dialogs */
 dialog{border:2px solid var(--ink);background:var(--bg);color:var(--ink);padding:0;width:min(600px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
+dialog:modal{inset-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px)}
+/* phones with a notch or Dynamic Island: page content scrolls under an opaque strip, not under the clock */
+body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30;pointer-events:none}
 dialog::backdrop{background:rgb(0 0 0 / .45)}
 .dlg{padding:22px clamp(16px,4vw,28px) 20px}
 .dlg h2{font-size:1.8rem}
@@ -418,7 +422,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 
 <!-- save details -->
 <dialog id="saveDlg" aria-labelledby="sv-title"><div class="dlg">
-  <h2 id="sv-title">Where your results go</h2>
+  <h2 id="sv-title" tabindex="-1" autofocus>Where your results go</h2>
   <div class="stat"><span>Saving to</span><b id="sv-where" style="font-size:1.1rem"></b></div>
   <div class="stat"><span>Last saved</span><b id="sv-last" style="font-size:1.1rem"></b></div>
   <div class="stat"><span>Waiting to be saved</span><b id="sv-pending" style="font-size:1.1rem"></b></div>
@@ -429,7 +433,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 
 <!-- settings -->
 <dialog id="settings" aria-labelledby="o-title"><div class="dlg">
-  <h2 id="o-title">Settings</h2>
+  <h2 id="o-title" tabindex="-1" autofocus>Settings</h2>
   <div class="opts">
     <h3>Voice</h3>
     <label>Voice<select id="o-voice"><option value="device">This device's voice</option><option value="claude">Claude voice (when available)</option></select></label>
@@ -1154,6 +1158,8 @@ function showLookup(words, refine){
   applyLookMode();
   (opts.lookMode === 'learn' ? $('l-in') : $('l-copy')).focus();
 }
+// Record the current look-up now if it hasn't been (typed back or not).
+function settleLookup(){ if (current && !current.logged) logLookup(current.ok ? 'Yes' : opts.lookMode === 'quick' ? 'Quick' : 'No'); }
 function logLookup(result){
   if (!current || current.logged) return;
   current.logged = true;
@@ -1393,6 +1399,7 @@ function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderAnki
 
 /* ---------- tabs ---------- */
 function showTab(name){
+  if (name !== 'lookup') settleLookup();
   for (const b of document.querySelectorAll('#tabs button')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
   for (const s of ['practice','lookup','anki','progress']) $(s).hidden = s !== name;
   if (name === 'anki') renderAnki();
@@ -1415,7 +1422,7 @@ function syncSettings(){
   $('o-ls').value = String(opts.ls); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
 }
 $('o-sheetbox').hidden = !CAN_SHEET;
-$('gear').onclick = () => { syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; $('settings').showModal(); };
+$('gear').onclick = () => { settleLookup(); syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
 
 /* ---------- native-only settings: haptics and daily reminder ---------- */
 async function renderNative(){
@@ -1436,7 +1443,7 @@ async function saveReminder(){
   if (r?.ok === false) {
     $('o-remind').checked = false; $('o-remindtime').disabled = true;
     $('o-remindmsg').textContent = r.reason === 'not_granted' ? 'Notifications are off for Letterwise. Turn them on in your phone\'s Settings, then try again.' : 'The reminder could not be set.';
-  } else $('o-remindmsg').textContent = enabled ? `You'll get a reminder every day at ${$('o-remindtime').value}.` : 'Daily reminder off.';
+  } else $('o-remindmsg').textContent = enabled ? `You'll get a reminder every day at ${new Date(2000, 0, 1, h || 0, m || 0).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}.` : 'Daily reminder off.';
 }
 $('o-haptics').onchange = () => { opts.haptics = $('o-haptics').checked; saveOpts(); if (opts.haptics) safe(() => PLATFORM.haptic('tap')); };
 $('o-remind').onchange = saveReminder;
@@ -1487,7 +1494,7 @@ $('o-wipe').onclick = () => {
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
 $('o-wipeyes').onclick = () => {
   for (const k of KEYS) store.del(k);
-  if (can('wipe')) safe(() => PLATFORM.wipe()); // native extras, such as a scheduled reminder
+  const wiped = can('wipe') ? safe(() => PLATFORM.wipe()) : Promise.resolve(); // native extras, such as a scheduled reminder
   clearTimeout(nextTimer); session = null; current = null;
   loadState(); opts.intro = 1; saveOpts();
   if (sheetId) store.set('sheet', sheetId);
@@ -1497,6 +1504,7 @@ $('o-wipeyes').onclick = () => {
   $('o-wipeconfirm').hidden = true;
   $('o-datamsg').textContent = 'Everything on this device was deleted.';
   $('o-wipe').focus();
+  wiped.then(() => { syncSettings(); renderNative(); renderSupport(); });
 };
 
 /* ---------- installable app (public site only) ---------- */

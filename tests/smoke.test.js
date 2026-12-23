@@ -216,6 +216,19 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.deepEqual((await appends(page, 'Lookups')).at(-1).slice(1), ["'principle", 'Yes']);
     });
 
+    await check('settings opens on its heading, and a viewed look-up counts once you move on', async () => {
+      await page.click('#gear');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'o-title', 'no picker opens by itself');
+      await page.click('#o-done');
+      await page.click('label:has(#l-learn)');
+      const before = await page.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups') || '[]').length);
+      await page.fill('#l-guess', 'nesesery'); await page.press('#l-guess', 'Enter');
+      await page.click('#l-sugg [data-sugg]');
+      await page.click('#tab-practice');
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups') || '[]').length), before + 1);
+      await page.click('#tab-lookup');
+    });
+
     await check('look up: quick mode copies straight away', async () => {
       await page.click('label:has(#l-quick)');
       await page.evaluate(() => { window.__say = 'rhythm'; });
@@ -425,6 +438,7 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(await pg.isVisible('#o-remindbox'), true);
       await pg.check('#o-remind');
       await pg.waitForFunction(() => /every day/.test(document.getElementById('o-remindmsg').textContent));
+      assert.match(await text(pg, '#o-remindmsg'), /every day at 7:00\sPM/, 'same clock format as the picker');
       assert.deepEqual((await n()).reminder, { enabled: true, hour: 19, minute: 0 });
       await pg.uncheck('#o-remind');
       await pg.evaluate(() => { window.__deny = true; });
@@ -445,6 +459,7 @@ const visible = (page, sel) => page.isVisible(sel);
       // delete everything
       await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
       await pg.waitForFunction(() => window.__native.store['sb.log'] === undefined, null, { timeout: 3000 });
+      await pg.waitForFunction(() => !document.getElementById('o-remind').checked, null, { timeout: 3000 }); // open Settings shows the reminder off
       assert.match(await text(pg, '#o-datamsg'), /deleted/);
       assert.equal((await n()).wiped, 1, 'shell told to remove its own data');
       assert.equal(await pg.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length)), 0, 'no service worker in the native app');

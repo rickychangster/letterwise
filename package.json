@@ -1,6 +1,6 @@
 {
   "name": "letterwise",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "description": "Spelling recall practice: say a word to see its spelling, practice 500 commonly misspelled words by dictation, track results, and export spoken Anki cards.",
   "license": "MIT",

@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+### Added
+- **Which voice** in Settings: English voices listed best first (Premium, then Enhanced), with "Best available" as the default. Uses the device's voices in the iPhone app and the browser's voices on the web. When only basic voices are installed, the iPhone app says where to download better ones.
+- **Spell it out**: hear a word spelled letter by letter ("N. E. C. E. double S. A. R. Y.") from the look-up result, the word details, and the study step after a miss.
+- Adapter: `voices()`, `voiceHelp`, and a `voice` option for `speak` (ADAPTER.md).
+
 ## [0.6.1] - 2026-12-23
 
 ### Fixed (adversarial review of 0.5.2 to 0.6.0)

@@ -258,6 +258,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <div class="study" id="p-study" hidden>
           <div class="word" id="p-sword"></div>
           <p class="parts" id="p-sparts"></p>
+          <div class="row center"><button class="quiet" id="p-spell">Spell it out</button></div>
           <p class="msg">Take your time. When you're ready, hide it and type it from memory.</p>
           <button class="primary" id="p-hide">Hide it and type it</button>
         </div>
@@ -316,6 +317,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <p class="msg" id="l-tricky" style="text-align:center"></p>
         <div class="row center">
           <button class="quiet" id="l-hear">Hear it</button>
+          <button class="quiet" id="l-spell">Spell it out</button>
           <button class="quiet" id="l-case" aria-label="Switch capital letter">Aa</button>
         </div>
         <form id="l-form" autocomplete="off">
@@ -416,6 +418,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   <table id="wd-histwrap"><thead><tr><th>When</th><th>You typed</th><th>Result</th></tr></thead><tbody id="wd-hist"></tbody></table>
   <div class="row end">
     <button class="quiet" id="wd-hear">Hear it</button>
+    <button class="quiet" id="wd-spell">Spell it out</button>
     <button class="quiet" id="wd-look">Look it up</button>
     <button class="primary" id="wd-practice">Practice this word</button>
     <button class="quiet" id="wd-close">Close</button>
@@ -439,6 +442,8 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   <div class="opts">
     <h3>Voice</h3>
     <label>Voice<select id="o-voice"><option value="device">This device's voice</option><option value="claude">Claude voice (when available)</option></select></label>
+    <label id="o-whichbox" hidden>Which voice<select id="o-which"></select></label>
+    <p class="note" id="o-voicehelp" hidden></p>
     <label>Speaking speed<select id="o-rate"><option value="0.8">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option></select></label>
     <div class="row"><button class="quiet" id="o-test">Play a sample</button></div>
     <h3>Reading</h3>
@@ -628,7 +633,7 @@ const ICON = {
 };
 
 /* ---------- state ---------- */
-const DEFAULT_OPTS = {voice:'device', rate:1, font:'archivo', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0};
+const DEFAULT_OPTS = {voice:'device', voiceId:'', rate:1, font:'archivo', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0};
 let sheetId = DEFAULT_SHEET;
 let log = [];      // {t,w,typed,ok,type,hints}
 let lookups = [];  // {t,w,ok,mode}
@@ -646,6 +651,7 @@ function loadState(){
   pending = arr(store.get('pending', []));
   const o = store.get('opts', {});
   opts = Object.assign({...DEFAULT_OPTS}, o && typeof o === 'object' ? o : {});
+  if (typeof opts.voiceId !== 'string') opts.voiceId = '';
   save.last = +store.get('lastSave', 0) || 0;
 }
 const where = () => PLATFORM ? 'on this device' : 'in this browser on this device';
@@ -872,16 +878,63 @@ let tts = null, voice = null;
 function pickVoice(){
   try {
     const vs = speechSynthesis.getVoices();
-    voice = vs.find(v => /en-US/i.test(v.lang) && /Google|Natural|Samantha|Aria|Jenny/i.test(v.name)) || vs.find(v => /en-US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+    voice = (opts.voiceId && vs.find(v => v.voiceURI === opts.voiceId))
+      || vs.find(v => /en-US/i.test(v.lang) && /Premium|Enhanced|Natural|Google|Samantha|Aria|Jenny/i.test(v.name)) || vs.find(v => /en-US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
   } catch { voice = null; }
 }
-if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { pickVoice(); if ($('settings').open && !can('voices')) loadVoices(); }); }
+
+// English voices to choose from: the shell's (iPhone voices, with their quality) or the browser's.
+let voiceList = [];
+const QUALITY = {premium: 0, enhanced: 1, default: 2};
+async function loadVoices(){
+  let list = [];
+  if (can('voices')) {
+    const vs = await safe(() => PLATFORM.voices(), []);
+    list = (Array.isArray(vs) ? vs : []).filter(v => v && typeof v.id === 'string' && typeof v.name === 'string' && /^en([-_]|$)/i.test(String(v.lang || '')))
+      .map(v => ({id: v.id, name: v.name, lang: String(v.lang), quality: v.quality in QUALITY ? v.quality : 'default'}));
+  } else if ('speechSynthesis' in window) {
+    try { list = speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang)).map(v => ({id: v.voiceURI, name: v.name, lang: v.lang, quality: /premium/i.test(v.name) ? 'premium' : /enhanced|natural|neural/i.test(v.name) ? 'enhanced' : 'default'})); } catch {}
+  }
+  voiceList = list.sort((a, b) => QUALITY[a.quality] - QUALITY[b.quality] || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+  renderVoices();
+}
+function regionName(lang){
+  const r = String(lang).split(/[-_]/)[1];
+  if (!r) return '';
+  try { return new Intl.DisplayNames(['en'], {type: 'region'}).of(r.toUpperCase()) || r; } catch { return r; }
+}
+function renderVoices(){
+  const label = {premium: 'Premium', enhanced: 'Enhanced', default: ''};
+  $('o-which').innerHTML = '<option value="">Best available</option>' + voiceList.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${esc([label[v.quality], regionName(v.lang)].filter(Boolean).join(', ') || v.lang)})</option>`).join('');
+  $('o-which').value = voiceList.some(v => v.id === opts.voiceId) ? opts.voiceId : ''; // a removed voice falls back to the best one
+  $('o-whichbox').hidden = voiceList.length < 2 || (!!tts && opts.voice === 'claude');
+  // Only basic voices: say where better ones come from (the shell knows its own settings path).
+  const help = PLATFORM && typeof PLATFORM.voiceHelp === 'string' ? PLATFORM.voiceHelp : '';
+  $('o-voicehelp').textContent = help;
+  $('o-voicehelp').hidden = !help || voiceList.some(v => v.quality === 'premium');
+}
+
+// "N. E. C. E. double S. A. R. Y." Each letter as its own short sentence, so voices say letter names.
+function spellOutText(w){
+  return String(w).trim().split(/\s+/).filter(Boolean).map(word => {
+    const out = [], cs = [...word];
+    for (let i = 0; i < cs.length; i++) {
+      const c = cs[i], letter = /\p{L}/u.test(c);
+      const name = letter ? c.toUpperCase() : c === "'" || c === '\u2019' ? 'apostrophe' : c === '-' ? 'hyphen' : '';
+      if (!name) continue;
+      if (letter && cs[i + 1] && cs[i + 1].toLowerCase() === c.toLowerCase()) { out.push(`double ${name}`); i++; } else out.push(name);
+    }
+    return out.join('. ');
+  }).join('. Next word: ') + '.';
+}
+const spellOut = w => w && sayText(spellOutText(w), Math.max(0.6, opts.rate * 0.9));
 function sayText(text, rate = opts.rate){
   const btn = $('p-say');
   const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
   if (can('speak')) {
     on();
-    return Promise.resolve().then(() => PLATFORM.speak(text, {rate})).then(off, e => { console.warn('Letterwise: native speech failed, using the browser voice', e); off(); return browserSay(text, rate); });
+    return Promise.resolve().then(() => PLATFORM.speak(text, {rate, voice: opts.voiceId || undefined})).then(off, e => { console.warn('Letterwise: native speech failed, using the browser voice', e); off(); return browserSay(text, rate); });
   }
   return browserSay(text, rate);
 }
@@ -1449,7 +1502,7 @@ function syncSettings(){
   $('o-ls').value = String(opts.ls); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
 }
 $('o-sheetbox').hidden = !CAN_SHEET;
-$('gear').onclick = () => { settleLookup(); syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
+$('gear').onclick = () => { settleLookup(); loadVoices(); syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
 
 /* ---------- native-only settings: haptics and daily reminder ---------- */
 async function renderNative(){
@@ -1589,7 +1642,8 @@ $('o-restore').onchange = async e => {
   } catch { $('o-datamsg').textContent = 'That file is not a Letterwise backup.'; }
 };
 $('o-done').onclick = () => $('settings').close();
-$('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); };
+$('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); renderVoices(); };
+$('o-which').onchange = () => { opts.voiceId = $('o-which').value; saveOpts(); pickVoice(); sayText('necessary'); };
 $('o-rate').onchange = () => { opts.rate = +$('o-rate').value; saveOpts(); };
 $('o-test').onclick = () => sayText('necessary');
 $('o-font').onchange = () => { opts.font = $('o-font').value; saveOpts(); applyLook(); };
@@ -1619,6 +1673,7 @@ $('in-play').onclick = () => sayText('necessary');
 $('intro').addEventListener('cancel', () => { opts.intro = 1; saveOpts(); });
 $('wd-close').onclick = () => $('wordDlg').close();
 $('wd-hear').onclick = () => sayText(detailWord);
+$('wd-spell').onclick = () => spellOut(detailWord);
 $('wd-practice').onclick = () => {
   $('wordDlg').close(); showTab('practice');
   if (session && session.phase !== 'done') { session.words.splice(session.i + 1, 0, detailWord); renderDots(); $('p-ctx').textContent = `${detailWord} is coming up next.`; }
@@ -1634,6 +1689,7 @@ $('p-size').onchange = renderSide;
 $('p-askbox').onsubmit = e => { e.preventDefault(); check(); };
 $('p-say').onclick = () => session && sayText(spoken(cur()));
 $('p-slow').onclick = () => session && sayText(cur(), 0.6);
+$('p-spell').onclick = () => session?.phase === 'study' && spellOut(cur());
 $('p-hintbtn').onclick = hint;
 $('p-skip').onclick = skip;
 $('p-hide').onclick = hideStudy;
@@ -1672,6 +1728,7 @@ $('l-form').onsubmit = e => {
 $('l-copy').onclick = () => { if (opts.lookMode === 'quick') logLookup('Quick'); copyWord(); };
 $('l-justcopy').onclick = () => { logLookup('No'); copyWord(); };
 $('l-hear').onclick = () => current && sayText(current.w);
+$('l-spell').onclick = () => current && spellOut(current.w);
 $('l-case').onclick = () => { if (!current) return; const w = current.w, f = w[0] === w[0].toUpperCase() ? w[0].toLowerCase() : w[0].toUpperCase(); showLookup([f + w.slice(1)], true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && !current.logged) logLookup(current.ok ? 'Yes' : opts.lookMode === 'quick' ? 'Quick' : 'No'); });
 $('a-which').onchange = renderAnki; $('a-deck').oninput = renderAnki; $('a-fix').onchange = renderAnki;
@@ -1804,6 +1861,7 @@ async function start(){
     return;
   }
   loadState();
+  if ('speechSynthesis' in window) pickVoice();
   if (!CAN_SHEET && pending.length) { pending = []; store.set('pending', pending); }
   applyLook();
   setLookMode(opts.lookMode);

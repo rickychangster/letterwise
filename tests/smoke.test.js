@@ -488,6 +488,62 @@ const visible = (page, sel) => page.isVisible(sel);
       await ctx.close();
     });
 
+    await check('voices: best ones first, the choice reaches the shell, words spelled out letter by letter', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        const s = {};
+        window.__said = [];
+        window.__voices = [
+          { id: 'compact.samantha', name: 'Samantha', lang: 'en-US', quality: 'default' },
+          { id: 'fr.thomas', name: 'Thomas', lang: 'fr-FR', quality: 'premium' },
+          { id: 'premium.zoe', name: 'Zoe', lang: 'en-US', quality: 'premium' },
+          { id: 'enhanced.daniel', name: 'Daniel <b>', lang: 'en-GB', quality: 'enhanced' },
+          { id: 7, name: 'Broken', lang: 'en-US' }
+        ];
+        window.LetterwisePlatform = {
+          api: 1, name: 'ios',
+          storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
+          speak: async (text, o) => { window.__said.push({ text, voice: o?.voice }); },
+          voices: async () => window.__voices,
+          voiceHelp: 'Download better voices in Settings.'
+        };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.click('#gear');
+      await pg.waitForFunction(() => document.querySelectorAll('#o-which option').length > 1);
+      const names = await pg.$$eval('#o-which option', o => o.map(x => x.textContent));
+      assert.deepEqual(names.slice(0, 2), ['Best available', 'Zoe (Premium, United States)'], 'premium first, English only');
+      assert.equal(names.length, 4, 'non-English and malformed voices left out');
+      assert.match(names[2], /^Daniel <b> \(Enhanced, United Kingdom\)$/, 'names are text');
+      assert.equal(await pg.isVisible('#o-voicehelp'), false, 'no download hint when a Premium voice exists');
+      await pg.selectOption('#o-which', 'enhanced.daniel');
+      await pg.waitForFunction(() => window.__said.length === 1);
+      assert.deepEqual(await pg.evaluate(() => window.__said[0]), { text: 'necessary', voice: 'enhanced.daniel' }, 'sample in the chosen voice');
+      await pg.click('#o-done');
+      // spelling out in Look up uses the chosen voice
+      await pg.click('#tab-lookup');
+      await pg.fill('#l-guess', 'nesesary'); await pg.press('#l-guess', 'Enter');
+      await pg.click('#l-sugg [data-sugg="necessary"]');
+      await pg.click('#l-spell');
+      await pg.waitForFunction(() => window.__said.length === 2);
+      assert.deepEqual(await pg.evaluate(() => window.__said[1]), { text: 'N. E. C. E. double S. A. R. Y.', voice: 'enhanced.daniel' });
+      // a voice removed from the device: back to "Best available", and the hint shows when only basic voices remain
+      await pg.evaluate(() => { window.__voices = [{ id: 'compact.samantha', name: 'Samantha', lang: 'en-US', quality: 'default' }, { id: 'compact.fred', name: 'Fred', lang: 'en-US', quality: 'default' }]; });
+      await pg.click('#gear');
+      await pg.waitForFunction(() => document.querySelectorAll('#o-which option').length === 3);
+      assert.equal(await pg.$eval('#o-which', s => s.value), '');
+      assert.equal(await text(pg, '#o-voicehelp'), 'Download better voices in Settings.');
+      await pg.click('#o-done');
+      // apostrophes, hyphens and phrases
+      assert.equal(await pg.evaluate(() => spellOutText("o'clock")), "O. apostrophe. C. L. O. C. K.");
+      assert.equal(await pg.evaluate(() => spellOutText('a lot')), 'A. Next word: L. O. T.');
+      await ctx.close();
+    });
+
     await check('native shell: actions from Siri and the Home Screen open the right place', async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const pg = await ctx.newPage();

@@ -20,7 +20,9 @@ window.LetterwisePlatform = { api: 1, name: 'ios', /* capabilities */ };
 |---|---|---|---|
 | `storage` | `get(key) → string \| null`, `set(key, string)`, optional `remove(key)` | All saved data and settings. Keys start with `sb.` | `localStorage` |
 | `listen` | `available() → boolean`, `start({ onPartial(text), onFinal(text), onState(state) })`, `stop()` | Voice look-up. `state` is `'listening'` or `'idle'`. Reject `start` with `{ code: 'not_granted' }` when the user refuses permission | Claude dictation, then the browser's speech recognition |
-| `speak` | `speak(text, { rate })`, resolving when speech ends | Saying practice words | Browser speech, or Claude voice |
+| `speak` | `speak(text, { rate, voice })`, resolving when speech ends. `voice` is an id from `voices()`, or missing for "best available"; fall back to your best voice if it's gone | Saying practice words, and spelling words out letter by letter | Browser speech, or Claude voice |
+| `voices` | `voices() → [{ id, name, lang, quality }]`, `quality` `'premium'`, `'enhanced'` or `'default'` | "Which voice" in Settings, best first. Only English voices are listed | The browser's voices |
+| `voiceHelp` | string | Shown under "Which voice" when no Premium voice is installed: where to download better voices | Nothing |
 | `saveFile` | `saveFile(name, text, mimeType) → boolean` | Backups and the Anki file. Return `false` if the user cancels | Browser download |
 | `copy` | `copy(text) → boolean` | Copy buttons | `navigator.clipboard` |
 | `haptic` | `haptic(kind)` with `kind` `'right'`, `'wrong'` or `'tap'` | Right and wrong answers. Adds a "Vibrate" setting | Nothing |

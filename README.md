@@ -22,12 +22,13 @@ Letterwise is a spelling recall trainer for people who know a word and can say i
 - A wrong answer shows letter tiles: dashed tiles are letters you missed and crossed-out tiles are letters you added. A plain explanation says what went wrong ("accommodate has double c and double m", "It ends in -ible, not -able").
 - **Look, cover, write:** after a miss, study the word (split into parts, tricky spots underlined) for as long as you like, then hide it and type it from memory. Get it wrong and it comes back to study again.
 - **Hints in steps:** number of letters, then the first letter, then the tricky parts, then the whole word. Hints used are logged, and a word answered with two or more hints doesn't count toward learning it.
-- Keyboard shortcuts: <kbd>Enter</kbd> check, <kbd>Space</kbd> hear again (<kbd>Shift</kbd>+<kbd>Space</kbd> slower), <kbd>?</kbd> hint, <kbd>Esc</kbd> show me.
+- Keyboard shortcuts: <kbd>Enter</kbd> check, <kbd>Space</kbd> hear again (<kbd>Shift</kbd>+<kbd>Space</kbd> slower), <kbd>?</kbd> hint, <kbd>Esc</kbd> show me. While studying a missed word, just start typing.
+- **End round** stops early; the summary counts only the words you answered.
 - An end-of-round review lists each missed word with your first try and what went wrong, plus **Practice these again now**.
 - Missed words come back later in the same round, then after 1 day, 3 days, 1 week, 3 weeks and 2 months (a Leitner box schedule).
 
 **Look up**
-- A big microphone, with a <kbd>M</kbd> shortcut on computers. Or type the word how it sounds ("nesesery", "fizishun"); the search covers about 30,000 common English words.
+- A big microphone, with a <kbd>M</kbd> shortcut on computers. Say just the word, or ask naturally: "how do you spell necessary". Or type the word how it sounds ("nesesery", "fizishun"); the search covers about 30,000 common English words.
 - **Quick** mode shows the word ready to copy. **Learn** mode has you type it once yourself before Copy unlocks.
 - The word is shown large and split into parts (nec · es · sary), with commonly-missed spots underlined.
 - Sound-alike words (principal/principle, their/there/they're and about 100 other groups) are flagged with a short meaning for each.

@@ -123,7 +123,7 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 #l-sugg{justify-content:center;margin:8px auto 0;max-width:640px}
 #l-result{margin:26px auto 0}
 .copy{width:100%;min-height:60px;font-size:1.2rem;margin-top:14px}
-.copy.done{background:var(--blue);border-color:var(--blue);color:#fff}
+.copy.done{background:var(--blue);border-color:var(--blue);color:var(--bg)}
 
 /* progress */
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border-top:6px solid var(--ink)}
@@ -141,7 +141,7 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 .calkey{display:flex;align-items:center;gap:3px;font-size:.8rem;color:var(--grey);margin-top:8px}
 .calkey i{width:12px;height:12px;border-radius:2px;display:inline-block}
 #g-acc{width:100%;height:200px;display:block;overflow:visible}
-#g-acc text{fill:var(--grey);font-size:12px;font-family:var(--read)}
+#g-acc text{fill:var(--grey);font-size:.75rem;font-family:var(--read)}
 .tip{position:fixed;z-index:20;pointer-events:none;background:var(--ink);color:var(--bg);font-size:.85rem;padding:6px 10px;max-width:240px}
 table{border-collapse:collapse;width:100%;font-size:.94rem}
 th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:middle}
@@ -185,6 +185,7 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
   .card{border-width:0;border-top:4px solid var(--ink);padding-inline:0}
 }
 @media(max-width:480px){#save-text{display:none}}
+@media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #tabs{display:none}}
 @media(max-width:700px){button,input{scroll-margin-bottom:96px}.speak{width:84px;height:84px}}
 @media(max-width:600px){table{font-size:.82rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
 </style>
@@ -194,10 +195,10 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
 <header><div class="wrap bar">
   <p class="brand">Letterwise</p>
   <nav id="tabs" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-practice" data-tab="practice" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>Practice</button>
-    <button role="tab" id="tab-lookup" data-tab="lookup" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Look up</button>
-    <button role="tab" id="tab-anki" data-tab="anki" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="1"/><path d="M7 3h14v14"/></svg>Anki</button>
-    <button role="tab" id="tab-progress" data-tab="progress" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</button>
+    <button role="tab" id="tab-practice" data-tab="practice" aria-controls="practice" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>Practice</button>
+    <button role="tab" id="tab-lookup" data-tab="lookup" aria-controls="lookup" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Look up</button>
+    <button role="tab" id="tab-anki" data-tab="anki" aria-controls="anki" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="1"/><path d="M7 3h14v14"/></svg>Anki</button>
+    <button role="tab" id="tab-progress" data-tab="progress" aria-controls="progress" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</button>
   </nav>
   <div class="tools">
     <button class="savebtn" id="save" aria-haspopup="dialog"><span id="save-ico"></span><span id="save-text">Saves on this device</span></button>
@@ -223,7 +224,7 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
       </div>
 
       <div id="p-run" class="card" hidden>
-        <div class="dotsrow"><div class="dots" id="p-dots" role="img"></div><span class="count" id="p-count"></span></div>
+        <div class="dotsrow"><div class="dots" id="p-dots" role="img"></div><span class="count" id="p-count"></span><button class="link" id="p-end">End round</button></div>
         <div class="row center"><button class="speak" id="p-say" aria-label="Say the word again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button></div>
         <div class="row center" id="p-tools" style="margin-top:12px">
           <button class="quiet" id="p-slow">Slower</button>
@@ -425,13 +426,15 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
     <div class="row"><button class="quiet" id="o-test">Play a sample</button></div>
     <h3>Reading</h3>
     <label>Font<select id="o-font"><option value="archivo">Standard (Archivo)</option><option value="atkinson">Atkinson Hyperlegible (letters easy to tell apart)</option><option value="lexend">Lexend (designed for easier reading)</option></select></label>
-    <label>Letter spacing<span class="range"><input type="range" id="o-ls" min="0" max="0.24" step="0.04"><span class="sample" id="o-sample">necessary</span></span></label>
+    <label>Letter spacing for words<span class="range"><input type="range" id="o-ls" min="0" max="0.24" step="0.04"><span class="sample" id="o-sample">necessary</span></span></label>
     <label>Text size<select id="o-scale"><option value="1">Normal</option><option value="1.15">Larger</option><option value="1.3">Largest</option></select></label>
     <h3>Sounds</h3>
     <label class="check"><input type="checkbox" id="o-sounds"> Play a quiet sound for right and wrong answers</label>
+    <div id="o-sheetbox" class="opts">
     <h3>Google Sheet</h3>
-    <label>Sheet ID or link (used when Letterwise runs as a Claude artifact)<input id="o-sheet" spellcheck="false"></label>
+    <label>Sheet ID or link<input id="o-sheet" spellcheck="false"></label>
     <div class="row"><button class="quiet" id="o-save">Save and reload data</button></div>
+    </div>
     <h3>Help</h3>
     <div class="row"><button class="quiet" id="o-intro">Show the introduction again</button></div>
   </div>
@@ -561,7 +564,7 @@ function renderSave(){
   $('save').setAttribute('aria-label', `${text}. Show saving details`);
   $('sv-where').textContent = save.mode === 'sheet' ? 'Your Google Sheet' : 'This browser';
   $('sv-last').textContent = save.last ? ago(save.last) : 'Not yet';
-  $('sv-pending').textContent = p ? plural(p, 'row') : 'Nothing';
+  $('sv-pending').textContent = save.mode !== 'sheet' ? (p ? `${plural(p, 'row')}, sent when your sheet connects` : 'Nothing') : p ? plural(p, 'row') : 'Nothing';
   $('sv-link').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`;
   $('sv-link').hidden = !sheetId || save.mode !== 'sheet';
   $('sv-retry').hidden = save.mode !== 'sheet';
@@ -820,19 +823,23 @@ async function flush(){
   }
   flushing = false;
 }
+const CAN_SHEET = !!window.claude; // only the Claude artifact runtime can reach Google Sheets
+if (!CAN_SHEET && pending.length) { pending = []; store.set('pending', pending); }
 function queue(tab, row, t){
-  pending.push({tab, row, t}); store.set('pending', pending);
+  if (CAN_SHEET) { pending.push({tab, row, t}); store.set('pending', pending); }
   if (save.mode === 'local') markSaved();
   flush();
 }
 
 /* ---------- practice ---------- */
 const cur = () => session.words[session.i];
+let nextTimer = 0;
 function startRound(list){
   let words;
   if (Array.isArray(list) && list.length) words = shuffle([...list]);
   else words = buildRound(+$('p-size').value).words;
-  session = {words, i:0, res:[], first:{}, helped:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:''};
+  clearTimeout(nextTimer);
+  session = {words, i:0, res:[], first:{}, helped:{}, answered:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:''};
   document.body.classList.add('running');
   $('p-start').hidden = true; $('p-done').hidden = true; $('p-run').hidden = false;
   showAsk(true);
@@ -878,8 +885,9 @@ function hint(){
   if (session.hints >= 4) return skip();
   const show = new Set();
   if (session.hints >= 2) show.add(0);
-  if (session.hints >= 3) trickyIdx(w).forEach(i => show.add(i));
-  const what = ['', `${w.length} letters`, 'First letter shown', 'Tricky parts shown'][session.hints];
+  const tricky = trickyIdx(w);
+  if (session.hints >= 3) tricky.forEach(i => show.add(i));
+  const what = ['', `${w.length} letters`, 'First letter shown', tricky.size ? 'Tricky parts shown' : 'No tricky parts in this word'][session.hints];
   $('p-hintview').innerHTML = `<div class="blanks" aria-label="${esc(what)}">${[...w].map((c, i) => `<span>${show.has(i) ? esc(c) : ''}</span>`).join('')}</div><p class="msg">${esc(what)}. ${session.hints < 3 ? 'Ask again for more help.' : 'The next hint shows the whole word.'}</p>`;
   $('p-hintbtn').textContent = session.hints < 3 ? `Hint ${session.hints + 1} of 3` : 'Show the word';
   $('p-in').focus();
@@ -900,6 +908,7 @@ function check(){
   }
   if (session.phase !== 'ask') return;
   const ok = norm(typed) === norm(w), type = ok ? '' : mistakeType(typed, w);
+  session.answered[w] = 1;
   record(w, typed, ok, type, session.hints);
   if (ok) {
     session.res[session.i] = session.hints ? 'help' : 'ok';
@@ -916,7 +925,7 @@ function check(){
 function right(w, afterStudy){
   setMode('right'); beep(true);
   $('p-fb').innerHTML = `<p class="verdict ok">${afterStudy ? 'Got it' : 'Correct'}</p>` + tilesBox(tilesOK(w), w.length, 'ok', w);
-  setTimeout(next, 1000);
+  clearTimeout(nextTimer); nextTimer = setTimeout(next, 1000);
 }
 function showStudy(w, typed, type, lead){
   const fb = `<p class="verdict bad">${esc(lead || (typed ? 'Not quite' : 'Here it is'))}</p><p class="explain">${esc(explain(typed, w, type))}</p>` +
@@ -938,6 +947,7 @@ function skip(){
   if (session?.phase !== 'ask') return;
   const w = cur();
   record(w, '', false, 'Did not know', session.hints);
+  session.answered[w] = 1;
   session.res[session.i] = 'bad';
   if (!session.first[w]) session.first[w] = {typed:'', type:'Did not know'};
   requeue(w);
@@ -950,13 +960,14 @@ function next(){
   showAsk(true);
 }
 function finish(){
+  clearTimeout(nextTimer);
   session.phase = 'done';
   document.body.classList.remove('running');
-  const total = session.words.length - Object.keys(session.requeued).length;
+  const total = Object.keys(session.answered || {}).length;
   const missed = Object.keys(session.first), helped = Object.keys(session.helped).filter(w => !session.first[w]);
   const firstRight = total - missed.length - helped.length;
   $('p-run').hidden = true; $('p-done').hidden = false;
-  $('p-dtitle').textContent = missed.length || helped.length ? `${firstRight} of ${total} right first time` : `All ${total} right first time`;
+  $('p-dtitle').textContent = !total ? 'Round ended' : missed.length || helped.length ? `${firstRight} of ${total} right first time` : `All ${total} right first time`;
   $('p-dsub').textContent = missed.length ? 'Missed words come back in later rounds until you get them right on different days.' : helped.length ? 'Words you needed hints for will come back soon.' : 'Nice work. New words next round.';
   const rows = [...missed.map(w => [w, session.first[w]]), ...helped.map(w => [w, null])];
   $('p-review').hidden = !rows.length;
@@ -970,8 +981,9 @@ function finish(){
 
 /* ---------- look up ---------- */
 let dict = null, rec = null, listening = false, current = null;
+const ASK = /^\s*(?:(?:hey|ok|okay)[, ]+)?(?:how (?:do|would) (?:you|i) spell|how to spell|how is|how's|spell(?:ing)?(?: of)?|what(?:'s| is) the spelling of|the spelling of)\s+(?:the word\s+)?|\s+(?:spelled|spelt)\s*[?.!]*\s*$/gi;
 function cleanSpoken(t){
-  const parts = String(t).trim().replace(/[.,!?;:"“”]+/g, ' ').split(/\s+/).filter(Boolean);
+  const parts = String(t).replace(ASK, ' ').trim().replace(/[.,!?;:"“”]+/g, ' ').split(/\s+/).filter(Boolean);
   const all = pool(), lower = new Set(all.map(w => w.toLowerCase()));
   return parts.map((p, i) => { const l = p.toLowerCase(); const hit = all.find(w => w.toLowerCase() === l); if (hit) return hit; if (i === 0 && (lower.has(l) || DICT?.has(l))) return l; return p; });
 }
@@ -1120,6 +1132,7 @@ function openWord(w){
   const hs = HOMO[w.toLowerCase()];
   $('wd-homo').innerHTML = hs ? hs.map(([x, g]) => `<span class="msg" style="margin:0 12px 0 0"><b>${esc(x)}</b>: ${esc(g)}</span>`).join('') : '';
   $('wd-histwrap').hidden = !hist.length;
+  $('wd-practice').textContent = session && session.phase !== 'done' ? 'Add to this round' : 'Practice this word';
   $('wd-hist').innerHTML = hist.map(r => `<tr><td>${esc(fmtDay(r.t))}</td><td class="${r.ok ? '' : 'r'}">${esc(r.typed || '(asked to see it)')}</td><td>${r.ok ? 'Right' : 'Missed'}</td></tr>`).join('');
   $('wordDlg').showModal();
 }
@@ -1150,8 +1163,10 @@ function renderCal(){
   $('g-months').innerHTML = months; $('g-cal').innerHTML = cells;
   $('g-cal').setAttribute('aria-label', `Practice calendar for the last ${weeks} weeks: practiced on ${plural(active, 'day')}.`);
 }
-$('g-cal').addEventListener('pointermove', e => { const c = e.target.closest('[data-tip]'); if (c) showTip(c.dataset.tip, e.clientX, e.clientY); else hideTip(); });
-$('g-cal').addEventListener('pointerleave', hideTip);
+const calTip = e => { const c = e.target.closest('[data-tip]'); if (c) showTip(c.dataset.tip, e.clientX, e.clientY); else hideTip(); };
+$('g-cal').addEventListener('pointermove', calTip);
+$('g-cal').addEventListener('pointerdown', calTip);
+$('g-cal').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
 function weekly(n = 12){
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay() - (n - 1) * 7);
   const out = [];
@@ -1184,15 +1199,18 @@ function drawAcc(){
   svg.setAttribute('aria-label', last ? `Weekly accuracy over 12 weeks. Latest: ${last.acc}% in the week of ${fmtDay(last.start)}.` : 'Weekly accuracy: no answers yet.');
   $('g-acctable').innerHTML = data.filter(p => p.n).map(p => `<tr><td>${esc(fmtDay(p.start))}</td><td>${p.n}</td><td>${p.acc}%</td></tr>`).join('') || '<tr><td colspan="3">No answers yet.</td></tr>';
 }
-$('g-acc').addEventListener('pointermove', e => {
+const accTip = e => {
   const svg = $('g-acc'), r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * ((svg.viewBox.baseVal?.width || r.width) / r.width);
   const p = accPts.filter(p => p.cy != null).sort((a, b) => Math.abs(a.cx - px) - Math.abs(b.cx - px))[0];
   const cross = $('g-cross');
   if (!p) { hideTip(); cross?.setAttribute('visibility', 'hidden'); return; }
   cross.setAttribute('x1', p.cx); cross.setAttribute('x2', p.cx); cross.setAttribute('visibility', 'visible');
   showTip(`Week of ${fmtDay(p.start)}: ${p.acc}% right (${p.right} of ${plural(p.n, 'answer')})`, e.clientX, e.clientY);
-});
-$('g-acc').addEventListener('pointerleave', () => { hideTip(); $('g-cross')?.setAttribute('visibility', 'hidden'); });
+};
+$('g-acc').addEventListener('pointermove', accTip);
+$('g-acc').addEventListener('pointerdown', accTip);
+$('g-acc').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { hideTip(); $('g-cross')?.setAttribute('visibility', 'hidden'); } });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#g-acc, #g-cal')) hideTip(); });
 const chartRO = new ResizeObserver(() => { if (!$('progress').hidden) { renderCal(); drawAcc(); } });
 chartRO.observe($('g-calwrap'));
 
@@ -1238,19 +1256,27 @@ function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderAnki
 
 /* ---------- tabs ---------- */
 function showTab(name){
-  for (const b of document.querySelectorAll('#tabs button')) b.setAttribute('aria-selected', b.dataset.tab === name);
+  for (const b of document.querySelectorAll('#tabs button')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
   for (const s of ['practice','lookup','anki','progress']) $(s).hidden = s !== name;
   if (name === 'anki') renderAnki();
   if (name === 'progress') renderProgress();
   hideTip();
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$('tabs').addEventListener('keydown', e => {
+  const bs = [...document.querySelectorAll('#tabs button')], i = bs.indexOf(document.activeElement);
+  if (i < 0) return;
+  const j = e.key === 'ArrowRight' ? (i + 1) % bs.length : e.key === 'ArrowLeft' ? (i + bs.length - 1) % bs.length : e.key === 'Home' ? 0 : e.key === 'End' ? bs.length - 1 : -1;
+  if (j < 0) return;
+  e.preventDefault(); bs[j].focus(); showTab(bs[j].dataset.tab);
+});
 
 /* ---------- settings, save details, intro ---------- */
 function syncSettings(){
   $('o-voice').value = opts.voice; $('o-rate').value = String(opts.rate); $('o-font').value = opts.font;
   $('o-ls').value = String(opts.ls); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
 }
+$('o-sheetbox').hidden = !CAN_SHEET;
 $('gear').onclick = () => { syncSettings(); $('settings').showModal(); };
 $('o-done').onclick = () => $('settings').close();
 $('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); };
@@ -1283,7 +1309,11 @@ $('in-play').onclick = () => sayText('necessary');
 $('intro').addEventListener('cancel', () => { opts.intro = 1; saveOpts(); });
 $('wd-close').onclick = () => $('wordDlg').close();
 $('wd-hear').onclick = () => sayText(detailWord);
-$('wd-practice').onclick = () => { $('wordDlg').close(); showTab('practice'); startRound([detailWord]); };
+$('wd-practice').onclick = () => {
+  $('wordDlg').close(); showTab('practice');
+  if (session && session.phase !== 'done') { session.words.splice(session.i + 1, 0, detailWord); renderDots(); $('p-ctx').textContent = `${detailWord} is coming up next.`; }
+  else startRound([detailWord]);
+};
 $('wd-look').onclick = () => { $('wordDlg').close(); showTab('lookup'); showLookup([detailWord]); };
 
 /* ---------- events ---------- */
@@ -1297,6 +1327,7 @@ $('p-slow').onclick = () => session && sayText(cur(), 0.6);
 $('p-hintbtn').onclick = hint;
 $('p-skip').onclick = skip;
 $('p-hide').onclick = hideStudy;
+$('p-end').onclick = () => { if (session && session.phase !== 'done') finish(); };
 $('p-showagain').onclick = () => session && showStudy(cur(), '', '', 'Here it is again');
 $('p-toanki').onclick = () => { $('a-which').value = 'missed'; showTab('anki'); };
 $('p-in').addEventListener('keydown', e => {
@@ -1310,6 +1341,7 @@ document.addEventListener('keydown', e => {
   const t = e.target, typing = /^(TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.tagName === 'INPUT' && !/^(radio|checkbox|range|button|submit)$/.test(t.type));
   if (!typing && (e.key === 'm' || e.key === 'M') && !$('lookup').hidden && !$('l-mic').disabled) { e.preventDefault(); micClick(); }
   if (e.key === 'Enter' && session?.phase === 'study' && !$('practice').hidden && t.tagName !== 'BUTTON') { e.preventDefault(); hideStudy(); }
+  if (/^[a-z'-]$/i.test(e.key) && session?.phase === 'study' && !$('practice').hidden) { e.preventDefault(); hideStudy(); $('p-in').value = e.key; }
 });
 $('l-quick').onchange = () => setLookMode('quick');
 $('l-learn').onchange = () => setLookMode('learn');
@@ -1340,6 +1372,7 @@ setInterval(renderSave, 30000);
 
 /* ---------- boot ---------- */
 setLookMode(opts.lookMode);
+showTab('practice');
 renderAll();
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({tab: document.querySelector('#tabs button[aria-selected=true]')?.dataset.tab, session}));
@@ -1347,7 +1380,8 @@ const boot = d => {
   if (d?.tab) showTab(d.tab);
   if (d?.session && d.session.phase !== 'done' && d.session.words?.length) {
     // Fill anything an older version's saved round lacks.
-    session = Object.assign({res:[], first:{}, helped:{}, hints:0, score:0, requeued:{}, fb:''}, d.session);
+    session = Object.assign({res:[], first:{}, helped:{}, answered:{}, hints:0, score:0, requeued:{}, fb:''}, d.session);
+    if (!d.session.answered) session.words.slice(0, session.i).forEach(w => session.answered[w] = 1);
     if (session.phase === 'retype') session.phase = 'study';
     document.body.classList.add('running');
     $('p-start').hidden = true; $('p-run').hidden = false;

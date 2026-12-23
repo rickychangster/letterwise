@@ -137,8 +137,9 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(await page.isVisible('#p-in'), false, 'answer box hidden while studying');
       const row = (await appends(page, 'Practice')).at(-1);
       assert.deepEqual(row.slice(1, 5), ["'necessary", "'neccesary", 'Wrong', 'Double letters']);
-      await page.keyboard.press('Enter'); // hide it
+      await page.keyboard.type('n'); // typing while studying hides the word and keeps the letter
       assert.equal(await text(page, '#p-inlbl'), 'Now type it from memory');
+      assert.equal(await page.inputValue('#p-in'), 'n');
       assert.equal(await page.$('#p-sword').then(e => e.isVisible()), false, 'word hidden while recalling');
       await page.fill('#p-in', 'necesary');
       await page.press('#p-in', 'Enter');
@@ -173,10 +174,33 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal((await appends(page, 'Practice')).at(-1)[4], 'Did not know');
     });
 
+    await check('practice: end a round early, and add a word to a running round', async () => {
+      await page.click('#p-end'); // the shown word was queued to come back; end the round instead
+      await page.waitForSelector('#p-done:not([hidden])');
+      await page.click('#p-again');
+      const before = await page.$$eval('#p-dots i', d => d.length);
+      await page.click('#tab-progress');
+      await page.click('#g-table [data-word="necessary"]');
+      assert.equal(await text(page, '#wd-practice'), 'Add to this round');
+      await page.click('#wd-practice');
+      assert.equal(await page.$$eval('#p-dots i', d => d.length), before + 1);
+      assert.match(await text(page, '#p-ctx'), /necessary is coming up next/);
+      await page.fill('#p-in', 'qq'); await page.press('#p-in', 'Enter');
+      await page.click('#p-end');
+      assert.equal(await text(page, '#p-dtitle'), '0 of 1 right first time', 'only answered words count');
+    });
+
+    await check('tabs: arrow keys move between sections', async () => {
+      await page.focus('#tab-practice');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await page.isVisible('#lookup'), true);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'tab-lookup');
+    });
+
     await check('look up: learn mode, word parts, sound-alikes and big copy', async () => {
       await page.click('#tab-lookup');
       await page.click('label:has(#l-learn)');
-      await page.evaluate(() => { window.__say = 'Principle.'; });
+      await page.evaluate(() => { window.__say = 'How do you spell principle?'; });
       await page.keyboard.press('m'); // shortcut
       await page.waitForFunction(() => document.getElementById('l-word').textContent === 'principle');
       assert.equal(await page.evaluate(() => window.__micStarts), 1);
@@ -273,8 +297,11 @@ const visible = (page, sel) => page.isVisible(sel);
       await plain.click('#in-skip');
       await plain.waitForFunction(() => document.getElementById('status').textContent.includes('saved in this browser'));
       assert.match(await text(plain, '#save-text'), /on this device/);
+      assert.equal(await plain.isHidden('#o-sheetbox'), true, 'no sheet settings without Claude');
       await plain.click('#p-go');
       assert.equal(await text(plain, '#p-count'), '1 of 20');
+      await plain.fill('#p-in', 'zz'); await plain.press('#p-in', 'Enter');
+      assert.equal(await plain.evaluate(() => localStorage.getItem('sb.pending')), null, 'nothing queued for a sheet');
       await plain.close();
     });
 

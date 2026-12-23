@@ -4,6 +4,26 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
+### Added
+- An **End round** button during practice. The round summary counts only the words you actually answered.
+- Typing while studying a missed word hides it and starts the from-memory step with your letter.
+- Voice look-up understands "how do you spell …", "spell …" and "how is … spelled".
+- Tapping the practice calendar or accuracy chart on a touch screen shows its details.
+- Arrow keys, Home and End move between the section tabs.
+
+### Changed
+- "Practice this word" during a round adds the word to that round instead of replacing it.
+- On a plain web page, nothing is queued for a Google Sheet, and the sheet setting is hidden.
+- The phone tab bar hides while you type.
+- The third hint says so when a word has no tricky parts.
+- Chart labels follow the text-size setting; the letter-spacing setting is labelled as applying to words.
+
+### Fixed
+- A new round started within a second of a correct answer could skip its first word.
+- The dark-mode "Copied" button was hard to read.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

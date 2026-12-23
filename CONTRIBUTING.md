@@ -1,0 +1,49 @@
+# Contributing to Letterwise
+
+Thanks for helping. Bug reports, word list fixes, accessibility improvements and code changes are all welcome.
+
+By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Reporting a bug or asking for a feature
+
+Open an issue and pick a template. For bugs, include your browser and version, whether you run Letterwise as a Claude artifact or a plain web page, and the steps that cause the problem. Never paste your Google Sheet ID, sheet contents or anything else private into an issue.
+
+Security problems go through [SECURITY.md](SECURITY.md), not public issues.
+
+## Setting up
+
+```sh
+git clone <your fork>
+cd letterwise
+npm install
+npx playwright install chromium
+npm run build
+npm test
+```
+
+You need Node.js 18 or later and Python 3.9 or later.
+
+## Making changes
+
+- Edit `src/template.html` and the files in `data/`, never `index.html` directly. Run `npm run build` and commit the rebuilt `index.html` with your change. The CI check fails if they don't match.
+- Keep the page as plain HTML, CSS and JavaScript, with no framework, bundler or minifier. Anyone should be able to read and edit it.
+- Anything shown on the page that came from the user, the sheet or a connector must be escaped (`esc()` or `textContent`).
+- The page must keep working with no Claude features at all (plain web page mode). Feature-detect, don't assume.
+- Keep layouts usable at 360px wide and controls at least 44px tall.
+- Add or update a check in `tests/smoke.test.js` when you change behavior.
+
+## Changing the word data
+
+- `data/words500.json`: every word must be correctly spelled in American English. Check new words against a dictionary. Keep the list at 500 words; to add one, remove one.
+- `data/hints.json`: a short phrase that contains the word, spoken after it to tell sound-alike words apart. On screen the word is blanked out.
+- `data/homophones.json`: groups of words that sound the same, written as `"word:short meaning"`. Keep meanings to a few plain words.
+- `dict.json`: generated; rebuild it with `scripts/build_dict.py` rather than editing it by hand.
+
+## Pull requests
+
+1. Fork the repository and create a branch.
+2. Make your change, rebuild, and run `npm test`.
+3. Add a line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+4. Open the pull request and fill in the template.
+
+Small, focused pull requests are easier to review. By submitting a contribution you agree that it is licensed under the project's [MIT License](LICENSE).

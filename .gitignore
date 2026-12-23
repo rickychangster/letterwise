@@ -1,0 +1,9 @@
+node_modules/
+test-results/
+playwright-report/
+.DS_Store
+*.local.html
+my-index.html
+package/
+word-list-*.tgz
+__pycache__/

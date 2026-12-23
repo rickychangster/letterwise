@@ -1,0 +1,27 @@
+name: Word list fix
+description: A misspelled word, a missing sound-alike, or a word to add or remove
+labels: [word list]
+body:
+  - type: input
+    id: word
+    attributes:
+      label: Word
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What's wrong?
+      options:
+        - Spelled wrong in the list
+        - Should be added to the 500 practice words
+        - Should be removed from the 500 practice words
+        - Missing sound-alike word or meaning
+        - Wrong suggestion from the sound-it-out search
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: For a search problem, say what you typed and what you expected.

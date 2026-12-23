@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letterwise</title>
+<meta name="claude:search" content="A spelling practice tool. Say a word aloud to see how it is spelled, or let the app read words from a list of 500 commonly misspelled words while you type them. Results and missed words are saved to a Google Sheet, and missed words can be exported as spoken flashcards for Anki. Similar to a spelling bee trainer or dictation drill.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--soft:light-dark(#f4f4f4,#1a1a1a);--red:light-dark(#e4002b,#ff4d5e);--redsoft:light-dark(#fde6ea,#3a1218)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--bg);font-weight:700;border-radius:0}
+button.primary{background:var(--ink);color:var(--bg)}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+button.quiet{border-color:var(--line);font-weight:500}
+button.sel{border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input,select{min-height:44px;font-size:16px;padding:0 12px;border:2px solid var(--line);background:var(--bg);border-radius:0}
+a{color:inherit}
+header{border-top:8px solid var(--ink);border-bottom:1px solid var(--line)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding-block:14px}
+.brand{font-weight:800;font-stretch:112%;font-size:22px;letter-spacing:-.01em;margin:0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border:0;border-bottom:3px solid transparent;padding:0 12px;font-weight:600}
+nav button[aria-selected=true]{border-bottom-color:var(--red)}
+.status{margin-left:auto;font-size:14px;color:var(--grey);display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--grey);flex:none}
+.dot.ok{background:var(--ink)}.dot.bad{background:var(--red)}
+main{padding:28px 0 60px}
+section[hidden]{display:none}
+h2{font-weight:800;font-stretch:112%;font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0 0 6px;letter-spacing:-.015em}
+h3{font-size:18px;margin:28px 0 8px}
+.sub{color:var(--grey);margin:0 0 22px;max-width:62ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:32px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{border-top:6px solid var(--ink);padding-top:20px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.count{font-weight:800;font-stretch:112%;font-size:15px;color:var(--grey)}
+.speak{width:96px;height:96px;border-radius:50%;padding:0;display:grid;place-items:center;flex:none}
+.speak svg{width:40px;height:40px}
+.speak.on{background:var(--red);border-color:var(--red);color:#fff}
+.answer{width:100%;font-weight:700;font-stretch:105%;font-size:clamp(28px,6vw,52px);min-height:88px;border:0;border-bottom:4px solid var(--ink);padding:0 4px;letter-spacing:.02em}
+.answer:focus-visible{outline:0;border-bottom-color:var(--red)}
+.hint{color:var(--grey);font-size:17px;margin:10px 0 0;min-height:1.6em}
+.big{font-weight:800;font-stretch:112%;font-size:clamp(40px,9vw,88px);line-height:1;letter-spacing:.01em;margin:8px 0;overflow-wrap:anywhere}
+.big .t{text-decoration:underline;text-decoration-color:var(--red);text-decoration-thickness:6px;text-underline-offset:10px}
+.diff{font-weight:700;font-size:clamp(26px,5vw,40px);letter-spacing:.04em;overflow-wrap:anywhere}
+.diff .miss{background:var(--red);color:#fff;padding:0 2px}
+.diff .extra{color:var(--red);text-decoration:line-through;text-decoration-thickness:3px}
+.lbl{font-size:13px;color:var(--grey);font-weight:600;margin-top:14px}
+.verdict{font-weight:800;font-stretch:112%;font-size:24px;margin:16px 0 4px}
+.verdict.bad{color:var(--red)}
+.msg{min-height:1.5em;color:var(--grey);font-size:15px}
+aside{border-top:1px solid var(--line);padding-top:16px}
+.stat{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding:10px 0}
+.stat b{font-weight:800;font-stretch:112%;font-size:32px;line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);padding:4px 10px;font-size:15px;background:var(--soft)}
+.chip.r{border-color:var(--red);color:var(--red);background:var(--redsoft)}
+.mic{width:140px;height:140px;border-radius:50%;padding:0;display:grid;place-items:center}
+.mic svg{width:56px;height:56px}
+.mic.on{background:var(--red);border-color:var(--red);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 14px var(--redsoft)}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.bars{display:grid;gap:8px}
+.barrow{display:grid;grid-template-columns:9em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:15px}
+.barrow i{display:block;height:14px;background:var(--red)}
+.barrow span:last-child{text-align:right;font-weight:700}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0;border-top:6px solid var(--ink)}
+.nums div{padding:14px 14px 14px 0;border-bottom:1px solid var(--line)}
+.nums b{display:block;font-weight:800;font-stretch:112%;font-size:clamp(36px,7vw,64px);line-height:1}
+.nums span{color:var(--grey);font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line)}
+th{font-size:13px;color:var(--grey)}
+td.w{font-weight:700}
+td.r{color:var(--red)}
+.opts{display:grid;gap:12px;max-width:560px}
+.opts label{display:grid;gap:4px;font-size:14px;color:var(--grey);font-weight:600}
+.check{display:flex!important;align-items:center;gap:10px;color:var(--ink)!important;font-weight:500!important;font-size:16px!important}
+.check input{min-height:auto;width:20px;height:20px}
+pre{background:var(--soft);padding:12px;font-size:13px;max-height:220px;border-left:4px solid var(--ink)}
+ol li{margin:4px 0}
+.note{font-size:14px;color:var(--grey);border-left:4px solid var(--line);padding-left:12px;max-width:70ch}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <p class="brand">Letterwise</p>
+  <nav role="tablist">
+    <button role="tab" id="tab-practice" data-tab="practice" aria-selected="true">Practice</button>
+    <button role="tab" id="tab-lookup" data-tab="lookup" aria-selected="false">Look up</button>
+    <button role="tab" id="tab-anki" data-tab="anki" aria-selected="false">Anki</button>
+    <button role="tab" id="tab-progress" data-tab="progress" aria-selected="false">Progress</button>
+  </nav>
+  <div class="status"><span class="dot" id="dot"></span><span id="status">Connecting to Google Sheets…</span></div>
+</div></header>
+
+<main class="wrap">
+
+<!-- PRACTICE -->
+<section id="practice">
+  <div class="grid">
+    <div>
+      <div id="p-start">
+        <h2>Listen, then spell it</h2>
+        <p class="sub">The app says a word from the 500 most commonly misspelled words (plus any you've looked up). Type it and press Enter. Words you miss come back later in the session and on later days.</p>
+        <div class="row">
+          <label for="p-size" class="count">Words this round</label>
+          <select id="p-size"><option>10</option><option selected>20</option><option>30</option><option>50</option></select>
+          <button class="primary" id="p-go">Start practice</button>
+        </div>
+        <p class="msg" id="p-plan"></p>
+      </div>
+
+      <div id="p-run" hidden>
+        <div class="stage">
+          <div class="row" style="justify-content:space-between">
+            <span class="count" id="p-count">1 / 20</span>
+            <span class="count" id="p-score">0 correct</span>
+          </div>
+          <div class="row" style="margin:18px 0 8px;gap:16px">
+            <button class="speak" id="p-say" aria-label="Say the word again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+            <div class="row">
+              <button class="quiet" id="p-slow">Say it slowly</button>
+              <button class="quiet" id="p-skip">Show me</button>
+            </div>
+          </div>
+          <p class="hint" id="p-hint"></p>
+          <form id="p-form" autocomplete="off">
+            <label class="lbl" for="p-in" id="p-inlbl">Type the word you heard</label>
+            <input class="answer" id="p-in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+          </form>
+          <div id="p-fb" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div id="p-done" hidden>
+        <h2 id="p-dtitle">Round done</h2>
+        <p class="sub" id="p-dsub"></p>
+        <div class="chips" id="p-dmissed"></div>
+        <div class="row" style="margin-top:22px">
+          <button class="primary" id="p-again">Another round</button>
+          <button class="quiet" id="p-toanki">Make Anki cards from misses</button>
+        </div>
+      </div>
+    </div>
+
+    <aside>
+      <div class="stat"><span>Practiced today</span><b id="s-today">0</b></div>
+      <div class="stat"><span>Accuracy, last 7 days</span><b id="s-acc">–</b></div>
+      <div class="stat"><span>Words still to fix</span><b id="s-fix">0</b></div>
+      <h3>Your trickiest words</h3>
+      <div class="chips" id="s-tricky"><span class="msg">Nothing missed yet.</span></div>
+    </aside>
+  </div>
+</section>
+
+<!-- LOOK UP -->
+<section id="lookup" hidden>
+  <div class="grid">
+    <div>
+      <h2>Say a word, see the spelling</h2>
+      <p class="sub">Tap the microphone and say the word. Then type it once yourself: writing it out makes it stick much better than copying.</p>
+      <div class="row" style="gap:24px;align-items:center">
+        <button class="mic" id="l-mic" aria-label="Start speaking"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <div style="flex:1 1 220px">
+          <p class="msg" id="l-state" aria-live="polite">Getting the microphone ready…</p>
+          <form id="l-gform" class="row" autocomplete="off">
+            <input id="l-guess" placeholder="…or type it how it sounds" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="flex:1 1 200px">
+            <button class="quiet" type="submit">Find</button>
+          </form>
+          <div class="chips" id="l-sugg" style="margin-top:8px"></div>
+        </div>
+      </div>
+
+      <div id="l-result" hidden style="margin-top:28px" class="stage">
+        <div class="chips" id="l-alts"></div>
+        <div class="big" id="l-word"></div>
+        <div class="chips" id="l-homo" style="margin-bottom:10px"></div>
+        <p class="msg" id="l-tricky"></p>
+        <div class="row">
+          <button class="quiet" id="l-hear">Hear it</button>
+          <button class="quiet" id="l-justcopy">Just copy it</button>
+          <button class="quiet" id="l-case" aria-label="Switch capital letter">Aa</button>
+        </div>
+        <form id="l-form" autocomplete="off" style="margin-top:10px">
+          <label class="lbl" for="l-in">Now type it yourself</label>
+          <input class="answer" id="l-in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+        </form>
+        <p class="verdict" id="l-verdict" aria-live="polite"></p>
+        <div class="row"><button class="primary" id="l-copy" disabled>Copy</button></div>
+      </div>
+    </div>
+    <aside>
+      <h3 style="margin-top:0">Recent look-ups</h3>
+      <div class="chips" id="l-recent"><span class="msg">None yet.</span></div>
+      <p class="note" style="margin-top:20px">Every word you look up is added to your practice rounds.</p>
+    </aside>
+  </div>
+</section>
+
+<!-- ANKI -->
+<section id="anki" hidden>
+  <h2>Make Anki cards</h2>
+  <p class="sub">Creates a file Anki imports in one step. Each card says the word aloud using Anki's built-in voice, and you type the spelling. For words you missed, you can also get a card that shows your own misspelling to fix.</p>
+  <div class="grid">
+    <div class="opts">
+      <label>Which words
+        <select id="a-which">
+          <option value="missed">Words I've missed</option>
+          <option value="lookups">Words I've looked up</option>
+          <option value="both">Missed and looked up</option>
+          <option value="all">All 500 list words</option>
+        </select>
+      </label>
+      <label>Deck name<input id="a-deck" value="Spelling"></label>
+      <label class="check"><input type="checkbox" id="a-fix" checked> Add a "fix my misspelling" card for missed words</label>
+      <p class="msg" id="a-count"></p>
+      <div class="row">
+        <button class="primary" id="a-dl">Download Anki file</button>
+        <button class="quiet" id="a-copy">Copy file text</button>
+      </div>
+      <p class="msg" id="a-msg"></p>
+      <pre id="a-preview"></pre>
+    </div>
+    <aside>
+      <h3 style="margin-top:0">Import it into Anki</h3>
+      <ol>
+        <li>Open Anki on your computer.</li>
+        <li>Choose <b>File → Import</b> and pick the downloaded <b>.txt</b> file.</li>
+        <li>Click <b>Import</b>. Settings are already in the file.</li>
+        <li>Sync to use the cards on your phone (AnkiDroid or AnkiMobile).</li>
+      </ol>
+      <p class="note">If you used Copy instead, paste into a plain text file and save it with a .txt ending first. Cards are spoken by your device's voice, so make sure an English voice is installed.</p>
+    </aside>
+  </div>
+</section>
+
+<!-- PROGRESS -->
+<section id="progress" hidden>
+  <h2 id="g-title">Your progress</h2>
+  <p class="sub" id="g-sub"></p>
+  <div class="nums" id="g-nums"></div>
+  <div class="grid" style="margin-top:28px">
+    <div>
+      <h3>Most-missed words</h3>
+      <table class="stack"><thead><tr><th>Word</th><th>Last attempt</th><th>Missed</th><th>Tried</th></tr></thead><tbody id="g-table"></tbody></table>
+      <p class="msg" id="g-empty"></p>
+    </div>
+    <aside>
+      <h3 style="margin-top:0">Kinds of mistakes</h3>
+      <div class="bars" id="g-bars"><span class="msg">No mistakes logged yet.</span></div>
+      <h3>Settings</h3>
+      <div class="opts">
+        <label>Voice
+          <select id="o-voice"><option value="device">This device's voice</option><option value="claude">Claude voice</option></select>
+        </label>
+        <label>Speaking speed
+          <select id="o-rate"><option value="0.8">Slower</option><option value="1" selected>Normal</option><option value="1.15">Faster</option></select>
+        </label>
+        <label>Google Sheet ID (used when Letterwise runs as a Claude artifact)<input id="o-sheet" spellcheck="false"></label>
+        <div class="row"><button class="quiet" id="o-save">Save and reload data</button></div>
+        <p class="msg"><a id="o-link" href="#" target="_blank" rel="noopener">Open the tracking sheet</a></p>
+      </div>
+    </aside>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const WORDS = __WORDS__;
+const HINTS = __HINTS__;
+const HOMO = {}; for (const set of __HOMO__) { const ps = set.map(s => { const i = s.indexOf(':'); return [s.slice(0, i), s.slice(i + 1)]; }); for (const [w] of ps) HOMO[w] = ps; }
+const DEFAULT_SHEET = __SHEET_ID__; // set at build time; empty in the public build
+const GS = "Google Sheets";
+const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('sb.'+k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem('sb.'+k, JSON.stringify(v)); }catch{} }
+};
+const pad = n => String(n).padStart(2,'0');
+const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const parseStamp = s => {
+  const m = String(s).match(/(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
+  if (m) return new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)).getTime();
+  const t = Date.parse(s); return isNaN(t) ? 0 : t;
+};
+const txt = s => "'" + String(s ?? '');
+const unq = s => String(s ?? '').replace(/^'/, '');
+const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const norm = s => String(s).trim().toLowerCase();
+
+/* ---------- state ---------- */
+let sheetId = store.get('sheet', DEFAULT_SHEET);
+let log = store.get('log', []);          // {t,w,typed,ok,type}
+let lookups = store.get('lookups', []);  // {t,w,ok}
+let pending = store.get('pending', []);  // {tab,row,t}
+let mcp = null, sheetOK = false;
+let opts = store.get('opts', {voice:'device', rate:1});
+let session = null;
+
+/* ---------- status ---------- */
+function setStatus(kind, text){ $('dot').className = 'dot ' + (kind||''); $('status').textContent = text; }
+
+/* ---------- mistakes ---------- */
+function lcsOps(a, b){
+  const n = a.length, m = b.length, L = Array.from({length:n+1}, () => new Array(m+1).fill(0));
+  for (let i = n-1; i >= 0; i--) for (let j = m-1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i+1][j+1] + 1 : Math.max(L[i+1][j], L[i][j+1]);
+  const ops = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ops.push(['=', b[j]]); i++; j++; }
+    else if (L[i+1][j] >= L[i][j+1]) { ops.push(['-', a[i]]); i++; }
+    else { ops.push(['+', b[j]]); j++; }
+  }
+  while (i < n) ops.push(['-', a[i++]]);
+  while (j < m) ops.push(['+', b[j++]]);
+  return ops;
+}
+const ENDINGS = [['ance','ence'],['ant','ent'],['able','ible'],['ary','ery'],['ery','ory'],['er','or'],['cede','ceed'],['sede','cede'],['ise','ize'],['ar','er'],['ous','us'],['tion','sion'],['cy','sy']];
+function mistakeType(typed, word){
+  const a = norm(typed), b = norm(word);
+  if (!a) return 'Did not know';
+  if (a === b) return '';
+  const dd = s => s.replace(/(.)\1+/g, '$1');
+  if (dd(a) === dd(b)) return 'Double letters';
+  if (a.replace(/ie|ei/g,'#') === b.replace(/ie|ei/g,'#')) return 'ie / ei';
+  for (const [x, y] of ENDINGS) {
+    for (const [p, q] of [[x,y],[y,x]]) if (b.endsWith(q) && a.endsWith(p) && a.slice(0, -p.length) === b.slice(0, -q.length)) return 'Word ending';
+  }
+  const v = s => s.replace(/[aeiouy]+/g, '*');
+  if (v(a) === v(b)) return 'Vowel sounds';
+  if (a.length === b.length) {
+    const d = [...a].map((c, i) => c !== b[i] ? i : -1).filter(i => i >= 0);
+    if (d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]]) return 'Letters swapped';
+  }
+  const ops = lcsOps(a, b), plus = ops.filter(o => o[0]==='+').length, minus = ops.filter(o => o[0]==='-').length;
+  if (minus === 0 && plus <= 2) return /[hkwgbtnpu]/.test(ops.filter(o=>o[0]==='+').map(o=>o[1]).join('')) ? 'Silent / missing letter' : 'Missing letter';
+  if (plus === 0 && minus <= 2) return 'Extra letter';
+  return 'Other';
+}
+function diffHTML(typed, word){
+  const ops = lcsOps(norm(typed), word.toLowerCase());
+  let k = 0;
+  const right = ops.filter(o => o[0] !== '-').map(o => { const ch = esc(word[k++]); return o[0] === '+' ? `<span class="miss">${ch}</span>` : ch; }).join('');
+  const yours = ops.filter(o => o[0] !== '+').map(o => o[0] === '-' ? `<span class="extra">${esc(o[1])}</span>` : esc(o[1])).join('');
+  return {right, yours};
+}
+function trickyHTML(word){
+  const re = /(.)\1|ie|ei|^kn|^wr|^gn|^ps|^pn|rh|mb$|gh|sc(?=[ei])|ough|(?:ance|ence|ible|able|ant|ent|ary|ery|cede|ceed|sede|ise|ize|tion|sion|ous)$/gi;
+  let out = '', last = 0, m;
+  while ((m = re.exec(word))) { out += esc(word.slice(last, m.index)) + `<span class="t">${esc(m[0])}</span>`; last = m.index + m[0].length; }
+  return out + esc(word.slice(last));
+}
+
+/* ---------- word stats ---------- */
+function pool(){
+  const extra = lookups.map(l => l.w).filter(w => /^[A-Za-z][A-Za-z'-]*$/.test(w) && !WORDS.includes(w));
+  return [...new Set([...WORDS, ...extra])];
+}
+function stats(){
+  const s = {};
+  for (const r of [...log].sort((x, y) => x.t - y.t)) {
+    const k = r.w, o = s[k] || (s[k] = {w:k, box:0, last:0, miss:0, tries:0, lastTyped:'', seen:false, lastMiss:-Infinity});
+    o.tries++; o.last = r.t; o.seen = true;
+    if (r.ok) { if (r.t - o.lastMiss > 36e5) o.box = Math.min(5, o.box + 1); } else { o.box = 0; o.miss++; o.lastTyped = r.typed; o.lastMiss = r.t; }
+  }
+  return s;
+}
+function buildRound(n){
+  const st = stats(), now = Date.now(), all = pool();
+  const due = Object.values(st).filter(o => o.miss > 0 && o.box < 5 && now - o.last >= BOX[o.box]).sort((a, b) => a.box - b.box || b.miss - a.miss);
+  const reviewCap = Math.ceil(n * 0.4);
+  const pick = due.slice(0, reviewCap).map(o => o.w);
+  const lookFresh = shuffle([...new Set(lookups.map(l => l.w))].filter(w => /^[A-Za-z][A-Za-z'-]*$/.test(w) && !st[w] && !pick.includes(w)));
+  pick.push(...lookFresh.slice(0, Math.ceil(n * 0.2)));
+  const unseen = shuffle(all.filter(w => !st[w] && !pick.includes(w)));
+  while (pick.length < n && unseen.length) pick.push(unseen.pop());
+  const rest = shuffle(all.filter(w => !pick.includes(w)));
+  while (pick.length < n && rest.length) pick.push(rest.pop());
+  return {words: shuffle(pick.slice(0, n)), reviews: Math.min(due.length, reviewCap)};
+}
+
+/* ---------- voice ---------- */
+let tts = null, voice = null;
+function pickVoice(){
+  try {
+    const vs = speechSynthesis.getVoices();
+    voice = vs.find(v => /en-US/i.test(v.lang) && /Google|Natural|Samantha|Aria|Jenny/i.test(v.name)) || vs.find(v => /en-US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
+  } catch { voice = null; }
+}
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
+function sayText(text, rate = opts.rate){
+  const btn = $('p-say');
+  const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
+  let noVoices = false; try { noVoices = !speechSynthesis.getVoices().length; } catch { noVoices = true; }
+  if (tts && (opts.voice === 'claude' || noVoices)) {
+    on(); return tts.speak(text, {rate: Math.max(0.7, Math.min(1.5, rate)), language:'en'}).catch(() => {}).finally(off);
+  }
+  if ('speechSynthesis' in window) {
+    return new Promise(res => {
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        if (voice) u.voice = voice; u.lang = voice?.lang || 'en-US'; u.rate = rate;
+        const done = () => { clearTimeout(guard); off(); res(); };
+        const guard = setTimeout(done, 4000 + text.length * 150);
+        u.onend = u.onerror = done;
+        on(); speechSynthesis.speak(u);
+      } catch { off(); res(); }
+    });
+  }
+  if (tts) { on(); return tts.speak(text, {rate, language:'en'}).catch(() => {}).finally(off); }
+  return Promise.resolve();
+}
+const spoken = (w, slow) => HINTS[w] && !slow ? `${w}. As in: ${HINTS[w]}.` : w;
+const hintBlank = w => HINTS[w] ? HINTS[w].replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'ig'), '_____') : '';
+
+/* ---------- sheets ---------- */
+function findValues(x){
+  if (!x || typeof x !== 'object') return null;
+  if (Array.isArray(x.values)) return x.values;
+  for (const k of Object.keys(x)) { const r = findValues(x[k]); if (r) return r; }
+  return null;
+}
+async function readTab(range){
+  const r = await mcp.callTool(GS, 'get_values', {spreadsheetId: sheetId, range}, {cache:false});
+  let p = r.payload;
+  if (typeof p === 'string') { try { p = JSON.parse(p); } catch {} }
+  const v = findValues(p);
+  if (v) return v;
+  if (p && typeof p === 'object' && JSON.stringify(p).includes('"range"')) return []; // empty range: Sheets omits values
+  throw {code: 'shape'};
+}
+async function loadSheet(){
+  if (!mcp) return;
+  if (!sheetId) { sheetOK = false; setStatus('bad', 'Add your Google Sheet ID in Progress → Settings'); renderAll(); return; }
+  setStatus('', 'Reading your Google Sheet…');
+  try {
+    const [prac, look] = await Promise.all([readTab('Practice!A2:F'), readTab('Lookups!A2:C')]);
+    const seen = new Set(), once = k => !seen.has(k) && seen.add(k);
+    const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? '')})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
+    const lk = look.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), ok: /^yes/i.test(r[2] || '')})).filter(r => once(`l|${r.t}|${r.w}`));
+    const pendP = pending.filter(p => p.tab === 'Practice').map(p => ({t: p.t, w: unq(p.row[1]), typed: unq(p.row[2]), ok: p.row[3] === 'Correct', type: p.row[4]}));
+    const pendL = pending.filter(p => p.tab === 'Lookups').map(p => ({t: p.t, w: unq(p.row[1]), ok: p.row[2] === 'Yes'}));
+    log = [...fromSheet, ...pendP]; lookups = [...lk, ...pendL];
+    store.set('log', log); store.set('lookups', lookups);
+    sheetOK = true;
+    setStatus('ok', 'Saving to Google Sheet');
+    flush();
+  } catch (e) {
+    sheetOK = !NO_WRITE.includes(e?.code);
+    setStatus('bad', sheetErr(e));
+    flush();
+  }
+  renderAll();
+}
+const NO_WRITE = ['server_not_connected','server_not_found','not_granted','needs_reauth','approval_required','consent_required','blocked_by_policy','not_in_manifest','tool_error','capability_disabled','capability_removed','user_changed'];
+function sheetErr(e){
+  const c = e?.code;
+  if (c === 'server_not_connected' || c === 'server_not_found') return 'Google Sheets not connected: saving on this device';
+  if (c === 'needs_reauth') return 'Reconnect Google Sheets in claude.ai settings';
+  if (c === 'not_granted' || c === 'approval_required' || c === 'consent_required') return 'Sheet access not allowed: saving on this device';
+  if (c === 'tool_error') return 'Could not open the sheet: check the Sheet ID in Progress';
+  if (c === 'shape') return 'Could not read the sheet: showing history saved on this device';
+  if (c === 'response_too_large') return 'Sheet too big to read back: still saving new results';
+  return 'Sheet unavailable: saving on this device';
+}
+let flushing = false;
+async function flush(){
+  if (!mcp || !sheetId || !sheetOK || flushing || !pending.length) return;
+  flushing = true;
+  try {
+    while (pending.length) {
+      const tab = pending[0].tab, batch = pending.filter(p => p.tab === tab);
+      await mcp.callTool(GS, 'append_values', {spreadsheetId: sheetId, range: `${tab}!A1`, values: batch.map(p => p.row)});
+      pending = pending.filter(p => !batch.includes(p)); store.set('pending', pending);
+    }
+    setStatus('ok', 'Saved to Google Sheet');
+  } catch (e) {
+    setStatus('bad', `${pending.length} not saved yet: will retry`);
+  }
+  flushing = false;
+}
+function queue(tab, row, t){ pending.push({tab, row, t}); store.set('pending', pending); flush(); }
+
+/* ---------- practice ---------- */
+function startRound(){
+  const n = +$('p-size').value;
+  const {words, reviews} = buildRound(n);
+  session = {words, i:0, score:0, missed:[], requeued:{}, phase:'ask', reviews};
+  $('p-start').hidden = true; $('p-done').hidden = true; $('p-run').hidden = false;
+  showAsk(true);
+}
+function cur(){ return session.words[session.i]; }
+function showAsk(speak){
+  const w = cur();
+  session.phase = 'ask';
+  $('p-count').textContent = `${session.i + 1} / ${session.words.length}`;
+  $('p-score').textContent = `${session.score} correct`;
+  $('p-hint').textContent = HINTS[w] ? `Sounds like another word. Hint: ${hintBlank(w)}` : '';
+  $('p-inlbl').textContent = 'Type the word you heard';
+  $('p-in').value = ''; $('p-in').disabled = false;
+  $('p-fb').innerHTML = '';
+  $('p-skip').disabled = false;
+  $('p-in').focus();
+  if (speak) sayText(spoken(w));
+}
+function record(w, typed, ok, type){
+  const t = Date.now();
+  log.push({t, w, typed, ok, type}); store.set('log', log);
+  queue('Practice', [txt(stamp(new Date(t))), txt(w), txt(typed), ok ? 'Correct' : 'Wrong', type, 'practice'], t);
+  if (!ok) queue('Missed', [txt(stamp(new Date(t))), txt(w), txt(typed), type], t);
+}
+function check(){
+  const w = cur(), typed = $('p-in').value.trim();
+  if (session.phase === 'retype') {
+    if (norm(typed) === norm(w)) { next(); }
+    else { $('p-in').value = ''; $('p-inlbl').textContent = `Not quite. Type "${w}" exactly to continue`; }
+    return;
+  }
+  if (session.phase !== 'ask') return;
+  if (!typed) return;
+  const ok = norm(typed) === norm(w);
+  const type = ok ? '' : mistakeType(typed, w);
+  record(w, typed, ok, type);
+  if (ok) {
+    session.score++; session.phase = 'right';
+    $('p-fb').innerHTML = `<p class="verdict">Correct: ${esc(w)}</p>`;
+    $('p-in').disabled = true;
+    setTimeout(next, 900);
+  } else wrong(w, typed, type);
+  renderSide();
+}
+function wrong(w, typed, type){
+  session.missed.push(w);
+  if (!session.requeued[w]) { session.requeued[w] = 1; session.words.splice(Math.min(session.words.length, session.i + 4), 0, w); }
+  session.phase = 'retype';
+  const d = diffHTML(typed || '', w);
+  session.fb = $('p-fb').innerHTML = `<p class="verdict bad">${typed ? 'Not quite' : 'Here it is'}${type && typed ? `: ${esc(type.toLowerCase())}` : ''}</p>
+    <div class="lbl">Correct spelling</div><div class="diff">${d.right}</div>
+    ${typed ? `<div class="lbl">You typed</div><div class="diff">${d.yours}</div>` : ''}`;
+  $('p-in').value = ''; $('p-inlbl').textContent = `Type "${w}" once correctly to continue`;
+  $('p-skip').disabled = true;
+  $('p-in').focus();
+}
+function next(){
+  session.i++;
+  if (session.i >= session.words.length) return finish();
+  showAsk(true);
+}
+function finish(){
+  session.phase = 'done';
+  const total = session.words.length - Object.keys(session.requeued).length;
+  const uniqMissed = [...new Set(session.missed)];
+  $('p-run').hidden = true; $('p-done').hidden = false;
+  $('p-dtitle').textContent = uniqMissed.length ? `${total - uniqMissed.length} of ${total} right first time` : `All ${total} right`;
+  $('p-dsub').textContent = uniqMissed.length ? 'These come back in your next rounds until you get them right on different days:' : 'Nice work. New words next round.';
+  $('p-dmissed').innerHTML = uniqMissed.map(w => `<span class="chip r">${esc(w)}</span>`).join('');
+  renderAll();
+}
+function skip(){
+  if (session?.phase !== 'ask') return;
+  const w = cur();
+  record(w, '', false, 'Did not know');
+  wrong(w, '', 'Did not know');
+  renderSide();
+}
+
+/* ---------- look up ---------- */
+let dict = null, rec = null, listening = false, current = null;
+function cleanSpoken(t){
+  const parts = String(t).trim().replace(/[.,!?;:"“”]+/g, ' ').split(/\s+/).filter(Boolean);
+  const all = pool(), lower = new Set(all.map(w => w.toLowerCase()));
+  return parts.map((p, i) => { const l = p.toLowerCase(); const hit = all.find(w => w.toLowerCase() === l); if (hit) return hit; if (i === 0 && (lower.has(l) || DICT?.has(l))) return l; return p; });
+}
+function showLookup(words, refine){
+  if (!words.length) return;
+  if (!refine && current && !current.logged) logLookup(false);
+  const w = words.length === 1 ? words[0] : words.join(' ');
+  current = {w, ok:false, logged:false};
+  $('l-result').hidden = false;
+  $('l-alts').innerHTML = words.length > 1 ? words.map((x, i) => `<button class="quiet" data-alt="${i}">${esc(x)}</button>`).join('') : '';
+  $('l-alts').querySelectorAll('[data-alt]').forEach(b => b.onclick = () => showLookup([words[+b.dataset.alt]], true));
+  const hs = HOMO[w.toLowerCase()];
+  $('l-homo').innerHTML = hs ? `<p class="msg" style="width:100%;margin:0">Sounds like other words. Make sure this is the one you mean:</p>` + hs.map(([x, g]) => `<button class="quiet${x === w.toLowerCase() ? ' sel' : ''}" data-h="${esc(x)}"><b>${esc(x)}</b>: ${esc(g)}</button>`).join('') : '';
+  $('l-homo').querySelectorAll('[data-h]').forEach(b => b.onclick = () => showLookup([b.dataset.h], true));
+  $('l-word').innerHTML = trickyHTML(w);
+  const prev = log.filter(r => r.w.toLowerCase() === w.toLowerCase() && !r.ok && r.typed).map(r => r.typed);
+  const times = lookups.filter(l => l.w.toLowerCase() === w.toLowerCase()).length;
+  $('l-tricky').textContent = [ /<span/.test($('l-word').innerHTML) ? 'Underlined: the parts people most often get wrong.' : '', times ? `You've looked this up ${times} time${times > 1 ? 's' : ''} before.` : '', prev.length ? `You once typed: ${[...new Set(prev)].slice(-3).join(', ')}.` : ''].filter(Boolean).join(' ');
+  $('l-in').value = ''; $('l-verdict').textContent = ''; $('l-verdict').className = 'verdict';
+  $('l-copy').disabled = true;
+  $('l-in').focus();
+}
+function logLookup(ok){
+  if (!current || current.logged) return;
+  current.logged = true;
+  const t = Date.now();
+  lookups.push({t, w: current.w, ok}); store.set('lookups', lookups);
+  queue('Lookups', [txt(stamp(new Date(t))), txt(current.w), ok ? 'Yes' : 'No'], t);
+  renderRecent(); renderSide();
+}
+async function copyWord(){
+  if (!current) return;
+  try { await navigator.clipboard.writeText(current.w); $('l-verdict').textContent = 'Copied. Paste it where you need it.'; }
+  catch { $('l-verdict').textContent = 'Copy was blocked here. Select the word above and copy it.'; }
+}
+function micState(on, text){ listening = on; $('l-mic').classList.toggle('on', on); $('l-mic').setAttribute('aria-label', on ? 'Stop listening' : 'Start speaking'); if (text) $('l-state').textContent = text; }
+function micClick(){
+  if (dict) {
+    if (listening) { dict.stop().catch(() => {}); return; }
+    heard = '';
+    dict.start().then(() => micState(true, 'Listening… say the word.')).catch(e => {
+      micState(false, e?.code === 'not_granted' ? 'Microphone not allowed. Type the word how it sounds instead.' : 'Could not start. Tap to try again.');
+      if (e?.code === 'not_granted') $('l-mic').disabled = true;
+    });
+    return;
+  }
+  if (rec) { if (listening) { rec.stop(); return; } try { rec.start(); micState(true, 'Listening… say the word.'); } catch {} }
+}
+let heard = '';
+function heardFinal(text){ heard = (heard + ' ' + text).trim(); const ws = cleanSpoken(heard); if (ws.length) showLookup(ws); }
+function soundKey(s){
+  return norm(s).replace(/[^a-z]/g,'').replace(/ph/g,'f').replace(/ck|q/g,'k').replace(/c(?=[eiy])/g,'s').replace(/c/g,'k').replace(/x/g,'ks').replace(/^kn|^gn|^pn|^wr/g, m => m[1]).replace(/([^aeiouy])e$/,'$1').replace(/[stc]i(?=[aou])/g,'sh').replace(/gh/g,'').replace(/[aeiouy]+/g,'a').replace(/(.)\1+/g,'$1').replace(/z/g,'s');
+}
+function lev(a, b){ const d = Array.from({length:a.length+1}, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[a.length][b.length]; }
+let DICT = null, DLIST = null, DKEYS = null;
+fetch('dict.json').then(r => r.json()).then(a => { DLIST = a; DICT = new Set(a); DKEYS = a.map(soundKey); }).catch(() => {});
+function suggest(q){
+  const k = soundKey(q), nq = norm(q), casing = new Map(pool().map(w => [w.toLowerCase(), w]));
+  const cands = DLIST ? DLIST.map((w, i) => [w, DKEYS[i], i]) : pool().map((w, i) => [w.toLowerCase(), soundKey(w), 5000]);
+  for (const w of pool()) if (!DICT?.has(w.toLowerCase())) cands.push([w.toLowerCase(), soundKey(w), 5000]);
+  const scored = [];
+  for (const [w, sk, rank] of cands) {
+    if (Math.abs(w.length - nq.length) > 5) continue;
+    scored.push({w, s: lev(sk, k) * 2 + lev(w, nq) * 0.5 + Math.log10(rank + 10) * 0.35});
+  }
+  return scored.sort((a, b) => a.s - b.s).slice(0, 6).map(o => casing.get(o.w) || o.w);
+}
+
+/* ---------- anki ---------- */
+function ankiWords(){
+  const which = $('a-which').value, st = stats();
+  const missed = Object.values(st).filter(o => o.miss > 0).sort((a, b) => b.miss - a.miss).map(o => o.w);
+  const looked = [...new Set(lookups.map(l => l.w))];
+  if (which === 'missed') return missed;
+  if (which === 'lookups') return looked;
+  if (which === 'both') return [...new Set([...missed, ...looked])];
+  return WORDS.slice();
+}
+function ankiFile(){
+  const st = stats(), deck = ($('a-deck').value.trim() || 'Spelling').replace(/[\t\r\n]/g, ' '), fix = $('a-fix').checked;
+  const clean = s => String(s).replace(/[\t\r\n]+/g, ' ');
+  const lines = ['#separator:tab', '#html:true', '#notetype:Basic (type in the answer)', `#deck:${deck}`, '#tags column:3'];
+  const words = ankiWords(); let cards = 0;
+  for (const w of words) {
+    const h = hintBlank(w), lw = lookups.some(l => l.w === w), o = st[w];
+    const tags = ['letterwise', o?.miss ? 'missed' : '', lw ? 'lookup' : '', WORDS.includes(w) ? 'list500' : ''].filter(Boolean).join(' ');
+    lines.push([clean(`[anki:tts lang=en_US]${esc(spoken(w))}[/anki:tts]<div>Listen and spell the word.</div>${h ? `<div style="opacity:.6">${esc(h)}</div>` : ''}`), clean(esc(w)), tags].join('\t'));
+    cards++;
+    if (fix && o?.lastTyped) {
+      lines.push([clean(`<div>Fix this spelling:</div><div style="font-size:1.6em;text-decoration:line-through">${esc(o.lastTyped)}</div>[anki:tts lang=en_US]${esc(w)}[/anki:tts]`), clean(esc(w)), tags + ' fixit'].join('\t'));
+      cards++;
+    }
+  }
+  return {text: lines.join('\n') + '\n', cards, words: words.length};
+}
+function renderAnki(){
+  const f = ankiFile();
+  $('a-count').textContent = f.words ? `${f.cards} cards from ${f.words} words.` : 'No words yet for this choice. Practice a round or look up a few words first.';
+  $('a-dl').disabled = $('a-copy').disabled = !f.words;
+  $('a-preview').textContent = f.text.split('\n').slice(0, 9).join('\n') + (f.cards > 4 ? '\n…' : '');
+}
+let downloads = null;
+async function ankiDownload(){
+  const f = ankiFile();
+  if (!downloads && !window.claude) { // plain web page (e.g. GitHub Pages): ordinary browser download
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([f.text], {type:'text/plain'}));
+    a.download = 'Spelling - Anki import.txt'; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $('a-msg').textContent = 'Saved. Now import it in Anki (steps on the right).'; return;
+  }
+  if (!downloads) { $('a-msg').textContent = 'Downloads are not available here. Use Copy file text instead.'; return; }
+  try { await downloads.save({filename: `${($('a-deck').value.replace(/[^\w -]/g, '').trim() || 'Spelling')} - Anki import.txt`, data: f.text}); $('a-msg').textContent = 'Saved. Now import it in Anki (steps on the right).'; }
+  catch (e) { $('a-msg').textContent = e?.code === 'declined' ? 'Download cancelled.' : 'Download is not available here. Use Copy file text instead.'; }
+}
+async function ankiCopy(){
+  try { await navigator.clipboard.writeText(ankiFile().text); $('a-msg').textContent = 'Copied. Paste into a plain text file saved as .txt, then import.'; }
+  catch { $('a-msg').textContent = 'Copy was blocked here.'; }
+}
+
+/* ---------- render ---------- */
+function renderSide(){
+  const st = stats(), now = Date.now(), today = dayKey(now);
+  $('s-today').textContent = log.filter(r => dayKey(r.t) === today).length;
+  const wk = log.filter(r => now - r.t < 7 * DAY);
+  $('s-acc').textContent = wk.length ? Math.round(100 * wk.filter(r => r.ok).length / wk.length) + '%' : '–';
+  const fixing = Object.values(st).filter(o => o.miss > 0 && o.box < 2);
+  $('s-fix').textContent = fixing.length;
+  const top = Object.values(st).filter(o => o.miss > 0).sort((a, b) => b.miss - a.miss || b.last - a.last).slice(0, 12);
+  $('s-tricky').innerHTML = top.length ? top.map(o => `<span class="chip ${o.box < 2 ? 'r' : ''}">${esc(o.w)}</span>`).join('') : '<span class="msg">Nothing missed yet.</span>';
+  if (!session || session.phase === 'done') {
+    const {reviews} = buildRound(+$('p-size').value);
+    const seen = Object.keys(st).length;
+    $('p-plan').textContent = `${seen} of ${pool().length} words tried so far.` + (reviews ? ` This round includes ${reviews} word${reviews > 1 ? 's' : ''} you missed before.` : '');
+  }
+}
+function renderRecent(){
+  const r = [...lookups].sort((a, b) => b.t - a.t), seen = new Set(), out = [];
+  for (const l of r) { if (!seen.has(l.w)) { seen.add(l.w); out.push(l.w); } if (out.length >= 20) break; }
+  $('l-recent').innerHTML = out.length ? out.map(w => `<button class="quiet" data-w="${esc(w)}">${esc(w)}</button>`).join('') : '<span class="msg">None yet.</span>';
+  $('l-recent').querySelectorAll('[data-w]').forEach(b => b.onclick = () => showLookup([b.dataset.w]));
+}
+function renderProgress(){
+  const st = stats(), arr = Object.values(st), now = Date.now();
+  const days = new Set(log.map(r => dayKey(r.t)));
+  let streak = 0; const cd = new Date(now); if (!days.has(dayKey(cd.getTime()))) cd.setDate(cd.getDate() - 1);
+  while (days.has(dayKey(cd.getTime())) && streak < 5000) { streak++; cd.setDate(cd.getDate() - 1); }
+  const right = log.filter(r => r.ok).length;
+  const mastered = arr.filter(o => o.box >= 3).length;
+  $('g-title').textContent = log.length ? `${arr.length} words practiced, ${mastered} solid` : 'Your progress';
+  $('g-sub').textContent = log.length ? 'A word counts as solid after three correct answers in a row, spread over separate days by the review schedule.' : 'Practice a round and your numbers appear here.';
+  const nums = [[log.length, 'answers given'], [log.length ? Math.round(100 * right / log.length) + '%' : '–', 'correct overall'], [lookups.length, 'look-ups'], [streak, streak === 1 ? 'day streak' : 'days streak']];
+  $('g-nums').innerHTML = nums.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  const worst = arr.filter(o => o.miss > 0).sort((a, b) => b.miss - a.miss || b.last - a.last).slice(0, 25);
+  $('g-table').innerHTML = worst.map(o => `<tr><td class="w">${esc(o.w)}</td><td class="${o.box ? '' : 'r'}">${o.box ? 'Correct' : esc(o.lastTyped || 'skipped')}</td><td>${o.miss}</td><td>${o.tries}</td></tr>`).join('');
+  $('g-empty').textContent = worst.length ? '' : 'No missed words yet.';
+  const types = {}; log.filter(r => !r.ok && r.type).forEach(r => types[r.type] = (types[r.type] || 0) + 1);
+  const tl = Object.entries(types).sort((a, b) => b[1] - a[1]), max = tl[0]?.[1] || 1;
+  $('g-bars').innerHTML = tl.length ? tl.map(([k, v]) => `<div class="barrow"><span>${esc(k)}</span><i style="width:${(100 * v / max).toFixed(1)}%"></i><span>${v}</span></div>`).join('') : '<span class="msg">No mistakes logged yet.</span>';
+  $('o-link').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`;
+  $('o-link').hidden = !sheetId;
+}
+function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderAnki(); }
+
+/* ---------- tabs ---------- */
+function showTab(name){
+  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.tab === name);
+  for (const s of ['practice','lookup','anki','progress']) $(s).hidden = s !== name;
+  if (name === 'anki') renderAnki();
+  if (name === 'progress') renderProgress();
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+/* ---------- events ---------- */
+$('p-go').onclick = startRound;
+$('p-again').onclick = startRound;
+$('p-size').onchange = renderSide;
+$('p-form').onsubmit = e => { e.preventDefault(); check(); };
+$('p-say').onclick = () => session && sayText(spoken(cur()));
+$('p-slow').onclick = () => session && sayText(cur(), 0.6);
+$('p-skip').onclick = skip;
+$('p-toanki').onclick = () => { $('a-which').value = 'missed'; showTab('anki'); };
+$('l-mic').onclick = micClick;
+$('l-gform').onsubmit = e => {
+  e.preventDefault(); const q = $('l-guess').value.trim(); if (!q) return;
+  const s = suggest(q);
+  $('l-sugg').innerHTML = `<span class="msg" style="width:100%">Did you mean:</span>` + s.map(w => `<button class="quiet" data-w="${esc(w)}">${esc(w)}</button>`).join('');
+  $('l-sugg').querySelectorAll('[data-w]').forEach(b => b.onclick = () => showLookup([b.dataset.w]));
+  if (!DLIST) $('l-sugg').insertAdjacentHTML('beforeend', '<span class="msg" style="width:100%">Full dictionary still loading: only list words searched.</span>');
+};
+$('l-form').onsubmit = e => {
+  e.preventDefault(); if (!current) return;
+  const ok = norm($('l-in').value) === norm(current.w);
+  if (ok) { $('l-verdict').textContent = 'Yes, that\'s it.'; $('l-verdict').className = 'verdict'; $('l-copy').disabled = false; current.ok = true; logLookup(true); $('l-copy').focus(); }
+  else { $('l-verdict').textContent = 'Not quite. Look again and retype it.'; $('l-verdict').className = 'verdict bad'; $('l-in').select(); }
+};
+$('l-copy').onclick = copyWord;
+$('l-justcopy').onclick = () => { logLookup(false); copyWord(); };
+$('l-hear').onclick = () => current && sayText(current.w);
+$('l-case').onclick = () => { if (!current) return; const w = current.w, f = w[0] === w[0].toUpperCase() ? w[0].toLowerCase() : w[0].toUpperCase(); showLookup([f + w.slice(1)], true); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && current && !current.logged) logLookup(current.ok); });
+$('a-which').onchange = renderAnki; $('a-deck').oninput = renderAnki; $('a-fix').onchange = renderAnki;
+$('a-dl').onclick = ankiDownload; $('a-copy').onclick = ankiCopy;
+$('o-voice').value = opts.voice; $('o-rate').value = String(opts.rate);
+$('o-voice').onchange = () => { opts.voice = $('o-voice').value; store.set('opts', opts); sayText('This is how words will sound.'); };
+$('o-rate').onchange = () => { opts.rate = +$('o-rate').value; store.set('opts', opts); };
+$('o-sheet').value = sheetId;
+$('o-save').onclick = () => { const v = $('o-sheet').value.trim().replace(/.*\/d\/([\w-]+).*/, '$1'); if (v) { sheetId = v; store.set('sheet', v); $('o-sheet').value = v; loadSheet(); } };
+window.addEventListener('online', flush);
+setInterval(flush, 60000);
+
+/* ---------- boot ---------- */
+renderAll();
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({tab: document.querySelector('nav button[aria-selected=true]')?.dataset.tab, session}));
+const boot = d => {
+  if (d?.tab) showTab(d.tab);
+  if (d?.session && d.session.phase !== 'done' && d.session.words?.length) {
+    session = d.session; $('p-start').hidden = true; $('p-run').hidden = false;
+    if (session.phase === 'right') { session.i++; if (session.i >= session.words.length) return finish(); showAsk(false); }
+    else if (session.phase === 'retype') { showAsk(false); session.phase = 'retype'; $('p-fb').innerHTML = session.fb || ''; $('p-inlbl').textContent = `Type "${cur()}" once correctly to continue`; $('p-skip').disabled = true; }
+    else showAsk(false);
+  }
+};
+hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
+
+(async () => {
+  const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
+  use('tts').then(t => { tts = t; if (!t && !('speechSynthesis' in window)) $('p-say').disabled = true; });
+  use('downloads').then(d => { downloads = d; });
+  use('dictation').then(d => {
+    dict = d;
+    if (d) {
+      d.onPartial(({text}) => { $('l-state').textContent = `Hearing: ${text}`; });
+      d.onFinal(({text}) => heardFinal(text));
+      d.onState(({state}) => { if (state === 'listening') micState(true, 'Listening… say the word.'); else if (state === 'idle') micState(false, 'Tap the microphone to say another word.'); });
+      micState(false, 'Tap the microphone and say the word.');
+    } else {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SR) {
+        rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 3;
+        rec.onresult = e => {
+          const r = e.results[e.results.length - 1];
+          if (r.isFinal) { const alts = [...r].map(a => a.transcript.trim()).filter(Boolean); heard = ''; heardFinal(alts[0]); }
+          else $('l-state').textContent = `Hearing: ${r[0].transcript}`;
+        };
+        rec.onerror = e => micState(false, /not-allowed|service-not-allowed/.test(e.error) ? 'Voice input is not available here. Type the word how it sounds instead.' : 'Did not catch that. Tap to try again.');
+        rec.onend = () => micState(false);
+        micState(false, 'Tap the microphone and say the word.');
+      } else { $('l-mic').disabled = true; micState(false, 'Voice input is not available here. Type the word how it sounds instead.'); }
+    }
+  });
+  mcp = await use('mcp');
+  if (mcp) loadSheet();
+  else setStatus('', window.claude ? 'Google Sheets not available here: saving on this device' : 'Saving on this device');
+})();
+}
+</script>
+</body>
+</html>

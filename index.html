@@ -204,7 +204,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 </head>
 <body>
 <header><div class="wrap bar">
-  <p class="brand">Letterwise</p>
+  <h1 class="brand">Letterwise</h1>
   <nav id="tabs" role="tablist" aria-label="Sections">
     <button role="tab" id="tab-practice" data-tab="practice" aria-controls="practice" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>Practice</button>
     <button role="tab" id="tab-lookup" data-tab="lookup" aria-controls="lookup" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Look up</button>
@@ -352,7 +352,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <button class="quiet" id="a-copy">Copy file text</button>
       </div>
       <p class="msg" id="a-msg"></p>
-      <pre id="a-preview"></pre>
+      <pre id="a-preview" tabindex="0" aria-label="Preview of the Anki file"></pre>
     </div>
     <aside>
       <h3 style="margin-top:0">Import it into Anki</h3>
@@ -523,7 +523,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 
@@ -1014,7 +1014,8 @@ function hint(){
   const tricky = trickyIdx(w);
   if (session.hints >= 3) tricky.forEach(i => show.add(i));
   const what = ['', `${w.length} letters`, 'First letter shown', tricky.size ? 'Tricky parts shown' : 'No tricky parts in this word'][session.hints];
-  $('p-hintview').innerHTML = `<div class="blanks" aria-label="${esc(what)}">${[...w].map((c, i) => `<span>${show.has(i) ? esc(c) : ''}</span>`).join('')}</div><p class="msg">${esc(what)}. ${session.hints < 3 ? 'Ask again for more help.' : 'The next hint shows the whole word.'}</p>`;
+  const spoken = [...w].map((c, i) => show.has(i) ? c : 'blank').join(', ');
+  $('p-hintview').innerHTML = `<div class="blanks" role="img" aria-label="${esc(`${w.length} letters: ${spoken}`)}">${[...w].map((c, i) => `<span aria-hidden="true">${show.has(i) ? esc(c) : ''}</span>`).join('')}</div><p class="msg">${esc(what)}. ${session.hints < 3 ? 'Ask again for more help.' : 'The next hint shows the whole word.'}</p>`;
   $('p-hintbtn').textContent = session.hints < 3 ? `Hint ${session.hints + 1} of 3` : 'Show the word';
   $('p-in').focus();
 }
@@ -1650,7 +1651,10 @@ const boot = d => {
     else showAsk(false);
     return;
   }
-  if (!opts.intro) openIntro();
+  if (!opts.intro) {
+    if (log.length || lookups.length) { opts.intro = 1; saveOpts(); } // upgraded from a version without the introduction
+    else openIntro();
+  }
 };
 
 // Wraps the adapter's speech-to-text in the same shape as Claude dictation.

@@ -501,6 +501,68 @@ const visible = (page, sel) => page.isVisible(sel);
       await ctx.close();
     });
 
+    await check('upgrades: data saved by versions 0.1, 0.2 and 0.3 loads and keeps working', async () => {
+      const day = 864e5, now = Date.now();
+      const formats = {
+        '0.1': {
+          'sb.log': [{ t: now - 3 * day, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }, { t: now - 2 * day, w: 'rhythm', typed: 'rhythm', ok: true, type: '' }, { t: now - day, w: 'separate', typed: 'seperate', ok: false, type: 'Vowel sounds' }],
+          'sb.lookups': [{ t: now - day, w: 'conscientious', ok: true }],
+          'sb.pending': [{ tab: 'Practice', row: ['2026-12-20 10:00:00', 'separate', 'seperate', 'Wrong', 'Vowel sounds', 'practice'], t: now - day }],
+          'sb.opts': { voice: 'device', rate: 1.15 },
+          'sb.sheet': 'OLD_SHEET_ID'
+        },
+        '0.2': {
+          'sb.log': [{ t: now - 3 * day, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters', hints: 0 }, { t: now - day, w: 'receive', typed: 'receive', ok: true, type: '', hints: 2 }],
+          'sb.lookups': [{ t: now - day, w: 'rhythm', ok: false, mode: 'quick' }],
+          'sb.opts': { voice: 'device', rate: 1, font: 'atkinson', ls: 0.12, scale: 1.15, sounds: true, lookMode: 'quick', intro: 1 },
+          'sb.lastSave': now - 3600e3
+        },
+        '0.3': {
+          'sb.log': [{ t: now - day, w: 'separate', typed: 'seperate', ok: false, type: 'Vowel sounds', hints: 1 }],
+          'sb.lookups': [], 'sb.opts': { intro: 1, lookMode: 'learn', font: 'lexend' }
+        }
+      };
+      for (const [ver, data] of Object.entries(formats)) {
+        const ctx = await browser.newContext({ serviceWorkers: 'block' });
+        const pg = await ctx.newPage();
+        pg.on('pageerror', e => errors.push(`${ver}: ${e.message}`));
+        const appended = [];
+        await pg.exposeFunction('__append', v => appended.push(v));
+        await pg.addInitScript(([d, withSheet]) => {
+          for (const [k, v] of Object.entries(d)) localStorage.setItem(k, typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v));
+          // 0.1 wrote plain (unquoted) rows; the sheet holds everything except the row still waiting to be sent
+          const rows = { Practice: [['2026-12-20 9:00:00', 'necessary', 'neccesary', 'Wrong', 'Double letters', 'practice'], ['2026-12-21 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'practice']] };
+          if (withSheet) window.claude = { use: async n => n === 'mcp' ? { callTool: async (s, tool, input) => { if (tool === 'append_values') { window.__append(input.values); return { payload: {} }; } const tab = input.range.split('!')[0]; return { payload: rows[tab] ? { range: input.range, values: rows[tab] } : { range: input.range } }; } } : null };
+        }, [data, ver === '0.1']);
+        await pg.goto(url);
+        await pg.waitForFunction(() => !document.querySelector('main').inert);
+        assert.equal(await pg.$eval('#intro', d => d.open), false, `${ver}: existing users skip the introduction`);
+        const words = await pg.$$eval('#s-tricky button', b => b.map(x => x.textContent));
+        assert.ok(words.length >= 1, `${ver}: history shows (${words})`);
+        await pg.click('#tab-progress');
+        assert.match(await text(pg, '#g-nums'), new RegExp(`^${data['sb.log'].length}answers`), `${ver}: answers counted`);
+        if (ver === '0.1') {
+          await pg.waitForFunction(() => document.getElementById('status').textContent.length > 0);
+          assert.ok(appended.some(v => v[0][1] === 'separate'), '0.1: unsent rows still reach the sheet');
+          await pg.click('#gear');
+          assert.equal(await pg.inputValue('#o-rate'), '1.15', '0.1: speed kept');
+          assert.equal(await pg.inputValue('#o-sheet'), 'OLD_SHEET_ID');
+          await pg.click('#o-done');
+        }
+        if (ver === '0.2') {
+          await pg.click('#gear');
+          assert.equal(await pg.inputValue('#o-font'), 'atkinson');
+          assert.equal(await pg.isChecked('#o-sounds'), true);
+          await pg.click('#o-done'); await pg.click('#tab-lookup');
+          assert.equal(await pg.isChecked('#l-quick'), true, '0.2: look-up mode kept');
+        }
+        await pg.click('#tab-practice'); await pg.click('#p-go');
+        await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
+        assert.ok(await pg.evaluate(n => JSON.parse(localStorage.getItem('sb.log')).length === n + 1, data['sb.log'].length), `${ver}: new answers added to old history`);
+        await ctx.close();
+      }
+    });
+
     assert.deepEqual(errors, [], 'page errors');
     console.log(`\n${passed} checks passed`);
   } catch (e) {

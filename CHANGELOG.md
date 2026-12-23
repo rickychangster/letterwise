@@ -4,6 +4,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-23
+
+### Fixed
+- Accessibility: the app name is now the page's main heading; hint blanks are read out letter by letter ("9 letters: n, blank, …"); the Anki preview can be scrolled with the keyboard. An automated scan (axe) of every screen and dialog, light and dark, now finds no violations.
+- People upgrading from 0.1 no longer see the first-run introduction when they already have history.
+
+### Checked
+- 10,000 answers and 1,000 look-ups: usable in under a second and about 100 ms per answer, even at phone speeds; about 850 KB of storage.
+- Data saved by 0.1, 0.2 and 0.3 loads correctly, including unsent Google Sheet rows (now an automated test).
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

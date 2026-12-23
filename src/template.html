@@ -89,7 +89,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 .ctx{text-align:center;color:var(--grey);margin:12px 0 0;min-height:1.5em}
 .hintview{text-align:center}
 .blanks{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:12px}
-.blanks span{width:1.9em;height:2.3em;border-bottom:3px solid var(--grey);display:grid;place-items:end center;font-weight:700;font-size:1.3rem;padding-bottom:2px}
+.blanks span{width:min(1.9em,calc((var(--fit,680px) - 6px * var(--n,8)) / var(--n,8)));height:2.3em;border-bottom:3px solid var(--grey);display:grid;place-items:end center;font-weight:700;font-size:1.3rem;padding-bottom:2px}
 .answer{display:block;width:100%;text-align:center;font-weight:700;font-size:clamp(1.75rem,6vw,3rem);min-height:84px;border:2px solid var(--ink);padding:0 12px;letter-spacing:var(--ls);background:var(--soft)}
 .answer:focus-visible{outline:3px solid var(--blue);outline-offset:0}
 #p-askbox .lbl{text-align:center}
@@ -174,7 +174,8 @@ ol li{margin:4px 0}
 dialog{border:2px solid var(--ink);background:var(--bg);color:var(--ink);padding:0;width:min(600px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
 dialog:modal{inset-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px)}
 /* phones with a notch or Dynamic Island: page content scrolls under an opaque strip, not under the clock */
-body::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30;pointer-events:none}
+#statusbar{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30;pointer-events:none;will-change:transform}
+#o-remindmsg:empty{display:none}
 dialog::backdrop{background:rgb(0 0 0 / .45)}
 .dlg{padding:22px clamp(16px,4vw,28px) 20px}
 .dlg h2{font-size:1.8rem}
@@ -404,6 +405,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 </main>
 
 <div class="tip" id="tip" hidden></div>
+<div id="statusbar" aria-hidden="true"></div>
 
 <!-- word detail -->
 <dialog id="wordDlg" aria-labelledby="wd-word"><div class="dlg">
@@ -1027,7 +1029,7 @@ function hint(){
   if (session.hints >= 3) tricky.forEach(i => show.add(i));
   const what = ['', `${w.length} letters`, 'First letter shown', tricky.size ? 'Tricky parts shown' : 'No tricky parts in this word'][session.hints];
   const spoken = [...w].map((c, i) => show.has(i) ? c : 'blank').join(', ');
-  $('p-hintview').innerHTML = `<div class="blanks" role="img" aria-label="${esc(`${w.length} letters: ${spoken}`)}">${[...w].map((c, i) => `<span aria-hidden="true">${show.has(i) ? esc(c) : ''}</span>`).join('')}</div><p class="msg">${esc(what)}. ${session.hints < 3 ? 'Ask again for more help.' : 'The next hint shows the whole word.'}</p>`;
+  $('p-hintview').innerHTML = `<div class="blanks" style="--n:${w.length}" role="img" aria-label="${esc(`${w.length} letters: ${spoken}`)}">${[...w].map((c, i) => `<span aria-hidden="true">${show.has(i) ? esc(c) : ''}</span>`).join('')}</div><p class="msg">${esc(what)}. ${session.hints < 3 ? 'Ask again for more help.' : 'The next hint shows the whole word.'}</p>`;
   $('p-hintbtn').textContent = session.hints < 3 ? `Hint ${session.hints + 1} of 3` : 'Show the word';
   $('p-in').focus();
 }
@@ -1295,7 +1297,7 @@ function renderCal(){
   let cells = '', months = '', lastMonth = -1, lastLabel = -9, active = 0;
   for (let wk = 0; wk < weeks; wk++) {
     const first = new Date(start); first.setDate(start.getDate() + wk * 7);
-    if (first.getMonth() !== lastMonth) { if (wk - lastLabel >= 3 && wk < weeks - 2) { months += `<span style="grid-row:1;grid-column:${wk + 1}">${MON[first.getMonth()]}</span>`; lastLabel = wk; } lastMonth = first.getMonth(); }
+    if (first.getMonth() !== lastMonth) { if (wk - lastLabel >= 3 && wk < weeks - 2 && !(wk === 0 && first.getDate() > 14)) { months += `<span style="grid-row:1;grid-column:${wk + 1}">${MON[first.getMonth()]}</span>`; lastLabel = wk; } lastMonth = first.getMonth(); }
     for (let d = 0; d < 7; d++) {
       const day = new Date(first); day.setDate(first.getDate() + d);
       if (day > today) { cells += '<i class="f"></i>'; continue; }
@@ -1400,11 +1402,13 @@ function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderAnki
 /* ---------- tabs ---------- */
 function showTab(name){
   if (name !== 'lookup') settleLookup();
+  const changed = $(name).hidden;
   for (const b of document.querySelectorAll('#tabs button')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
   for (const s of ['practice','lookup','anki','progress']) $(s).hidden = s !== name;
   if (name === 'anki') renderAnki();
   if (name === 'progress') renderProgress();
   hideTip();
+  if (changed) window.scrollTo(0, 0);
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $('tabs').addEventListener('keydown', e => {
@@ -1504,6 +1508,7 @@ $('o-wipeyes').onclick = () => {
   $('o-wipeconfirm').hidden = true;
   $('o-datamsg').textContent = 'Everything on this device was deleted.';
   $('o-wipe').focus();
+  $('o-remindmsg').textContent = '';
   wiped.then(() => { syncSettings(); renderNative(); renderSupport(); });
 };
 
@@ -1651,6 +1656,12 @@ $('a-dl').onclick = ankiDownload; $('a-copy').onclick = ankiCopy;
 window.addEventListener('online', flush);
 setInterval(flush, 60000);
 setInterval(renderSave, 30000);
+
+/* ---------- status-bar strip follows the visible screen (iOS pans the page when the keyboard opens) ---------- */
+if (window.visualViewport) {
+  const pin = () => { $('statusbar').style.transform = `translateY(${Math.max(0, visualViewport.offsetTop)}px)`; };
+  visualViewport.addEventListener('scroll', pin); visualViewport.addEventListener('resize', pin); pin();
+}
 
 /* ---------- boot ---------- */
 const hot = window.claude?.hot;

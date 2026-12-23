@@ -160,6 +160,7 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal((await page.evaluate(() => window.__spoken)).at(-1), 'necessary');
       await page.press('#p-in', '?');
       assert.equal(await page.$$eval('#p-hintview .blanks span', s => s.length), 9);
+      assert.equal(await page.$$eval('#p-hintview .blanks span', s => new Set(s.map(x => Math.round(x.getBoundingClientRect().top))).size), 1, 'blanks on one line');
       await page.click('#p-hintbtn');
       assert.equal(await page.$eval('#p-hintview .blanks span', s => s.textContent), 'n');
       await page.fill('#p-in', 'necessary');
@@ -460,6 +461,7 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
       await pg.waitForFunction(() => window.__native.store['sb.log'] === undefined, null, { timeout: 3000 });
       await pg.waitForFunction(() => !document.getElementById('o-remind').checked, null, { timeout: 3000 }); // open Settings shows the reminder off
+      assert.equal(await text(pg, '#o-remindmsg'), '', 'no leftover reminder message');
       assert.match(await text(pg, '#o-datamsg'), /deleted/);
       assert.equal((await n()).wiped, 1, 'shell told to remove its own data');
       assert.equal(await pg.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length)), 0, 'no service worker in the native app');

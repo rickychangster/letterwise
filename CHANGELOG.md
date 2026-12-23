@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-23
+
+### Fixed (second iPhone Simulator run)
+- With the keyboard open, iOS shifts the page up; the strip behind the status bar and Dynamic Island now follows the visible screen, so nothing shows under the clock.
+- After "Delete everything", the reminder confirmation is cleared too.
+- Switching tabs starts the new tab at the top.
+- The practice calendar no longer labels a sliver of a month at its left edge.
+- Hint blanks shrink to stay on one line; the empty reminder message no longer leaves a gap in Settings.
+
 ## [0.5.2] - 2026-12-23
 
 ### Fixed (found by running the iOS app in the iPhone Simulator)

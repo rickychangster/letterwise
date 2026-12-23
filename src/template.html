@@ -1301,7 +1301,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-word
 /* ---------- progress charts ---------- */
 const tip = $('tip');
 function showTip(text, x, y){ tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x + 12)) + 'px'; tip.style.top = Math.max(8, y - r.height - 12) + 'px'; }
-const hideTip = () => { tip.hidden = true; };
+const hideTip = () => { tip.hidden = true; document.getElementById('g-cross')?.setAttribute('visibility', 'hidden'); };
 addEventListener('scroll', hideTip, {passive: true});
 let calWeeks = 12;
 function renderCal(){

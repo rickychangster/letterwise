@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-23
+
+### Fixed
+- The accuracy chart's week marker hides together with its tooltip.
+
 ## [0.5.5] - 2026-12-23
 
 ### Fixed

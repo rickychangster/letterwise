@@ -7,6 +7,8 @@ Letterwise is a spelling recall trainer for people who know a word and can say i
 - **Track:** every answer, miss and look-up is logged, to your own Google Sheet or to your browser.
 - **Anki:** export spoken "listen and spell" flashcards for Anki in one file.
 
+**Try it:** https://rickychangster.github.io/letterwise/ (plain web page mode: results are saved in your browser).
+
 ![Practice screen after a wrong answer: the missing letters of "accommodate" are highlighted and the mistake is labelled "double letters"](docs/practice.png)
 
 ![Look-up screen: the spoken word "principle" shown large, with a note that it sounds like "principal" and the meaning of each](docs/lookup.png)
@@ -49,7 +51,7 @@ Letterwise is one HTML page plus a dictionary file, with no server and no build 
 
 ### As a plain web page
 
-Serve the folder from any static host. For example, enable **GitHub Pages** for this repository (Settings → Pages → Deploy from branch → `main`, root folder), or run it locally:
+The live copy at https://rickychangster.github.io/letterwise/ is served by GitHub Pages straight from the `main` branch. To host your own, fork the repository and enable Pages (Settings → Pages → Deploy from a branch → `main`, `/ (root)`), or run it locally:
 
 ```sh
 python3 -m http.server 8000

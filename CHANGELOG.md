@@ -4,6 +4,20 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- Installable on phones and computers as an app (Progressive Web App) from the public site: app manifest, icons, and a service worker so it opens offline.
+- Settings → Install on your phone, with an Install button where the browser offers one and step-by-step text for iPhone.
+- Settings → Your data: download a backup of your history and restore it on any device. Restoring only adds what's missing.
+
+### Changed
+- The installed app opens from its saved copy if the network doesn't answer within 3 seconds.
+- The word list and word-parts files load from the saved copy and refresh in the background, saving mobile data.
+- The app asks the browser to keep its data only once it's installed.
+- Voice input says when it needs an internet connection.
+- Safe-area padding for phones with notches and for the Claude iOS app.
+
 ## [0.2.1] - 2026-12-23
 
 ### Added

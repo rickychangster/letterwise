@@ -62,6 +62,20 @@ Letterwise is one HTML page plus a dictionary file, with no server and no build 
 | Where results go | Your Google Sheet (and the browser) | Your browser only (`localStorage`) |
 | Anki file | Download | Download |
 
+### On your phone, as an app
+
+The public copy can be installed as an app (a Progressive Web App). It gets a home-screen icon, opens full-screen, and works offline.
+
+**Android (Chrome):** open https://rickychangster.github.io/letterwise/, then tap **Install** in the prompt, or open the menu (⋮) and choose **Install app** (sometimes **Add to Home screen**). You can also use **Settings → Install Letterwise** inside the app.
+
+**iPhone or iPad (Safari):** open the same address in Safari, tap **Share**, then **Add to Home Screen**, then **Add**.
+
+Things to know:
+- The installed app saves your results on that phone, not in a Google Sheet. Use **Settings → Your data** to download a backup and to restore it on another device or browser.
+- On iPhone, the home-screen app keeps its own storage, separate from Safari. Safari may clear data for sites you haven't opened for a week; the installed app's data is kept.
+- Offline, practice, look-up by typing, word parts and progress all work. Voice input needs an internet connection, and spoken words use your phone's built-in voice.
+- Updates arrive by themselves the next time you open the app while online.
+
 ### As a plain web page
 
 The live copy at https://rickychangster.github.io/letterwise/ is served by GitHub Pages straight from the `main` branch. To host your own, fork the repository and enable Pages (Settings → Pages → Deploy from a branch → `main`, `/ (root)`), or run it locally:
@@ -136,6 +150,9 @@ The test serves the folder, fakes the Claude capabilities (Sheets, dictation, do
 
 ```
 index.html               built page: commit it after every change to src/ or data/
+manifest.webmanifest     app name, colors and icons for installing on a phone
+sw.js                    service worker: offline support for the installed app
+icons/                   app icons (any and maskable)
 dict.json                ~30,000 common English words, most frequent first
 hyphen.json              US English hyphenation patterns, used to split words into parts
 src/template.html        page source with placeholders

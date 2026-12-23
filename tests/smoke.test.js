@@ -12,11 +12,12 @@ const assert = require('assert/strict');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
-const TYPES = { '.html': 'text/html', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.json': 'application/json', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
 
 function serve() {
   const server = http.createServer((req, res) => {
-    const file = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+    let file = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]));
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
@@ -303,6 +304,65 @@ const visible = (page, sel) => page.isVisible(sel);
       await plain.fill('#p-in', 'zz'); await plain.press('#p-in', 'Enter');
       assert.equal(await plain.evaluate(() => localStorage.getItem('sb.pending')), null, 'nothing queued for a sheet');
       await plain.close();
+    });
+
+    await check('installable app: manifest, icons, and it opens offline', async () => {
+      const app = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const pg = await app.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.goto(url);
+      const man = await pg.evaluate(async () => {
+        const href = document.querySelector('link[rel=manifest]')?.href;
+        const m = await (await fetch(href)).json();
+        const icons = await Promise.all(m.icons.map(async i => (await fetch(new URL(i.src, href))).ok));
+        return { name: m.name, display: m.display, icons, maskable: m.icons.some(i => i.purpose === 'maskable') };
+      });
+      assert.deepEqual(man, { name: 'Letterwise', display: 'standalone', icons: [true, true, true], maskable: true });
+      await pg.evaluate(() => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('service worker never became ready')), 10000))]));
+      await pg.reload(); // now controlled by the service worker
+      await pg.waitForFunction(() => !!navigator.serviceWorker.controller);
+      await pg.waitForTimeout(300); // let the cache fill
+      await app.route('**/index.html', async r => { await new Promise(s => setTimeout(s, 15000)); r.continue().catch(() => {}); });
+      const t0 = Date.now();
+      await pg.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+      assert.ok(Date.now() - t0 < 6000, `a stalled network should fall back to the saved copy quickly (took ${Date.now() - t0} ms)`);
+      await app.unroute('**/index.html');
+      await app.setOffline(true);
+      await pg.reload();
+      await pg.click('#in-skip').catch(() => {});
+      assert.equal(await text(pg, '.brand'), 'Letterwise');
+      await pg.click('#tab-lookup');
+      await pg.fill('#l-guess', 'choclate'); await pg.press('#l-guess', 'Enter');
+      await pg.waitForFunction(() => document.querySelector('#l-sugg [data-sugg]'));
+      assert.equal(await pg.$eval('#l-sugg [data-sugg]', b => b.textContent), 'chocolate', 'dictionary works offline');
+      await pg.click('#gear');
+      assert.match(await text(pg, '#o-installtext'), /Chrome|Safari|installed|home screen/);
+      await app.close();
+    });
+
+    await check('backup on one device restores on another', async () => {
+      const a = await browser.newContext({ acceptDownloads: true });
+      const pa = await a.newPage();
+      await pa.addInitScript(() => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }])); localStorage.setItem('sb.lookups', JSON.stringify([{ t: 1766000100000, w: 'rhythm', ok: true }])); });
+      await pa.goto(url);
+      await pa.click('#gear');
+      const [dl] = await Promise.all([pa.waitForEvent('download'), pa.click('#o-backup')]);
+      const file = await dl.path();
+      const b = await browser.newContext();
+      const pb = await b.newPage();
+      await pb.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await pb.goto(url);
+      await pb.click('#gear');
+      await pb.focus('#o-backup'); await pb.keyboard.press('Tab');
+      assert.equal(await pb.evaluate(() => document.activeElement.id), 'o-restorebtn', 'restore is reachable by keyboard');
+      await pb.setInputFiles('#o-restore', file);
+      await pb.waitForFunction(() => /Restored/.test(document.getElementById('o-datamsg').textContent));
+      assert.equal(await text(pb, '#o-datamsg'), 'Restored 1 answer and 1 look-up.');
+      await pb.setInputFiles('#o-restore', file);
+      await pb.waitForFunction(() => /Nothing new/.test(document.getElementById('o-datamsg').textContent));
+      await pb.click('#o-done');
+      assert.equal(await text(pb, '#s-tricky'), 'necessary');
+      await a.close(); await b.close();
     });
 
     assert.deepEqual(errors, [], 'page errors');

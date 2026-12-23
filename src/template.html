@@ -2,7 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f0f" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Letterwise">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Letterwise</title>
 <meta name="claude:search" content="A spelling practice tool. Say a word aloud to see how it is spelled, or let the app read words from a list of 500 commonly misspelled words while you type them, with hints, letter-by-letter feedback and a look, cover, write step. Results and missed words are saved to a Google Sheet or the browser, progress shows a practice calendar and weekly accuracy, and missed words can be exported as spoken flashcards for Anki. Similar to a spelling bee trainer or dictation drill.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -30,7 +36,8 @@ input,select{min-height:44px;font-size:max(16px,1rem);padding:0 12px;border:2px 
 a{color:inherit}
 [hidden]{display:none!important}
 .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
-header{border-top:6px solid var(--ink);border-bottom:1px solid var(--line);background:var(--bg)}
+header{border-top:6px solid var(--ink);border-bottom:1px solid var(--line);background:var(--bg);padding-top:env(safe-area-inset-top)}
+.wrap{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
 .bar{display:flex;align-items:center;gap:8px 20px;padding-block:10px}
 .brand{font-family:Archivo,system-ui,sans-serif;font-weight:800;font-stretch:112%;font-size:1.4rem;letter-spacing:-.01em;margin:0}
 #tabs{display:flex;gap:2px}
@@ -169,6 +176,7 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
 .dlg h2{font-size:1.8rem}
 .dlg h3{margin:22px 0 6px}
 .dlg .end{justify-content:flex-end;margin-top:22px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .range{display:flex;align-items:center;gap:12px}
 .range input{flex:1;min-height:auto;padding:0;border:0}
 .sample{font-weight:700;font-size:1.6rem;letter-spacing:var(--ls)}
@@ -435,6 +443,15 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
     <label>Sheet ID or link<input id="o-sheet" spellcheck="false"></label>
     <div class="row"><button class="quiet" id="o-save">Save and reload data</button></div>
     </div>
+    <div id="o-installbox" class="opts" hidden>
+    <h3>Install on your phone</h3>
+    <p class="msg" id="o-installtext"></p>
+    <div class="row"><button class="primary" id="o-install" hidden>Install Letterwise</button></div>
+    </div>
+    <h3>Your data</h3>
+    <p class="msg" id="o-datatext">Download a backup of your practice and look-up history, or restore one. Restoring adds to what's here; nothing is deleted.</p>
+    <div class="row"><button class="quiet" id="o-backup">Download a backup</button><button class="quiet" id="o-restorebtn">Restore from a backup</button><input type="file" id="o-restore" class="vh" tabindex="-1" aria-hidden="true" accept=".json,application/json"></div>
+    <p class="msg" id="o-datamsg" aria-live="polite"></p>
     <h3>Help</h3>
     <div class="row"><button class="quiet" id="o-intro">Show the introduction again</button></div>
   </div>
@@ -1277,7 +1294,69 @@ function syncSettings(){
   $('o-ls').value = String(opts.ls); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
 }
 $('o-sheetbox').hidden = !CAN_SHEET;
-$('gear').onclick = () => { syncSettings(); $('settings').showModal(); };
+$('gear').onclick = () => { syncSettings(); renderInstall(); $('settings').showModal(); };
+
+/* ---------- installable app (public site only) ---------- */
+let installEvt = null;
+if (!window.claude) {
+  for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icons/apple-touch-icon.png'], ['icon', 'icons/favicon-32.png']]) {
+    const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.append(l);
+  }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) navigator.storage?.persist?.().catch(() => {}); // installed: ask the browser not to clear saved history
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
+  addEventListener('appinstalled', () => { installEvt = null; renderInstall(); });
+}
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function renderInstall(){
+  $('o-installbox').hidden = !!window.claude;
+  if (window.claude) return;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('o-install').hidden = !installEvt;
+  $('o-installtext').textContent = isStandalone() ? 'Letterwise is installed. It opens from your home screen, works offline, and keeps your results on this device.'
+    : installEvt ? 'Add Letterwise to your home screen. It opens full-screen like an app and works offline.'
+    : ios ? 'In Safari, tap the Share button, then "Add to Home Screen". The home-screen app keeps its own history, separate from Safari, so move any history across with a backup. Safari can clear saved data for sites you haven\'t opened in a week; the installed app is kept.'
+    : "Use your browser's menu and look for \"Install app\" or \"Add to Home screen\". On a phone, Chrome and Safari can both do this.";
+}
+$('o-install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; renderInstall(); };
+
+/* ---------- backup and restore ---------- */
+async function saveFile(name, text){
+  if (!window.claude) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'})); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
+  }
+  if (!downloads) return false;
+  try { await downloads.save({filename: name, data: text}); return true; } catch { return false; }
+}
+$('o-backup').onclick = async () => {
+  const d = new Date(), name = `Letterwise backup ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  const ok = await saveFile(name, JSON.stringify({app: 'letterwise', version: 1, saved: stamp(d), log, lookups}, null, 1));
+  $('o-datamsg').textContent = ok ? `Saved ${plural(log.length, 'answer')} and ${plural(lookups.length, 'look-up')}.` : 'Downloads are not available here.';
+};
+$('o-restorebtn').onclick = () => $('o-restore').click();
+$('o-restore').onchange = async e => {
+  const f = e.target.files?.[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d?.app !== 'letterwise' || !Array.isArray(d.log) || !Array.isArray(d.lookups)) throw new Error('not a Letterwise backup');
+    const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length < 60;
+    const pk = r => `${r.t}|${r.w}|${r.typed ?? ''}`, lk = r => `${r.t}|${r.w}`;
+    const haveP = new Set(log.map(pk)), haveL = new Set(lookups.map(lk));
+    const addP = d.log.filter(valid).filter(r => !haveP.has(pk(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0}));
+    const addL = d.lookups.filter(valid).filter(r => !haveL.has(lk(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: r.mode === 'quick' ? 'quick' : 'learn'}));
+    log.push(...addP); lookups.push(...addL);
+    store.set('log', log); store.set('lookups', lookups);
+    for (const r of addP) {
+      queue('Practice', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, r.hints ? `practice, ${plural(r.hints, 'hint')}` : 'practice'], r.t);
+      if (!r.ok) queue('Missed', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.type], r.t);
+    }
+    for (const r of addL) queue('Lookups', [txt(stamp(new Date(r.t))), txt(r.w), r.ok ? 'Yes' : r.mode === 'quick' ? 'Quick' : 'No'], r.t);
+    renderAll();
+    $('o-datamsg').textContent = addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : 'Nothing new in that backup: everything in it is already here.';
+  } catch { $('o-datamsg').textContent = 'That file is not a Letterwise backup.'; }
+};
 $('o-done').onclick = () => $('settings').close();
 $('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); };
 $('o-rate').onchange = () => { opts.rate = +$('o-rate').value; saveOpts(); };
@@ -1416,7 +1495,7 @@ hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
           if (r.isFinal) { const alts = [...r].map(a => a.transcript.trim()).filter(Boolean); heard = ''; heardFinal(alts[0]); }
           else $('l-state').textContent = `Hearing: ${r[0].transcript}`;
         };
-        rec.onerror = e => micState(false, /not-allowed|service-not-allowed/.test(e.error) ? 'Voice input is not available here. Type the word how it sounds instead.' : 'Did not catch that. Tap to try again.');
+        rec.onerror = e => micState(false, /not-allowed|service-not-allowed/.test(e.error) ? 'Voice input is not available here. Type the word how it sounds instead.' : e.error === 'network' || !navigator.onLine ? 'Voice input needs an internet connection. Type the word how it sounds instead.' : 'Did not catch that. Tap to try again.');
         rec.onend = () => micState(false);
         micState(false, 'Tap the microphone and say the word.');
       } else { $('l-mic').disabled = true; micState(false, 'Voice input is not available here. Type the word how it sounds instead.'); }

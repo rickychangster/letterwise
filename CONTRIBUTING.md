@@ -29,6 +29,7 @@ You need Node.js 18 or later and Python 3.9 or later.
 - Keep the page as plain HTML, CSS and JavaScript, with no framework, bundler or minifier. Anyone should be able to read and edit it.
 - Anything shown on the page that came from the user, the sheet or a connector must be escaped (`esc()` or `textContent`).
 - The page must keep working with no Claude features at all (plain web page mode). Feature-detect, don't assume.
+- If you add a file the app needs offline, add it to `CORE` in `sw.js`.
 - Keep layouts usable at 360px wide and controls at least 44px tall.
 - Add or update a check in `tests/smoke.test.js` when you change behavior.
 

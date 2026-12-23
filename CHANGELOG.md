@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- Two optional adapter members for native shells: `wipe()`, called after "Delete everything" so a shell can remove its own data (such as a daily reminder), and `appVersion`, shown in Settings → About.
+
+### Changed
+- Third-party notices list the three fonts and their Open Font License; the privacy page says the iPhone app includes its fonts and doesn't contact Google.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed

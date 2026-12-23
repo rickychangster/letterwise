@@ -523,7 +523,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.4.1";
+const VERSION = "0.5.0";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 
@@ -1466,7 +1466,10 @@ document.querySelectorAll('#o-links [data-page]').forEach(a => {
   a.href = pageURL(a.dataset.page);
   a.onclick = e => { if (can('openURL')) { e.preventDefault(); safe(() => PLATFORM.openURL(a.href)); } };
 });
-$('o-about').textContent = `Letterwise ${VERSION}${PLATFORM?.name ? ` for ${PLATFORM.name === 'ios' ? 'iOS' : PLATFORM.name}` : ''}. Free and open source under the MIT License.`;
+const platformName = PLATFORM?.name ? (PLATFORM.name === 'ios' ? 'iOS' : String(PLATFORM.name)) : '';
+$('o-about').textContent = PLATFORM?.appVersion
+  ? `Letterwise for ${platformName} ${String(PLATFORM.appVersion)} (core ${VERSION}). The core is free and open source under the MIT License.`
+  : `Letterwise ${VERSION}${platformName ? ` for ${platformName}` : ''}. Free and open source under the MIT License.`;
 
 /* ---------- delete everything on this device ---------- */
 $('o-wipe').onclick = () => {
@@ -1476,6 +1479,7 @@ $('o-wipe').onclick = () => {
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
 $('o-wipeyes').onclick = () => {
   for (const k of KEYS) store.del(k);
+  if (can('wipe')) safe(() => PLATFORM.wipe()); // native extras, such as a scheduled reminder
   clearTimeout(nextTimer); session = null; current = null;
   loadState(); opts.intro = 1; saveOpts();
   if (sheetId) store.set('sheet', sheetId);

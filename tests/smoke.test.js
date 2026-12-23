@@ -385,7 +385,9 @@ const visible = (page, sel) => page.isVisible(sel);
           haptic: kind => { calls.haptics.push(kind); },
           reminders: { get: async () => ({ enabled: false, hour: 19, minute: 0 }), set: async r => { calls.reminder = r; return window.__deny ? { ok: false, reason: 'not_granted' } : { ok: true }; } },
           support: { products: async () => [{ id: 'tip.small', title: 'Small tip <img src=x onerror="window.__xss=1">', price: '$0.99' }, { id: 'tip.large', title: 'Large tip', price: '$4.99' }], tip: async id => { calls.tips.push(id); return { ok: true }; } },
-          openURL: url => { calls.opened.push(url); }
+          openURL: url => { calls.opened.push(url); },
+          wipe: () => { calls.wiped = (calls.wiped || 0) + 1; },
+          appVersion: '1.0.0'
         };
       });
       await pg.goto(url);
@@ -439,11 +441,12 @@ const visible = (page, sel) => page.isVisible(sel);
       // help pages open outside the web view
       await pg.click('#o-links [data-page="privacy.html"]');
       assert.deepEqual((await n()).opened, ['https://rickychangster.github.io/letterwise/privacy.html']);
-      assert.match(await text(pg, '#o-about'), /for iOS/);
+      assert.match(await text(pg, '#o-about'), /^Letterwise for iOS 1\.0\.0 \(core [\d.]+\)/);
       // delete everything
       await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
       await pg.waitForFunction(() => window.__native.store['sb.log'] === undefined, null, { timeout: 3000 });
       assert.match(await text(pg, '#o-datamsg'), /deleted/);
+      assert.equal((await n()).wiped, 1, 'shell told to remove its own data');
       assert.equal(await pg.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length)), 0, 'no service worker in the native app');
       await ctx.close();
     });

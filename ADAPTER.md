@@ -27,6 +27,8 @@ window.LetterwisePlatform = { api: 1, name: 'ios', /* capabilities */ };
 | `reminders` | `get() → { enabled, hour, minute }`, `set({ enabled, hour, minute }) → { ok, reason? }` | Daily practice reminder in Settings. Use `reason: 'not_granted'` when notifications are off | Setting hidden |
 | `support` | `products() → [{ id, title, price }]`, `tip(id) → { ok, cancelled? }` | "Tip the developer" in Settings. Tips must unlock nothing | Web shows a sponsor link if the build has one; otherwise hidden |
 | `openURL` | `openURL(url)` | Opening Help, Privacy and Licenses pages outside the app's web view | Ordinary links |
+| `wipe` | `wipe()` | Called after Settings → Delete everything, once Letterwise has removed its own keys. Remove anything else the shell keeps: turn off the reminder, delete temporary files | Nothing |
+| `appVersion` | string | Shown in Settings → About as "Letterwise for iOS 1.0.0 (core 0.5.0)" | The core version alone |
 
 ## Rules for shells
 

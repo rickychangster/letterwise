@@ -102,6 +102,10 @@ hyph_en_US.txt:
 See the previous licenses.
 ```
 
+## Fonts
+
+Letterwise uses three fonts, all licensed under the [SIL Open Font License 1.1](https://openfontlicense.org): **Archivo** (Copyright 2020 The Archivo Project Authors), **Atkinson Hyperlegible** (Copyright 2020 Braille Institute of America, Inc.) and **Lexend** (Copyright 2018 The Lexend Project Authors). The web app loads them from Google Fonts. Native apps that include the font files also include their license files.
+
 ## Code of conduct
 
 `CODE_OF_CONDUCT.md` is the Contributor Covenant 2.1, https://www.contributor-covenant.org, licensed under CC BY 4.0.

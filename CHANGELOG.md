@@ -4,6 +4,25 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
+### Added
+- Practice: one focused card with progress dots, letter tiles for wrong answers, plain-language explanations of each mistake, a look, cover, write step after a miss, step-by-step hints (logged with each answer), keyboard shortcuts, and an end-of-round review with "Practice these again now".
+- Look up: a large microphone with an M shortcut, Quick and Learn modes, words split into parts, and a large Copy button that confirms when copied.
+- Progress: a practice calendar, a weekly accuracy chart with a table view, and a word history dialog for any word.
+- Settings behind a gear button, including reading font (Archivo, Atkinson Hyperlegible, Lexend), letter spacing, text size and optional quiet sounds.
+- A save indicator in the header with saving details, and a short introduction on first visit.
+- A bottom tab bar on phones.
+- `hyphen.json` and `scripts/build_hyphen.py` for splitting words into parts.
+
+### Changed
+- Red now marks mistakes only; correct answers and confirmations use blue.
+- Anki "fix it" cards use your most recent real misspelling, even if you later chose "Show me" for that word.
+- The M shortcut works after using the Quick and Learn switch.
+
+### Fixed
+- A round saved by an earlier version can be restored after a reload without breaking the page.
+
 ## [0.1.0] - 2026-12-23
 
 ### Added

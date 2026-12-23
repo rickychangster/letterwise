@@ -29,6 +29,7 @@ function fakeClaude() {
   window.__calls = [];
   window.__saved = null;
   window.__say = '';
+  window.__spoken = [];
   const sheet = {
     Practice: [
       ['2026-12-20 9:00:01', 'necessary', 'neccesary', 'Wrong', 'Double letters', 'practice'],
@@ -49,15 +50,19 @@ function fakeClaude() {
       },
     },
     dictation: {
-      start: async () => { onState({ state: 'listening' }); setTimeout(() => { onFinal({ text: window.__say }); onState({ state: 'idle' }); }, 20); },
+      start: async () => { window.__micStarts = (window.__micStarts || 0) + 1; onState({ state: 'listening' }); setTimeout(() => { onFinal({ text: window.__say }); onState({ state: 'idle' }); }, 20); },
       stop: async () => {},
       onPartial() {}, onFinal(f) { onFinal = f; }, onState(f) { onState = f; },
     },
     downloads: { save: async r => { window.__saved = r; return { status: 'saved' }; } },
   };
   window.claude = { use: async name => caps[name] ?? null };
-  if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
+  if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text);
 }
+
+const appends = (page, tab) => page.evaluate(t => window.__calls.filter(c => c.tool === 'append_values' && c.input.range === `${t}!A1`).map(c => c.input.values[0]), tab);
+const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim());
+const visible = (page, sel) => page.isVisible(sel);
 
 (async () => {
   const server = await serve();
@@ -68,65 +73,156 @@ function fakeClaude() {
   const check = async (name, fn) => { await fn(); passed++; console.log(`  ok  ${name}`); };
 
   try {
-    const page = await browser.newPage();
+    const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(fakeClaude);
-
-    // The public build has no sheet ID, so set one the way a user would.
     await page.goto(url);
-    await page.click('#tab-progress');
-    await page.fill('#o-sheet', 'https://docs.google.com/spreadsheets/d/TEST_SHEET_ID/edit');
-    await page.click('#o-save');
-    await page.waitForFunction(() => document.getElementById('status').textContent.includes('Google Sheet'));
-    await page.waitForFunction(() => document.getElementById('s-tricky').textContent.length > 0);
 
-    await check('reads history from the sheet and drops duplicate rows', async () => {
-      assert.equal(await page.inputValue('#o-sheet'), 'TEST_SHEET_ID');
-      assert.equal((await page.textContent('#s-tricky')).trim(), 'necessary');
-      await page.click('#tab-progress');
-      assert.match(await page.textContent('#g-nums'), /^2answers given/);
+    await check('first visit shows a three-step introduction, once', async () => {
+      await page.waitForSelector('#intro[open]');
+      assert.match(await text(page, '#intro'), /Welcome to Letterwise/);
+      await page.click('#in-next');
+      await page.click('#in-play');
+      assert.deepEqual(await page.evaluate(() => window.__spoken.slice(-1)), ['necessary']);
+      await page.click('#in-next');
+      await page.click('#in-next'); // Start
+      assert.equal(await page.$eval('#intro', d => d.open), false);
+      await page.reload();
+      await page.waitForTimeout(300);
+      assert.equal(await page.$eval('#intro', d => d.open), false, 'intro must not reappear');
     });
 
-    await check('a wrong answer is logged as text and must be retyped', async () => {
-      await page.click('#tab-practice');
-      await page.click('#p-go');
-      await page.fill('#p-in', '=1+1');
-      await page.press('#p-in', 'Enter');
-      const word = await page.$eval('#p-fb .diff', e => e.textContent);
-      const appends = await page.evaluate(() => window.__calls.filter(c => c.tool === 'append_values'));
-      const practice = appends.find(c => c.input.range === 'Practice!A1').input.values[0];
-      assert.equal(practice[2], "'=1+1", 'typed text must be quoted so Sheets keeps it as text');
-      assert.equal(practice[3], 'Wrong');
-      assert.ok(appends.some(c => c.input.range === 'Missed!A1'));
-      await page.fill('#p-in', 'not it');
-      await page.press('#p-in', 'Enter');
-      assert.equal(await page.textContent('#p-count'), '1 / 20', 'stays on the word until retyped');
-      await page.fill('#p-in', word);
-      await page.press('#p-in', 'Enter');
-      assert.equal(await page.textContent('#p-count'), '2 / 21');
+    await check('settings: sheet ID reads history from the sheet and drops duplicate rows', async () => {
+      await page.click('#gear');
+      await page.fill('#o-sheet', 'https://docs.google.com/spreadsheets/d/TEST_SHEET_ID/edit');
+      await page.click('#o-save');
+      await page.click('#o-done');
+      await page.waitForFunction(() => document.getElementById('status').textContent.includes('Connected to your Google Sheet'));
+      assert.equal(await text(page, '#s-tricky'), 'necessary');
+      assert.match(await text(page, '#save-text'), /Connected to your sheet|Saved/);
+      await page.click('#save');
+      assert.equal(await text(page, '#sv-where'), 'Your Google Sheet');
+      await page.click('#sv-close');
     });
 
-    await check('voice look-up shows sound-alike words and logs the look-up', async () => {
+    await check('reading comfort: font, letter spacing and text size apply live', async () => {
+      await page.click('#gear');
+      await page.selectOption('#o-font', 'atkinson');
+      await page.$eval('#o-ls', e => { e.value = '0.16'; e.dispatchEvent(new Event('input')); });
+      await page.selectOption('#o-scale', '1.3');
+      await page.check('#o-sounds');
+      await page.click('#o-done');
+      const css = await page.evaluate(() => ({ ls: getComputedStyle(document.documentElement).getPropertyValue('--ls').trim(), size: getComputedStyle(document.documentElement).fontSize, font: !!document.getElementById('font-atkinson') }));
+      assert.deepEqual(css, { ls: '0.16em', size: '20.8px', font: true });
+      await page.click('#gear');
+      await page.selectOption('#o-font', 'archivo');
+      await page.$eval('#o-ls', e => { e.value = '0.04'; e.dispatchEvent(new Event('input')); });
+      await page.selectOption('#o-scale', '1');
+      await page.click('#o-done');
+    });
+
+    await check('practice: wrong answer explains, shows tiles, then look-cover-write', async () => {
+      await page.click('#s-tricky [data-word="necessary"]');
+      assert.match(await text(page, '#wd-parts'), /nec · es · sary/);
+      await page.click('#wd-practice'); // a one-word round
+      assert.equal(await text(page, '#p-count'), '1 of 1');
+      await page.fill('#p-in', 'neccesary');
+      await page.press('#p-in', 'Enter');
+      assert.equal(await text(page, '#p-fb .verdict'), 'Not quite');
+      assert.equal(await text(page, '#p-fb .explain'), 'necessary has only one c and double s.');
+      assert.equal(await page.$$eval('#p-fb .tiles .tile.extra', t => t.length), 1);
+      assert.ok(await visible(page, '#p-study'));
+      assert.equal(await page.isVisible('#p-in'), false, 'answer box hidden while studying');
+      const row = (await appends(page, 'Practice')).at(-1);
+      assert.deepEqual(row.slice(1, 5), ["'necessary", "'neccesary", 'Wrong', 'Double letters']);
+      await page.keyboard.press('Enter'); // hide it
+      assert.equal(await text(page, '#p-inlbl'), 'Now type it from memory');
+      assert.equal(await page.$('#p-sword').then(e => e.isVisible()), false, 'word hidden while recalling');
+      await page.fill('#p-in', 'necesary');
+      await page.press('#p-in', 'Enter');
+      assert.match(await text(page, '#p-fb .verdict'), /Not yet/);
+      await page.click('#p-hide');
+      await page.fill('#p-in', 'necessary');
+      await page.press('#p-in', 'Enter');
+      assert.equal(await text(page, '#p-fb .verdict'), 'Got it');
+      assert.equal((await appends(page, 'Practice')).length, 1, 'only the first attempt is logged');
+      await page.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 2');
+      assert.equal(await page.$$eval('#p-dots i.bad', d => d.length), 1);
+    });
+
+    await check('practice: keyboard shortcuts, hints and end-of-round review', async () => {
+      await page.press('#p-in', ' ');
+      assert.equal(await page.inputValue('#p-in'), '', 'space replays instead of typing');
+      assert.equal((await page.evaluate(() => window.__spoken)).at(-1), 'necessary');
+      await page.press('#p-in', '?');
+      assert.equal(await page.$$eval('#p-hintview .blanks span', s => s.length), 9);
+      await page.click('#p-hintbtn');
+      assert.equal(await page.$eval('#p-hintview .blanks span', s => s.textContent), 'n');
+      await page.fill('#p-in', 'necessary');
+      await page.press('#p-in', 'Enter');
+      assert.equal((await appends(page, 'Practice')).at(-1)[5], 'practice, 2 hints');
+      await page.waitForSelector('#p-done:not([hidden])');
+      assert.match(await text(page, '#p-dtitle'), /0 of 1 right first time/);
+      assert.match(await text(page, '#p-rbody'), /necessary/);
+      assert.match(await text(page, '#p-retry'), /Practice this word again now/);
+      await page.click('#p-retry');
+      await page.press('#p-in', 'Escape'); // show me
+      assert.equal(await text(page, '#p-fb .verdict'), 'Here it is');
+      assert.equal((await appends(page, 'Practice')).at(-1)[4], 'Did not know');
+    });
+
+    await check('look up: learn mode, word parts, sound-alikes and big copy', async () => {
       await page.click('#tab-lookup');
+      await page.click('label:has(#l-learn)');
       await page.evaluate(() => { window.__say = 'Principle.'; });
-      await page.click('#l-mic');
+      await page.keyboard.press('m'); // shortcut
       await page.waitForFunction(() => document.getElementById('l-word').textContent === 'principle');
-      assert.match(await page.textContent('#l-homo'), /principal: head of a school/);
+      assert.equal(await page.evaluate(() => window.__micStarts), 1);
+      assert.equal(await text(page, '#l-parts'), 'prin · ci · ple');
+      assert.match(await text(page, '#l-homo'), /principal: head of a school/);
+      assert.equal(await page.isDisabled('#l-copy'), true);
       await page.fill('#l-in', 'principle');
       await page.press('#l-in', 'Enter');
+      await page.click('#l-copy');
+      await page.waitForFunction(() => document.getElementById('l-copy').textContent === 'Copied', null, { timeout: 3000 });
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'principle');
+      assert.deepEqual((await appends(page, 'Lookups')).at(-1).slice(1), ["'principle", 'Yes']);
+    });
+
+    await check('look up: quick mode copies straight away', async () => {
+      await page.click('label:has(#l-quick)');
+      await page.evaluate(() => { window.__say = 'rhythm'; });
+      await page.click('#l-mic');
+      await page.waitForFunction(() => document.getElementById('l-word').textContent === 'rhythm');
+      assert.equal(await page.isVisible('#l-in'), false);
       assert.equal(await page.isDisabled('#l-copy'), false);
-      const look = await page.evaluate(() => window.__calls.filter(c => c.tool === 'append_values' && c.input.range === 'Lookups!A1'));
-      assert.deepEqual(look.at(-1).input.values[0].slice(1), ["'principle", 'Yes']);
+      await page.click('#l-copy');
+      assert.deepEqual((await appends(page, 'Lookups')).at(-1).slice(1), ["'rhythm", 'Quick']);
     });
 
     await check('sound-it-out search finds words outside the practice list', async () => {
-      await page.waitForFunction(() => fetch('dict.json').then(() => true));
+      await page.waitForFunction(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('dict.json')));
       for (const [guess, want] of [['pnumonia', 'pneumonia'], ['choclate', 'chocolate'], ['rong', 'wrong'], ['sizzors', 'scissors']]) {
         await page.fill('#l-guess', guess);
         await page.press('#l-guess', 'Enter');
-        const top = await page.$$eval('#l-sugg [data-w]', bs => bs.slice(0, 3).map(b => b.textContent));
+        const top = await page.$$eval('#l-sugg [data-sugg]', bs => bs.slice(0, 3).map(b => b.textContent));
         assert.ok(top.includes(want), `${guess} should suggest ${want}, got ${top}`);
       }
+    });
+
+    await check('progress: calendar, weekly accuracy chart with table, word history', async () => {
+      await page.click('#tab-progress');
+      assert.ok(await page.$$eval('#g-cal i', c => c.length) >= 56);
+      assert.ok(await page.$$eval('#g-cal i.l1, #g-cal i.l2', c => c.length) >= 1, 'today is shaded');
+      assert.ok((await page.$eval('#g-acc path', p => p.getAttribute('d'))).startsWith('M'));
+      assert.ok(await page.$$eval('#g-acctable tr', r => r.length) >= 1);
+      await page.hover('#g-hit');
+      assert.equal(await page.isVisible('#tip'), true);
+      await page.click('#g-table [data-word="necessary"]');
+      assert.ok(await page.$$eval('#wd-hist tr', r => r.length) >= 3);
+      await page.click('#wd-close');
     });
 
     await check('Anki export has import headers and spoken cards', async () => {
@@ -138,34 +234,54 @@ function fakeClaude() {
       const lines = saved.data.trim().split('\n');
       assert.equal(lines[2], '#notetype:Basic (type in the answer)');
       assert.ok(lines.some(l => l.startsWith('[anki:tts lang=en_US]necessary[/anki:tts]')));
-      // The round may have re-asked "necessary", so match its fix-it card by the
-      // spoken word rather than by which misspelling it shows.
       const fix = lines.find(l => l.endsWith(' fixit') && l.includes('[anki:tts lang=en_US]necessary[/anki:tts]\tnecessary\t'));
       assert.ok(fix && fix.startsWith('<div>Fix this spelling:</div>'), 'fix-it card for a missed word');
     });
 
-    await check('fits a phone screen without sideways scrolling', async () => {
-      await page.setViewportSize({ width: 360, height: 800 });
+    await check('phone: tabs sit in one row at the bottom and nothing scrolls sideways', async () => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      const ys = await page.$$eval('#tabs button', bs => bs.map(b => Math.round(b.getBoundingClientRect().top)));
+      assert.equal(new Set(ys).size, 1, 'one row');
+      assert.ok(ys[0] > 700, 'at the bottom');
       for (const tab of ['practice', 'lookup', 'anki', 'progress']) {
         await page.click(`#tab-${tab}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360), `${tab} is wider than the screen`);
       }
     });
 
+    await check('restores a round saved by an older version after a reload', async () => {
+      const old = await browser.newPage();
+      old.on('pageerror', e => errors.push(e.message));
+      await old.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        window.claude = { use: async () => null, hot: { snapshot() {}, ready(cb) { setTimeout(() => cb({ tab: 'practice', session: { words: ['accommodate', 'rhythm'], i: 0, score: 0, missed: [], requeued: {}, phase: 'retype', reviews: 0, fb: '' } }), 0); } } };
+      });
+      await old.goto(url);
+      await old.waitForSelector('#p-study:not([hidden])');
+      assert.equal(await old.$$eval('#p-dots i', d => d.length), 2);
+      await old.click('#p-hide');
+      await old.fill('#p-in', 'accommodate');
+      await old.press('#p-in', 'Enter');
+      await old.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 2');
+      await old.close();
+    });
+
     await check('works as a plain web page with no Claude features', async () => {
       const plain = await browser.newPage();
       plain.on('pageerror', e => errors.push(e.message));
       await plain.goto(url);
-      await plain.waitForFunction(() => document.getElementById('status').textContent === 'Saving on this device');
+      await plain.click('#in-skip');
+      await plain.waitForFunction(() => document.getElementById('status').textContent.includes('saved in this browser'));
+      assert.match(await text(plain, '#save-text'), /on this device/);
       await plain.click('#p-go');
-      assert.equal(await plain.textContent('#p-count'), '1 / 20');
+      assert.equal(await text(plain, '#p-count'), '1 of 20');
       await plain.close();
     });
 
     assert.deepEqual(errors, [], 'page errors');
     console.log(`\n${passed} checks passed`);
   } catch (e) {
-    console.error(`\nFAILED: ${e.message}`);
+    console.error(`\nFAILED: ${e.message}\n${(e.stack || "").split("\n").find(l => l.includes("smoke.test.js")) || ""}`);
     if (errors.length) console.error('page errors:', errors);
     process.exitCode = 1;
   } finally {

@@ -9,34 +9,46 @@ Letterwise is a spelling recall trainer for people who know a word and can say i
 
 **Try it:** https://rickychangster.github.io/letterwise/ (plain web page mode: results are saved in your browser).
 
-![Practice screen after a wrong answer: the missing letters of "accommodate" are highlighted and the mistake is labelled "double letters"](docs/practice.png)
+![Practice card after a wrong answer: tiles show the two missing letters of "accommodate", the explanation says it has double c and double m, and the word is shown large, split into parts, with a button to hide it and type it from memory](docs/practice.png)
 
-![Look-up screen: the spoken word "principle" shown large, with a note that it sounds like "principal" and the meaning of each](docs/lookup.png)
+![Look-up result: "principle" shown large and split into parts, a note that it sounds like "principal" with the meaning of each, and a type-it-yourself box above a large Copy button](docs/lookup.png)
 
 *Screenshots use sample data.*
 
 ## Features
 
-**Look up**
-- Say the word, or type it how it sounds ("nesesery", "fizishun"). The sound-it-out search covers about 30,000 common English words.
-- Parts of the word that people often get wrong (double letters, ie/ei, silent letters, tricky endings) are underlined.
-- Sound-alike words (principal/principle, their/there/they're and about 100 other groups) are flagged, with a short meaning for each, so you pick the right one.
-- You type the word once before Copy unlocks, because writing it out helps you remember it better than copying.
-- Every look-up is saved and added to your practice rounds.
-
 **Practice**
-- Rounds of 10 to 50 words, spoken aloud. For sound-alike words a short example phrase is spoken too ("principle, as in: a moral principle").
-- A wrong answer shows exactly which letters you missed or added. It names the kind of mistake (double letters, ie/ei, vowel sounds, word ending, missing letter and so on) and asks you to type the word correctly once.
+- Rounds of 10 to 50 words, spoken aloud, in one focused card with a row of dots showing your progress through the round. For sound-alike words a short example phrase is spoken too ("principle, as in: a moral principle").
+- A wrong answer shows letter tiles: dashed tiles are letters you missed and crossed-out tiles are letters you added. A plain explanation says what went wrong ("accommodate has double c and double m", "It ends in -ible, not -able").
+- **Look, cover, write:** after a miss, study the word (split into parts, tricky spots underlined) for as long as you like, then hide it and type it from memory. Get it wrong and it comes back to study again.
+- **Hints in steps:** number of letters, then the first letter, then the tricky parts, then the whole word. Hints used are logged, and a word answered with two or more hints doesn't count toward learning it.
+- Keyboard shortcuts: <kbd>Enter</kbd> check, <kbd>Space</kbd> hear again (<kbd>Shift</kbd>+<kbd>Space</kbd> slower), <kbd>?</kbd> hint, <kbd>Esc</kbd> show me.
+- An end-of-round review lists each missed word with your first try and what went wrong, plus **Practice these again now**.
 - Missed words come back later in the same round, then after 1 day, 3 days, 1 week, 3 weeks and 2 months (a Leitner box schedule).
 
+**Look up**
+- A big microphone, with a <kbd>M</kbd> shortcut on computers. Or type the word how it sounds ("nesesery", "fizishun"); the search covers about 30,000 common English words.
+- **Quick** mode shows the word ready to copy. **Learn** mode has you type it once yourself before Copy unlocks.
+- The word is shown large and split into parts (nec · es · sary), with commonly-missed spots underlined.
+- Sound-alike words (principal/principle, their/there/they're and about 100 other groups) are flagged with a short meaning for each.
+- Every look-up is saved and added to your practice rounds.
+
 **Progress**
-- Answers, accuracy, look-ups, daily streak, most-missed words, and a breakdown of your mistake types.
+- Answers, accuracy, look-ups and daily streak.
+- A practice calendar (one square per day, darker for more answers) and a weekly accuracy chart with a table view.
+- Most-missed words and the kinds of mistakes you make. Tap any word for its full history, to hear it, look it up or practice just that word.
 
 **Anki export**
 - A tab-separated `.txt` file with Anki's import headers, so File → Import needs no settings.
 - *Listen and spell* cards: Anki's built-in text-to-speech says the word and you type it (note type *Basic (type in the answer)*).
-- *Fix it* cards for missed words: your own misspelling is shown crossed out, and you type the correct spelling.
+- *Fix it* cards for missed words: your own most recent misspelling is shown crossed out, and you type the correct spelling.
 - Importing the same file again skips cards you already have.
+
+**Comfort and setup**
+- Settings behind the gear: voice and speed, a choice of reading font (Archivo, Atkinson Hyperlegible, or Lexend), letter spacing, text size, optional quiet sounds for right and wrong answers, and the Google Sheet.
+- A save indicator in the header ("Saved 2 min ago"); tap it to see where results go and anything waiting to be saved.
+- A short introduction on first visit.
+- On phones, the sections sit in a tab bar at the bottom of the screen.
 
 ## Ways to run it
 
@@ -88,7 +100,7 @@ Without the artifact runtime, every one of these features turns off on its own a
    | Missed | Timestamp | Word | You typed | Mistake type | | |
    | Lookups | Timestamp | Word | Typed it back | | | |
 
-4. Copy the sheet's URL (or just its ID) into **Progress → Settings → Google Sheet ID** and press **Save and reload data**.
+4. Open **Settings** (the gear at the top), paste the sheet's URL or ID under **Google Sheet**, and press **Save and reload data**.
 
 Letterwise only appends rows and reads them back; it never edits or deletes. Typed text is stored with a leading apostrophe so that Sheets keeps it exactly as typed, instead of turning `=1+1` into `2`. If a save fails, the row waits in the browser and is retried every minute.
 
@@ -117,19 +129,21 @@ npm run build                    # src/template.html + data/*.json -> index.html
 npm test                         # end-to-end smoke test in headless Chromium
 ```
 
-The test serves the folder, fakes the Claude capabilities (Sheets, dictation, downloads) and checks the main flows: reading history from the sheet, practice logging, look-up with sound-alike words, the sound-it-out search, the Anki export, phone widths, and the plain web page mode.
+The test serves the folder, fakes the Claude capabilities (Sheets, dictation, downloads) and checks the main flows: the introduction, settings and reading options, practice with tiles, look-cover-write, hints and keyboard shortcuts, the end-of-round review, look-up in both modes, the sound-it-out search, the progress charts and word history, the Anki export, the phone layout, restoring a round after a reload, and the plain web page mode.
 
 ### Project layout
 
 ```
 index.html               built page: commit it after every change to src/ or data/
 dict.json                ~30,000 common English words, most frequent first
+hyphen.json              US English hyphenation patterns, used to split words into parts
 src/template.html        page source with placeholders
 data/words500.json       the 500 practice words
 data/hints.json          example phrases spoken for sound-alike practice words
 data/homophones.json     sound-alike groups with short meanings
 scripts/build.py         fills the placeholders and writes index.html
 scripts/build_dict.py    rebuilds dict.json (see THIRD_PARTY_NOTICES.md)
+scripts/build_hyphen.py  rebuilds hyphen.json
 tests/smoke.test.js      end-to-end test
 ```
 
@@ -151,6 +165,7 @@ Letterwise has no server, no account and no analytics. Your data stays in your b
 
 ## Limitations
 
+- Word parts come from hyphenation patterns, which mark where a word can be split. They are usually syllables, but not always.
 - On phones, the keyboard's suggestions and autocorrect can show or fix the spelling while you practice. Pages can't fully turn this off, so practice on a computer for honest results.
 - Voice input needs a Chromium browser.
 - If the connection drops just after a save, a row can be written to the sheet twice. Letterwise ignores the duplicate when it reads the sheet, but the extra row stays there.

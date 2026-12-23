@@ -37,7 +37,7 @@ You need Node.js 18 or later and Python 3.9 or later.
 - `data/words500.json`: every word must be correctly spelled in American English. Check new words against a dictionary. Keep the list at 500 words; to add one, remove one.
 - `data/hints.json`: a short phrase that contains the word, spoken after it to tell sound-alike words apart. On screen the word is blanked out.
 - `data/homophones.json`: groups of words that sound the same, written as `"word:short meaning"`. Keep meanings to a few plain words.
-- `dict.json`: generated; rebuild it with `scripts/build_dict.py` rather than editing it by hand.
+- `dict.json` and `hyphen.json`: generated; rebuild them with `scripts/build_dict.py` and `scripts/build_hyphen.py` rather than editing them by hand.
 
 ## Pull requests
 

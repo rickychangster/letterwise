@@ -103,7 +103,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 .study{text-align:center;padding-top:6px}
 .card{--fit:min(calc(100vw - 48px),680px)}
 dialog{--fit:min(calc(100vw - 84px),540px)}
-.word{font-weight:800;font-stretch:105%;font-size:min(5rem,max(1.5rem,calc(var(--fit,680px) / (var(--len,8) * (.64 + var(--lsn,.04))))));line-height:1.1;letter-spacing:var(--ls);margin:8px 0;overflow-wrap:anywhere}
+.word{font-weight:800;font-stretch:105%;font-size:min(5rem,max(1.5rem,calc(var(--fit,680px) / (var(--len,8) * (.72 + var(--lsn,.04))))));line-height:1.1;letter-spacing:var(--ls);margin:8px 0;overflow-wrap:anywhere}
 .word .t{text-decoration:underline;text-decoration-color:var(--ink);text-decoration-thickness:5px;text-underline-offset:10px}
 .parts{color:var(--grey);font-size:1.2rem;letter-spacing:var(--ls);margin:4px 0 14px}
 .review td .tiles{justify-content:flex-start;margin:0}
@@ -175,7 +175,7 @@ dialog{border:2px solid var(--ink);background:var(--bg);color:var(--ink);padding
 dialog:modal{inset-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px)}
 /* phones with a notch or Dynamic Island: page content scrolls under an opaque strip, not under the clock */
 #statusbar{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30;pointer-events:none;will-change:transform}
-#o-remindmsg:empty{display:none}
+#o-remindmsg:empty,#o-datamsg:empty,#o-supportmsg:empty{display:none}
 dialog::backdrop{background:rgb(0 0 0 / .45)}
 .dlg{padding:22px clamp(16px,4vw,28px) 20px}
 .dlg h2{font-size:1.8rem}
@@ -789,7 +789,22 @@ function trickyHTML(word){
   while ((m = re.exec(word))) { out += esc(word.slice(last, m.index)) + `<span class="t">${esc(m[0])}</span>`; last = m.index + m[0].length; }
   return out + esc(word.slice(last));
 }
-function setWord(el, w){ el.innerHTML = trickyHTML(w); el.style.setProperty('--len', String(Math.max(4, w.length))); }
+function setWord(el, w){
+  el.innerHTML = trickyHTML(w);
+  el.style.setProperty('--len', String(Math.max(4, w.length)));
+  el.style.whiteSpace = /\s/.test(w) ? '' : 'nowrap'; // a single word never breaks; phrases wrap at spaces
+  el.style.fontSize = '';
+  fitWord(el);
+}
+// Shrink a big word until it fits its box (the CSS size is only an estimate; real letter widths vary).
+function fitWord(el){
+  if (!el.isConnected || !el.clientWidth || el.style.whiteSpace !== 'nowrap') return;
+  el.style.fontSize = '';
+  const need = el.scrollWidth, room = el.clientWidth;
+  if (need > room) el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * room / need * 0.98}px`;
+}
+const wordRO = new ResizeObserver(entries => { for (const e of entries) fitWord(e.target); });
+document.fonts?.ready.then(() => document.querySelectorAll('.word').forEach(fitWord));
 const tilesBox = (inner, n, cls = '', label = '') => `<div class="tiles ${cls}" style="--n:${Math.max(6, n)}"${label ? ` aria-label="${esc(label)}"` : ''}>${inner}</div>`;
 function trickyIdx(word){
   const s = new Set(), re = new RegExp(TRICKY.source, 'gi'); let m;
@@ -1030,7 +1045,7 @@ function hint(){
   const what = ['', `${w.length} letters`, 'First letter shown', tricky.size ? 'Tricky parts shown' : 'No tricky parts in this word'][session.hints];
   const spoken = [...w].map((c, i) => show.has(i) ? c : 'blank').join(', ');
   $('p-hintview').innerHTML = `<div class="blanks" style="--n:${w.length}" role="img" aria-label="${esc(`${w.length} letters: ${spoken}`)}">${[...w].map((c, i) => `<span aria-hidden="true">${show.has(i) ? esc(c) : ''}</span>`).join('')}</div><p class="msg">${esc(what)}. ${session.hints < 3 ? 'Ask again for more help.' : 'The next hint shows the whole word.'}</p>`;
-  $('p-hintbtn').textContent = session.hints < 3 ? `Hint ${session.hints + 1} of 3` : 'Show the word';
+  $('p-hintbtn').textContent = session.hints < 3 ? `Hint ${session.hints + 1} of 3` : 'Show word';
   $('p-in').focus();
 }
 function requeue(w){
@@ -1287,6 +1302,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-word
 const tip = $('tip');
 function showTip(text, x, y){ tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x + 12)) + 'px'; tip.style.top = Math.max(8, y - r.height - 12) + 'px'; }
 const hideTip = () => { tip.hidden = true; };
+let calWeeks = 12;
 function renderCal(){
   const wrap = $('g-calwrap'), width = wrap.clientWidth || 600;
   const weeks = Math.max(8, Math.min(53, Math.floor((width + 2) / 14)));
@@ -1294,10 +1310,11 @@ function renderCal(){
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const start = new Date(today); start.setDate(start.getDate() - today.getDay() - (weeks - 1) * 7);
   const lvl = n => !n ? 0 : n <= 5 ? 1 : n <= 15 ? 2 : n <= 30 ? 3 : 4;
+  calWeeks = weeks;
   let cells = '', months = '', lastMonth = -1, lastLabel = -9, active = 0;
   for (let wk = 0; wk < weeks; wk++) {
     const first = new Date(start); first.setDate(start.getDate() + wk * 7);
-    if (first.getMonth() !== lastMonth) { if (wk - lastLabel >= 3 && wk < weeks - 2 && !(wk === 0 && first.getDate() > 14)) { months += `<span style="grid-row:1;grid-column:${wk + 1}">${MON[first.getMonth()]}</span>`; lastLabel = wk; } lastMonth = first.getMonth(); }
+    if (first.getMonth() !== lastMonth) { if (wk - lastLabel >= 4 && wk < weeks - 2 && !(wk === 0 && first.getDate() > 7)) { months += `<span style="grid-row:1;grid-column:${wk + 1}">${MON[first.getMonth()]}</span>`; lastLabel = wk; } lastMonth = first.getMonth(); }
     for (let d = 0; d < 7; d++) {
       const day = new Date(first); day.setDate(first.getDate() + d);
       if (day > today) { cells += '<i class="f"></i>'; continue; }
@@ -1325,12 +1342,12 @@ function weekly(n = 12){
 let accPts = [];
 function drawAcc(){
   const svg = $('g-acc'), W = svg.clientWidth || 500, H = 200, m = {l: 40, r: 14, t: 12, b: 28};
-  const data = weekly(12), n = data.length, has = data.filter(x => x.acc != null).length;
+  const data = weekly(Math.max(8, calWeeks)), n = data.length, has = data.filter(x => x.acc != null).length;
   const x = i => m.l + i * (W - m.l - m.r) / (n - 1), y = v => m.t + (1 - v / 100) * (H - m.t - m.b);
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   let g = '';
   for (const v of [0, 50, 100]) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`;
-  for (let i = 0; i < n; i += 3) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(fmtDay(data[i].start))}</text>`;
+  for (let i = n - 1 - Math.ceil(n / 5) * 4; i < n; i += Math.ceil(n / 5)) if (i >= 0) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(fmtDay(data[i].start))}</text>`;
   let d = '', pen = false;
   data.forEach((p, i) => { if (p.acc == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.acc).toFixed(1)}`; pen = true; });
   g += `<path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -1341,7 +1358,7 @@ function drawAcc(){
   svg.innerHTML = g;
   $('g-accmsg').textContent = has ? '' : 'Practice a round to see your weekly accuracy here.';
   const last = [...data].reverse().find(p => p.acc != null);
-  svg.setAttribute('aria-label', last ? `Weekly accuracy over 12 weeks. Latest: ${last.acc}% in the week of ${fmtDay(last.start)}.` : 'Weekly accuracy: no answers yet.');
+  svg.setAttribute('aria-label', last ? `Weekly accuracy over ${n} weeks. Latest: ${last.acc}% in the week of ${fmtDay(last.start)}.` : 'Weekly accuracy: no answers yet.');
   $('g-acctable').innerHTML = data.filter(p => p.n).map(p => `<tr><td>${esc(fmtDay(p.start))}</td><td>${p.n}</td><td>${p.acc}%</td></tr>`).join('') || '<tr><td colspan="3">No answers yet.</td></tr>';
 }
 const accTip = e => {
@@ -1662,6 +1679,8 @@ if (window.visualViewport) {
   const pin = () => { $('statusbar').style.transform = `translateY(${Math.max(0, visualViewport.offsetTop)}px)`; };
   visualViewport.addEventListener('scroll', pin); visualViewport.addEventListener('resize', pin); pin();
 }
+
+['p-sword', 'l-word', 'wd-word'].forEach(id => wordRO.observe($(id)));
 
 /* ---------- boot ---------- */
 const hot = window.claude?.hot;

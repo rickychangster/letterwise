@@ -241,6 +241,18 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.deepEqual((await appends(page, 'Lookups')).at(-1).slice(1), ["'rhythm", 'Quick']);
     });
 
+    await check('big words fit on one line, even long ones on a small phone', async () => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      for (const [guess, want] of [['acomodate', 'accommodate'], ['consienshus', 'conscientious'], ['mischevous', 'mischievous']]) {
+        await page.fill('#l-guess', guess); await page.press('#l-guess', 'Enter');
+        await page.click(`#l-sugg [data-sugg="${want}"]`);
+        await page.waitForTimeout(100);
+        const m = await page.$eval('#l-word', el => ({ fits: el.scrollWidth <= el.clientWidth + 1, lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) }));
+        assert.ok(m.fits && m.lines === 1, `${want} should fit on one line: ${JSON.stringify(m)}`);
+      }
+      await page.setViewportSize({ width: 1200, height: 900 });
+    });
+
     await check('sound-it-out search finds words outside the practice list', async () => {
       await page.waitForFunction(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('dict.json')));
       for (const [guess, want] of [['pnumonia', 'pneumonia'], ['choclate', 'chocolate'], ['rong', 'wrong'], ['sizzors', 'scissors']]) {

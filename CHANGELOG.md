@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-23
+
+### Fixed (third iPhone Simulator run)
+- Big words are measured and shrunk to fit on one line; "accommodate" no longer breaks before its last letter.
+- The last hint button reads "Show word", so the buttons stay on one row.
+- Empty messages in Settings no longer leave gaps.
+- The weekly accuracy chart covers the same weeks as the practice calendar; calendar month labels are spaced at least four weeks apart.
+
 ## [0.5.3] - 2026-12-23
 
 ### Fixed (second iPhone Simulator run)

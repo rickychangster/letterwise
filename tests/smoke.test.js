@@ -451,6 +451,27 @@ const visible = (page, sel) => page.isVisible(sel);
       await ctx.close();
     });
 
+    await check('native shell: no native voice input means no microphone; failed native speech falls back', async () => {
+      const ctx = await browser.newContext();
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        window.__browserSaid = [];
+        if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__browserSaid.push(u.text);
+        window.webkitSpeechRecognition = function () { throw new Error('the web view version must not be used'); };
+        window.LetterwisePlatform = { api: 1, name: 'ios', listen: { available: async () => false, start() {}, stop() {} }, speak: async () => { throw new Error('voice unavailable'); } };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.click('#tab-lookup');
+      await pg.waitForFunction(() => /not available on this device/.test(document.getElementById('l-state').textContent));
+      assert.equal(await pg.isDisabled('#l-mic'), true);
+      await pg.click('#tab-practice'); await pg.click('#p-go');
+      await pg.waitForFunction(() => window.__browserSaid.length > 0, null, { timeout: 5000 });
+      await ctx.close();
+    });
+
     await check('native shell: an adapter for another contract version is ignored safely', async () => {
       const ctx = await browser.newContext();
       const pg = await ctx.newPage();

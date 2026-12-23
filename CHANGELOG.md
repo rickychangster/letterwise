@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-23
+
+### Fixed
+- Inside a native shell, voice input uses only the shell's speech recognition. The web view's own version exists on iOS but never works, so a shell without voice input now shows "not available on this device" instead of a microphone that does nothing.
+- If a native shell fails to speak a word, the browser voice says it instead.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

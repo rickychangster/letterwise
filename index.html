@@ -523,7 +523,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.5.0";
+const VERSION = "0.5.1";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 
@@ -858,7 +858,15 @@ if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener
 function sayText(text, rate = opts.rate){
   const btn = $('p-say');
   const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
-  if (can('speak')) { on(); return safe(() => PLATFORM.speak(text, {rate})).finally(off); }
+  if (can('speak')) {
+    on();
+    return Promise.resolve().then(() => PLATFORM.speak(text, {rate})).then(off, e => { console.warn('Letterwise: native speech failed, using the browser voice', e); off(); return browserSay(text, rate); });
+  }
+  return browserSay(text, rate);
+}
+function browserSay(text, rate){
+  const btn = $('p-say');
+  const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
   let noVoices = false; try { noVoices = !speechSynthesis.getVoices().length; } catch { noVoices = true; }
   if (tts && (opts.voice === 'claude' || noVoices)) {
     on(); return tts.speak(text, {rate: Math.max(0.7, Math.min(1.5, rate)), language:'en'}).catch(() => {}).finally(off);
@@ -1683,7 +1691,7 @@ async function capabilities(){
       d.onState(({state}) => { if (state === 'listening') micState(true, 'Listening… say the word.'); else if (state === 'idle') micState(false, 'Tap the microphone to say another word.'); });
       micState(false, 'Tap the microphone and say the word.');
     } else {
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const SR = PLATFORM ? null : (window.SpeechRecognition || window.webkitSpeechRecognition); // inside native shells the web view's own version is unreliable
       if (SR) {
         rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 3;
         rec.onresult = e => {
@@ -1694,7 +1702,7 @@ async function capabilities(){
         rec.onerror = e => micState(false, /not-allowed|service-not-allowed/.test(e.error) ? 'Voice input is not available here. Type the word how it sounds instead.' : e.error === 'network' || !navigator.onLine ? 'Voice input needs an internet connection. Type the word how it sounds instead.' : 'Did not catch that. Tap to try again.');
         rec.onend = () => micState(false);
         micState(false, 'Tap the microphone and say the word.');
-      } else { $('l-mic').disabled = true; micState(false, 'Voice input is not available here. Type the word how it sounds instead.'); }
+      } else { $('l-mic').disabled = true; micState(false, PLATFORM ? 'Voice input is not available on this device. Type the word how it sounds instead.' : 'Voice input is not available here. Type the word how it sounds instead.'); }
     }
   });
   mcp = await use('mcp');

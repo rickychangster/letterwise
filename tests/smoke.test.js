@@ -291,6 +291,13 @@ const visible = (page, sel) => page.isVisible(sel);
 
     await check('phone: tabs sit in one row at the bottom and nothing scrolls sideways', async () => {
       await page.setViewportSize({ width: 360, height: 780 });
+      // The end of every page can be scrolled clear of the bottom tab bar.
+      for (const tab of ['practice', 'lookup', 'anki', 'progress']) {
+        await page.click(`#tab-${tab}`);
+        await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+        const m = await page.evaluate(t => { const sec = document.getElementById(t), kids = [...sec.querySelectorAll('*')].filter(e => e.offsetParent); const bottom = Math.max(...kids.map(e => e.getBoundingClientRect().bottom)); return { bottom, tabsTop: document.getElementById('tabs').getBoundingClientRect().top }; }, tab);
+        assert.ok(m.bottom <= m.tabsTop + 1, `${tab}: the last content is hidden behind the tab bar (${JSON.stringify(m)})`);
+      }
       const ys = await page.$$eval('#tabs button', bs => bs.map(b => Math.round(b.getBoundingClientRect().top)));
       assert.equal(new Set(ys).size, 1, 'one row');
       assert.ok(ys[0] > 700, 'at the bottom');

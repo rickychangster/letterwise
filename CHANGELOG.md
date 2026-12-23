@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.5] - 2026-12-23
+
+### Fixed
+- The page's top and bottom spacing never applied (a general layout rule overrode it), so on phones the end of a page could stay hidden behind the bottom tab bar, as "Your trickiest words" did on a 6.3-inch iPhone. Pages now have room above and clear the tab bar (and the home indicator) at the bottom. Found in the iPhone Simulator.
+- The accuracy chart's last date label ends at the chart's edge, and its tooltip hides when the page scrolls.
+
 ## [0.5.4] - 2026-12-23
 
 ### Fixed (third iPhone Simulator run)

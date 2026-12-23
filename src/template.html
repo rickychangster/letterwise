@@ -50,7 +50,7 @@ header{border-top:6px solid var(--ink);border-bottom:1px solid var(--line);backg
 .savebtn.bad{color:var(--red)}
 .iconbtn{border:0;width:44px;padding:0;display:grid;place-items:center}
 .iconbtn svg{width:24px;height:24px}
-main{padding:28px 0 60px}
+main.wrap{padding-top:28px;padding-bottom:60px}
 h2:focus{outline:none}
 h2{font-weight:800;font-stretch:112%;font-size:clamp(1.75rem,5vw,2.75rem);line-height:1.05;margin:0 0 6px;letter-spacing:-.015em}
 h3{font-size:1.1rem;margin:28px 0 8px}
@@ -197,7 +197,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   #tabs button{flex-direction:column;gap:2px;font-size:.75rem;min-height:56px;padding:4px 0;border-bottom:0;border-top:3px solid transparent}
   #tabs button svg{display:block}
   #tabs button[aria-selected=true]{border-top-color:var(--ink);border-bottom-color:transparent}
-  main{padding-bottom:110px}
+  main.wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
   .card{border-width:0;border-top:4px solid var(--ink);padding-inline:0}
 }
 @media(max-width:480px){#save-text{display:none}}
@@ -1302,6 +1302,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-word
 const tip = $('tip');
 function showTip(text, x, y){ tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x + 12)) + 'px'; tip.style.top = Math.max(8, y - r.height - 12) + 'px'; }
 const hideTip = () => { tip.hidden = true; };
+addEventListener('scroll', hideTip, {passive: true});
 let calWeeks = 12;
 function renderCal(){
   const wrap = $('g-calwrap'), width = wrap.clientWidth || 600;
@@ -1347,7 +1348,7 @@ function drawAcc(){
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   let g = '';
   for (const v of [0, 50, 100]) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`;
-  for (let i = n - 1 - Math.ceil(n / 5) * 4; i < n; i += Math.ceil(n / 5)) if (i >= 0) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(fmtDay(data[i].start))}</text>`;
+  for (let i = n - 1 - Math.ceil(n / 5) * 4; i < n; i += Math.ceil(n / 5)) if (i >= 0) g += `<text x="${x(i)}" y="${H - 8}" text-anchor="${i === n - 1 ? 'end' : 'middle'}">${esc(fmtDay(data[i].start))}</text>`;
   let d = '', pen = false;
   data.forEach((p, i) => { if (p.acc == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.acc).toFixed(1)}`; pen = true; });
   g += `<path d="${d}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;

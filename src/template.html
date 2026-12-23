@@ -1749,6 +1749,37 @@ async function capabilities(){
   else { save.mode = 'local'; setStatus('', window.claude ? 'Google Sheets is not available here, so results are saved in this browser.' : `Results are saved ${where()}.`); }
 }
 
+/* ---------- actions from the shell: Siri, Shortcuts, Home Screen quick actions ---------- */
+// The shell queues actions; Letterwise takes them after start-up, when the shell says more
+// are waiting, and whenever the app comes back to the front. Takes run one at a time.
+let actionChain = Promise.resolve();
+function takeActions(){
+  if (!can('actions', 'take')) return actionChain;
+  return actionChain = actionChain.then(async () => {
+    const list = await safe(() => PLATFORM.actions.take(), []);
+    for (const a of Array.isArray(list) ? list.slice(0, 50) : []) { try { runAction(a); } catch (e) { console.warn('Letterwise action:', e); } }
+  });
+}
+function runAction(a){
+  if (!a || typeof a !== 'object') return;
+  const word = typeof a.word === 'string' ? a.word.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+  if (a.type === 'looked-up') { // spelled by Siri without opening the app: add it to the history
+    if (!word) return;
+    const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
+    lookups.push({t, w: word, ok: false, mode: 'siri'}); store.set('lookups', lookups);
+    queue('Lookups', [txt(stamp(new Date(t))), txt(word), 'Siri'], t);
+    renderRecent(); renderSide();
+    return;
+  }
+  if (!['listen', 'practice', 'lookup'].includes(a.type) || $('intro').open) return;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  hideTip();
+  if (a.type === 'practice') { showTab('practice'); if ($('p-run').hidden) startRound(); return; }
+  showTab('lookup');
+  if (a.type === 'lookup') { const ws = cleanSpoken(word); if (ws.length) showLookup(ws); return; }
+  if (!listening && !$('l-mic').disabled) micClick();
+}
+
 // Saved data loads first (native storage is asynchronous), so the page ignores taps until then.
 async function start(){
   const shell = [document.querySelector('header'), document.querySelector('main')];
@@ -1774,6 +1805,11 @@ async function start(){
   shell.forEach(el => el.inert = false);
   hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
   await capabilities();
+  if (can('actions', 'take')) {
+    if (can('actions', 'onPending')) safe(() => PLATFORM.actions.onPending(() => { takeActions(); }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) takeActions(); });
+    takeActions();
+  }
 }
 start();
 }

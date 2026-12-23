@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
+### Added
+- Adapter `actions` (optional): a shell can queue actions for Letterwise, so Siri, Shortcuts and Home Screen quick actions can open Look up and start listening, start practice, show a word's spelling, or add a look-up done by Siri to the history. See ADAPTER.md.
+
 ## [0.5.6] - 2026-12-23
 
 ### Fixed

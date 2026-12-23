@@ -487,6 +487,52 @@ const visible = (page, sel) => page.isVisible(sel);
       await ctx.close();
     });
 
+    await check('native shell: actions from Siri and the Home Screen open the right place', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        const s = window.__s = {}, q = window.__queue = [{ type: 'looked-up', word: 'Rhythm ', t: Date.now() - 6e4 }, { type: 'bogus' }, null, { type: 'looked-up', word: 7 }];
+        let ping = null;
+        window.__ping = () => ping();
+        window.__listens = 0;
+        window.LetterwisePlatform = {
+          api: 1, name: 'ios',
+          storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
+          listen: { available: async () => true, start: async c => { window.__listens++; c.onState('listening'); }, stop: async () => {} },
+          speak: async () => {},
+          actions: { take: async () => q.splice(0), onPending: cb => { ping = cb; } }
+        };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.waitForFunction(() => window.__queue.length === 0);
+      // the Siri look-up was recorded; junk was ignored
+      await pg.click('#tab-lookup');
+      await pg.waitForFunction(() => /Rhythm/.test(document.getElementById('l-recent').textContent));
+      await pg.waitForFunction(() => window.__s['sb.lookups']);
+      const saved = await pg.evaluate(() => JSON.parse(window.__s['sb.lookups']));
+      assert.deepEqual(saved.map(l => [l.w, l.mode, l.ok]), [['Rhythm', 'siri', false]], 'one Siri look-up saved; junk ignored');
+      // a look-up action shows the word
+      await pg.evaluate(() => { window.__queue.push({ type: 'lookup', word: 'how do you spell necessary' }); window.__ping(); });
+      await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'necessary');
+      // listen opens Look up and starts the microphone, even from another tab with Settings open
+      await pg.click('#tab-progress'); await pg.click('#gear');
+      await pg.evaluate(() => { window.__queue.push({ type: 'listen' }); window.__ping(); });
+      await pg.waitForFunction(() => window.__listens === 1);
+      assert.equal(await pg.isVisible('#lookup'), true);
+      assert.equal(await pg.evaluate(() => document.getElementById('settings').open), false);
+      // practice starts a round once, and a second practice action keeps the same round
+      await pg.evaluate(() => { window.__queue.push({ type: 'practice' }); window.__ping(); });
+      await pg.waitForFunction(() => !document.getElementById('p-run').hidden);
+      const first = await text(pg, '#p-count');
+      await pg.evaluate(() => { window.__queue.push({ type: 'practice' }); window.__ping(); });
+      await pg.waitForTimeout(100);
+      assert.equal(await text(pg, '#p-count'), first);
+      await ctx.close();
+    });
+
     await check('native shell: no native voice input means no microphone; failed native speech falls back', async () => {
       const ctx = await browser.newContext();
       const pg = await ctx.newPage();

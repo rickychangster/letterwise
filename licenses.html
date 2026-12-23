@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open-source licenses · Letterwise</title>
+<link rel="icon" href="icons/favicon-32.png">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f0f0f);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e2e2e2,#2e2e2e);--soft:light-dark(#f4f4f4,#1b1b1b)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Archivo,system-ui,sans-serif}
+header{border-top:6px solid var(--ink);border-bottom:1px solid var(--line)}
+.wrap{max-width:760px;margin:0 auto;padding:0 20px}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
+.brand{font-weight:800;font-stretch:112%;font-size:1.3rem;text-decoration:none;color:inherit}
+main{padding:28px 0 60px}
+h1{font-weight:800;font-stretch:112%;font-size:clamp(1.9rem,5vw,2.6rem);line-height:1.1;margin:0 0 12px}
+h2{font-size:1.2rem;margin:30px 0 8px}
+p,li{max-width:68ch}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible{outline:3px solid #2370cd;outline-offset:2px}
+.lead{font-size:1.1rem}
+.updated,.note{color:var(--grey);font-size:.95rem}
+pre{background:var(--soft);padding:14px;overflow-x:auto;white-space:pre-wrap;font-size:.85rem;border-left:4px solid var(--ink)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="./">Letterwise</a><a href="./">Open the app</a></div></header>
+<main class="wrap">
+<h1>Open-source licenses</h1><p>Letterwise and the data it uses are open source. These are their licenses.</p><h2>Letterwise</h2><pre>MIT License
+
+Copyright (c) 2026 Ricky Chang
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+</pre><h2>Third-party notices</h2><pre># Third-party notices
+
+Letterwise includes data derived from the projects below.
+
+## dict.json
+
+`dict.json` is a list of about 30,000 English words. The words come from **word-list**, and they are ordered by how often they appear in English using the word frequency data in **pyspellchecker**. `scripts/build_dict.py` rebuilds it.
+
+### word-list 4.1.0
+
+https://github.com/sindresorhus/word-list
+
+```
+MIT License
+
+Copyright (c) Sindre Sorhus &lt;sindresorhus@gmail.com&gt; (https://sindresorhus.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the &quot;Software&quot;), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+### pyspellchecker 0.9.1
+
+https://github.com/barrust/pyspellchecker
+
+```
+MIT License
+
+Copyright (c) 2018-2021 Tyler Barrus
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the &quot;Software&quot;), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+pyspellchecker&#x27;s English frequency list was built from the OpenSubtitles corpus:
+
+&gt; P. Lison and J. Tiedemann, 2016, OpenSubtitles2016: Extracting Large Parallel Corpora from Movie and TV Subtitles. In Proceedings of the 10th International Conference on Language Resources and Evaluation (LREC 2016).
+
+## hyphen.json
+
+`hyphen.json` holds the US English hyphenation patterns from `hyph_en_US.dic` (version 2011-10-07, LibreOffice/Hunspell, converted by László Németh), as shipped in pyphen 0.19.0. `scripts/build_hyphen.py` rebuilds it; the only change is dropping a few patterns that handle typographic ligatures. Its license, from the dictionary&#x27;s README:
+
+```
+License
+
+BSD-style. Unlimited copying, redistribution and modification of this file
+is permitted with this copyright and license information.
+
+See original license in this file.
+
+Conversion and modifications by László Németh (nemeth at OOo).
+
+Based on the plain TeX hyphenation table
+(http://tug.ctan.org/text-archive/macros/plain/base/hyphen.tex) and
+the TugBoat hyphenation exceptions log in
+http://www.ctan.org/tex-archive/info/digests/tugboat/tb0hyf.tex, processed
+by the hyphenex.sh script (see in the same directory).
+
+Originally developed and distributed with the Hyphen hyphenation library,
+see http://hunspell.sourceforge.net/ for the source files and the conversion
+scripts.
+
+Licenses
+
+hyphen.tex:
+% The Plain TeX hyphenation tables [NOT TO BE CHANGED IN ANY WAY!]
+% Unlimited copying and redistribution of this file are permitted as long
+% as this file is not modified. Modifications are permitted, but only if
+% the resulting file is not named hyphen.tex.
+
+output of hyphenex.sh:
+% Hyphenation exceptions for US English, based on hyphenation exception
+% log articles in TUGboat.
+%
+% Copyright 2007 TeX Users Group.
+% You may freely use, modify and/or distribute this file.
+%
+% This is an automatically generated file.  Do not edit!
+%
+% Please contact the TUGboat editorial staff &lt;tugboat@tug.org&gt;
+% for corrections and omissions.
+
+hyph_en_US.txt:
+See the previous licenses.
+```
+
+## Code of conduct
+
+`CODE_OF_CONDUCT.md` is the Contributor Covenant 2.1, https://www.contributor-covenant.org, licensed under CC BY 4.0.
+</pre>
+</main>
+</body>
+</html>

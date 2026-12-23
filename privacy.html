@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Letterwise</title>
+<link rel="icon" href="icons/favicon-32.png">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f0f0f);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#5c5c5c,#a3a3a3);--line:light-dark(#e2e2e2,#2e2e2e);--soft:light-dark(#f4f4f4,#1b1b1b)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Archivo,system-ui,sans-serif}
+header{border-top:6px solid var(--ink);border-bottom:1px solid var(--line)}
+.wrap{max-width:760px;margin:0 auto;padding:0 20px}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
+.brand{font-weight:800;font-stretch:112%;font-size:1.3rem;text-decoration:none;color:inherit}
+main{padding:28px 0 60px}
+h1{font-weight:800;font-stretch:112%;font-size:clamp(1.9rem,5vw,2.6rem);line-height:1.1;margin:0 0 12px}
+h2{font-size:1.2rem;margin:30px 0 8px}
+p,li{max-width:68ch}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible{outline:3px solid #2370cd;outline-offset:2px}
+.lead{font-size:1.1rem}
+.updated,.note{color:var(--grey);font-size:.95rem}
+pre{background:var(--soft);padding:14px;overflow-x:auto;white-space:pre-wrap;font-size:.85rem;border-left:4px solid var(--ink)}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="./">Letterwise</a><a href="./">Open the app</a></div></header>
+<main class="wrap">
+<h1>Privacy</h1>
+<p class="lead">Letterwise has no accounts, no ads, no analytics and no tracking. Your history stays with you: the developer never receives it.</p>
+<p class="updated">Last updated December 23, 2026.</p>
+
+<h2>What Letterwise keeps</h2>
+<ul>
+  <li>Your practice answers: the word, what you typed, whether it was right, the kind of mistake, hints used, and the time.</li>
+  <li>The words you look up, and whether you typed them back.</li>
+  <li>Your settings.</li>
+</ul>
+
+<h2>Where it's kept</h2>
+<ul>
+  <li><b>Web app</b> (in a browser or installed from the browser): in your browser's storage on your device.</li>
+  <li><b>iPhone app:</b> in the app's storage on your device. It's included in your device backups (iCloud or your computer) according to your own settings.</li>
+  <li><b>Claude version:</b> in a Google Sheet you choose, written through your own Google Sheets connection in Claude, with a copy in your browser. That connection is covered by Anthropic's and Google's own privacy terms.</li>
+</ul>
+<p>Backups and Anki files you save are ordinary files that you control. Letterwise doesn't upload them anywhere.</p>
+
+<h2>Voice and speech</h2>
+<ul>
+  <li><b>Saying a word:</b> voice input uses your platform's speech recognition. In Chrome that is Google's speech service, which receives the audio. On iPhone it is Apple's speech recognition, which may process audio on your device or send it to Apple. In the Claude version it is Claude's dictation. Letterwise receives only the text.</li>
+  <li><b>Hearing a word:</b> words are spoken by your device's built-in voice, or by a Claude voice in the Claude version.</li>
+</ul>
+
+<h2>Other services</h2>
+<ul>
+  <li>The web app is hosted on GitHub Pages. Like any web host, GitHub may keep standard server logs, such as your IP address, under GitHub's privacy terms. The developer doesn't receive them.</li>
+  <li>Fonts load from Google Fonts, which, like any website you visit, sees your device's IP address.</li>
+  <li>On iPhone, tips are handled entirely by Apple. The developer never sees payment details, and tips don't change what the app does.</li>
+</ul>
+
+<h2>Deleting your data</h2>
+<p>In Letterwise, open <b>Settings → Your data → Delete everything on this device</b>. Uninstalling the app or clearing your browser's data for this site also deletes it. A Google Sheet you connected stays yours to keep or delete.</p>
+
+<h2>Children</h2>
+<p>Letterwise collects no personal information from anyone, including children.</p>
+
+<h2>Changes and contact</h2>
+<p>Changes to this page are posted here with a new date. Questions: <a href="https://github.com/rickychangster/letterwise/issues">open an issue on GitHub</a> (it's public, so don't include personal details).</p>
+
+</main>
+</body>
+</html>

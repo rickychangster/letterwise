@@ -365,6 +365,142 @@ const visible = (page, sel) => page.isVisible(sel);
       await a.close(); await b.close();
     });
 
+    await check('native shell: a fake iOS adapter drives storage, voice, speech, files and settings', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.addInitScript(() => {
+        // history saved by the web view before the native app existed: should be migrated once
+        localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }]));
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        const calls = window.__native = { store: {}, said: [], files: [], copied: [], haptics: [], opened: [], reminder: null, tips: [] };
+        let cb = null;
+        window.LetterwisePlatform = {
+          api: 1, name: 'ios',
+          storage: { get: async k => calls.store[k] ?? null, set: async (k, v) => { calls.store[k] = v; }, remove: async k => { delete calls.store[k]; } },
+          listen: { available: async () => true, start: async c => { cb = c; c.onState('listening'); setTimeout(() => { c.onFinal(window.__say || ''); c.onState('idle'); }, 20); }, stop: async () => {} },
+          speak: async (text) => { calls.said.push(text); },
+          saveFile: async (name, text, type) => { calls.files.push({ name, type, size: text.length }); return true; },
+          copy: async text => { calls.copied.push(text); return true; },
+          haptic: kind => { calls.haptics.push(kind); },
+          reminders: { get: async () => ({ enabled: false, hour: 19, minute: 0 }), set: async r => { calls.reminder = r; return window.__deny ? { ok: false, reason: 'not_granted' } : { ok: true }; } },
+          support: { products: async () => [{ id: 'tip.small', title: 'Small tip <img src=x onerror="window.__xss=1">', price: '$0.99' }, { id: 'tip.large', title: 'Large tip', price: '$4.99' }], tip: async id => { calls.tips.push(id); return { ok: true }; } },
+          openURL: url => { calls.opened.push(url); }
+        };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector("main").inert);
+      const n = () => pg.evaluate(() => window.__native);
+      // migration and storage
+      assert.equal(await text(pg, '#s-tricky'), 'necessary', 'web-view history migrated');
+      assert.equal((await n()).store['sb.migrated'], '1');
+      assert.ok((await n()).store['sb.log'].includes('neccesary'));
+      // speech for practice words, haptics for answers
+      await pg.click('#p-go');
+      assert.ok((await n()).said.length >= 1, 'practice word spoken by the adapter');
+      await pg.fill('#p-in', 'zzz'); await pg.press('#p-in', 'Enter');
+      assert.deepEqual((await n()).haptics.slice(-1), ['wrong']);
+      await pg.waitForFunction(() => JSON.parse(window.__native.store['sb.log'] || '[]').length >= 2, null, { timeout: 3000 }); // saves are batched
+      await pg.click('#p-end');
+      // voice look-up through the adapter
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { window.__say = 'How do you spell rhythm'; });
+      await pg.click('#l-mic');
+      await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'rhythm');
+      await pg.click('label:has(#l-quick)');
+      await pg.click('#l-copy');
+      await pg.waitForFunction(() => document.getElementById('l-copy').textContent === 'Copied');
+      assert.deepEqual((await n()).copied, ['rhythm']);
+      // files through the adapter
+      await pg.click('#tab-anki'); await pg.selectOption('#a-which', 'missed'); await pg.click('#a-dl');
+      await pg.click('#gear');
+      await pg.click('#o-backup');
+      const files = (await n()).files;
+      assert.deepEqual(files.map(f => f.type), ['text/plain', 'application/json']);
+      // native-only settings shown, web-only ones hidden
+      assert.equal(await pg.isVisible('#o-installbox'), false, 'no install instructions in the native app');
+      assert.equal(await pg.isVisible('#o-hapticsrow'), true);
+      assert.equal(await pg.isVisible('#o-remindbox'), true);
+      await pg.check('#o-remind');
+      await pg.waitForFunction(() => /every day/.test(document.getElementById('o-remindmsg').textContent));
+      assert.deepEqual((await n()).reminder, { enabled: true, hour: 19, minute: 0 });
+      await pg.uncheck('#o-remind');
+      await pg.evaluate(() => { window.__deny = true; });
+      await pg.click("#o-remind");
+      await pg.waitForFunction(() => /Notifications are off/.test(document.getElementById('o-remindmsg').textContent));
+      assert.equal(await pg.isChecked('#o-remind'), false);
+      // tips: listed, escaped, and thanked
+      assert.equal(await text(pg, '#o-supporttitle'), 'Tip the developer');
+      assert.equal(await pg.$$eval('#o-supportbtns button', b => b.length), 2);
+      assert.equal(await pg.evaluate(() => window.__xss), undefined, 'product titles are text, not HTML');
+      await pg.click('#o-supportbtns button >> nth=1');
+      await pg.waitForFunction(() => /Thank you/.test(document.getElementById('o-supportmsg').textContent));
+      assert.deepEqual((await n()).tips, ['tip.large']);
+      // help pages open outside the web view
+      await pg.click('#o-links [data-page="privacy.html"]');
+      assert.deepEqual((await n()).opened, ['https://rickychangster.github.io/letterwise/privacy.html']);
+      assert.match(await text(pg, '#o-about'), /for iOS/);
+      // delete everything
+      await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
+      await pg.waitForFunction(() => window.__native.store['sb.log'] === undefined, null, { timeout: 3000 });
+      assert.match(await text(pg, '#o-datamsg'), /deleted/);
+      assert.equal(await pg.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length)), 0, 'no service worker in the native app');
+      await ctx.close();
+    });
+
+    await check('native shell: an adapter for another contract version is ignored safely', async () => {
+      const ctx = await browser.newContext();
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      const warnings = []; pg.on('console', m => { if (m.type() === 'warning') warnings.push(m.text()); });
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        window.LetterwisePlatform = { api: 99, storage: { get: () => { throw new Error('should not be called'); }, set() {} }, reminders: { get() {}, set() {} } };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector("main").inert);
+      assert.ok(warnings.some(w => /contract 99/.test(w)));
+      await pg.click('#p-go'); await pg.fill('#p-in', 'zzz'); await pg.press('#p-in', 'Enter');
+      assert.ok(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).length === 1), 'falls back to browser storage');
+      await pg.click('#gear');
+      assert.equal(await pg.isVisible('#o-remindbox'), false);
+      await ctx.close();
+    });
+
+    await check('native shell: storage failures never lose or overwrite history', async () => {
+      // 1. Saved data can't be read: the app must not start "empty" (a later save would overwrite real history).
+      let ctx = await browser.newContext(); let pg = await ctx.newPage();
+      await pg.addInitScript(() => { window.__writes = 0; window.LetterwisePlatform = { api: 1, storage: { get: async () => { throw new Error('bridge down'); }, set: async () => { window.__writes++; } } }; });
+      await pg.goto(url);
+      await pg.waitForSelector('#startfail', { timeout: 12000 });
+      assert.equal(await pg.evaluate(() => window.__writes), 0, 'nothing written');
+      assert.equal(await pg.evaluate(() => document.querySelector('main').inert), true, 'app stays closed');
+      await ctx.close();
+      // 2. A slow save must never land after a newer one.
+      ctx = await browser.newContext(); pg = await ctx.newPage();
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        const s = window.__s = {}; let first = true;
+        window.LetterwisePlatform = { api: 1, storage: { get: async k => s[k] ?? null, set: (k, v) => new Promise(r => { const slow = k === 'sb.log' && first; if (k === 'sb.log') first = false; setTimeout(() => { s[k] = v; r(); }, slow ? 500 : 0); }) } };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.click('#p-go'); await pg.fill('#p-in', 'zz1'); await pg.press('#p-in', 'Enter');
+      await pg.waitForTimeout(250); // first save is now in flight (slow)
+      await pg.click('#p-end'); await pg.click('#p-again'); await pg.fill('#p-in', 'zz2'); await pg.press('#p-in', 'Enter');
+      await pg.waitForTimeout(1200);
+      assert.equal(await pg.evaluate(() => JSON.parse(window.__s['sb.log']).length), 2, 'both answers kept');
+      await ctx.close();
+      // 3. A failed save is shown, and stays shown while other saves succeed.
+      ctx = await browser.newContext(); pg = await ctx.newPage();
+      await pg.addInitScript(() => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); window.LetterwisePlatform = { api: 1, storage: { get: async () => null, set: async k => { if (k === 'sb.log') throw new Error('disk full'); } } }; });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.click('#p-go'); await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
+      await pg.waitForFunction(() => document.getElementById('save-text').textContent === 'Not saved on this device');
+      await ctx.close();
+    });
+
     assert.deepEqual(errors, [], 'page errors');
     console.log(`\n${passed} checks passed`);
   } catch (e) {

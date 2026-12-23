@@ -178,6 +178,9 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
 .dlg .end{justify-content:flex-end;margin-top:22px}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .range{display:flex;align-items:center;gap:12px}
+#o-links{gap:6px 18px}
+#o-links a{min-height:32px;display:inline-flex;align-items:center}
+a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:2px solid var(--ink);font-weight:700;text-decoration:none}
 .range input{flex:1;min-height:auto;padding:0;border:0}
 .sample{font-weight:700;font-size:1.6rem;letter-spacing:var(--ls)}
 .steps{display:flex;gap:6px;margin-right:auto}
@@ -438,6 +441,13 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
     <label>Text size<select id="o-scale"><option value="1">Normal</option><option value="1.15">Larger</option><option value="1.3">Largest</option></select></label>
     <h3>Sounds</h3>
     <label class="check"><input type="checkbox" id="o-sounds"> Play a quiet sound for right and wrong answers</label>
+    <label class="check" id="o-hapticsrow" hidden><input type="checkbox" id="o-haptics"> Vibrate on right and wrong answers</label>
+    <div id="o-remindbox" class="opts" hidden>
+    <h3>Daily reminder</h3>
+    <label class="check"><input type="checkbox" id="o-remind"> Remind me to practice every day</label>
+    <label>Time<input type="time" id="o-remindtime" value="19:00"></label>
+    <p class="msg" id="o-remindmsg" aria-live="polite"></p>
+    </div>
     <div id="o-sheetbox" class="opts">
     <h3>Google Sheet</h3>
     <label>Sheet ID or link<input id="o-sheet" spellcheck="false"></label>
@@ -451,9 +461,23 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
     <h3>Your data</h3>
     <p class="msg" id="o-datatext">Download a backup of your practice and look-up history, or restore one. Restoring adds to what's here; nothing is deleted.</p>
     <div class="row"><button class="quiet" id="o-backup">Download a backup</button><button class="quiet" id="o-restorebtn">Restore from a backup</button><input type="file" id="o-restore" class="vh" tabindex="-1" aria-hidden="true" accept=".json,application/json"></div>
+    <div class="row"><button class="quiet" id="o-wipe">Delete everything on this device</button></div>
+    <div id="o-wipeconfirm" class="note" hidden>
+      <p id="o-wipetext">This deletes your practice and look-up history and your settings on this device. Download a backup first if you might want them.</p>
+      <div class="row"><button class="primary" id="o-wipeyes">Delete everything</button><button class="quiet" id="o-wipeno">Keep my data</button></div>
+    </div>
     <p class="msg" id="o-datamsg" aria-live="polite"></p>
+    <div id="o-supportbox" class="opts" hidden>
+    <h3 id="o-supporttitle">Support Letterwise</h3>
+    <p class="msg" id="o-supporttext"></p>
+    <div class="row" id="o-supportbtns"></div>
+    <p class="msg" id="o-supportmsg" aria-live="polite"></p>
+    </div>
     <h3>Help</h3>
     <div class="row"><button class="quiet" id="o-intro">Show the introduction again</button></div>
+    <h3>About</h3>
+    <p class="msg" id="o-about"></p>
+    <p class="row" id="o-links"><a data-page="support.html" href="support.html" target="_blank" rel="noopener">Help and contact</a> <a data-page="privacy.html" href="privacy.html" target="_blank" rel="noopener">Privacy</a> <a data-page="licenses.html" href="licenses.html" target="_blank" rel="noopener">Open-source licenses</a></p>
   </div>
   <div class="row end"><button class="primary" id="o-done">Done</button></div>
 </div></dialog>
@@ -477,7 +501,7 @@ dialog::backdrop{background:rgb(0 0 0 / .45)}
   </div>
   <div data-step="2" hidden>
     <h2>Microphone and saving</h2>
-    <p>The first time you tap the microphone, your browser asks for permission. Say yes to look up words by voice. You can always type instead.</p>
+    <p>The first time you tap the microphone, you're asked for permission. Say yes to look up words by voice. You can always type instead.</p>
     <p id="in-save"></p>
   </div>
   <div class="row end">
@@ -499,10 +523,82 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const store = {
-  get(k, d){ try{ const v = localStorage.getItem('sb.'+k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
-  set(k, v){ try{ localStorage.setItem('sb.'+k, JSON.stringify(v)); }catch{} }
+const VERSION = __VERSION__;
+const SUPPORT_URL = /^https:\/\//.test(__SUPPORT_URL__) ? __SUPPORT_URL__ : '';
+const SITE_URL = __SITE_URL__;
+
+/* ---------- platform adapter ----------
+   A native shell (the iOS app) can set window.LetterwisePlatform before this
+   script runs. Every capability is optional; see ADAPTER.md. Without an
+   adapter (or with one for a different contract version) Letterwise uses the
+   Claude runtime or plain browser features, exactly as on the web. */
+const CORE_API = 1;
+const PLATFORM = (() => {
+  const p = window.LetterwisePlatform;
+  if (!p || typeof p !== 'object') return null;
+  if (p.api !== CORE_API) { console.warn(`Letterwise: ignoring platform adapter for contract ${p.api}; this version uses contract ${CORE_API}.`); return null; }
+  return p;
+})();
+const can = (name, fn) => !!PLATFORM && PLATFORM[name] != null && (!fn || typeof PLATFORM[name][fn] === 'function') && (fn || typeof PLATFORM[name] === 'function' || typeof PLATFORM[name] === 'object');
+async function safe(fn, fallback){ try { const r = await fn(); return r === undefined ? fallback : r; } catch (e) { console.warn('Letterwise platform:', e); return fallback; } }
+
+/* ---------- storage: in memory, saved to the adapter or localStorage ---------- */
+const KEYS = ['sheet', 'log', 'lookups', 'pending', 'opts', 'lastSave'];
+const mem = new Map();
+const local = {
+  get(k){ try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v){ try { localStorage.setItem(k, v); } catch {} },
+  del(k){ try { localStorage.removeItem(k); } catch {} }
 };
+const nativeStore = () => can('storage', 'get') && can('storage', 'set');
+// Native writes are batched (latest value per key wins) and run one at a time,
+// so a slow write can never land after a newer one.
+const pendingWrites = new Map();
+let writeTimer = 0, writeQueue = Promise.resolve();
+const failedWrites = new Set(); // keys whose latest save failed
+let writeFailed = false;
+function scheduleWrite(key, value){ pendingWrites.set(key, value); if (!writeTimer) writeTimer = setTimeout(flushWrites, 150); }
+function flushWrites(){
+  clearTimeout(writeTimer); writeTimer = 0;
+  for (const [key, value] of pendingWrites) {
+    writeQueue = writeQueue.then(async () => {
+      try {
+        if (value === undefined) { if (can('storage', 'remove')) await PLATFORM.storage.remove(key); else await PLATFORM.storage.set(key, ''); }
+        else await PLATFORM.storage.set(key, value);
+        failedWrites.delete(key);
+      } catch (e) { console.warn('Letterwise: could not save', key, e); failedWrites.add(key); }
+      const was = writeFailed; writeFailed = failedWrites.size > 0;
+      if (was !== writeFailed) renderSave();
+    });
+  }
+  pendingWrites.clear();
+  return writeQueue;
+}
+addEventListener('pagehide', () => { if (nativeStore()) flushWrites(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && nativeStore()) flushWrites(); });
+const store = {
+  get(k, d){ const v = mem.get(k); if (v == null || v === '') return d; try { return JSON.parse(v); } catch { return d; } },
+  set(k, v){ const s = JSON.stringify(v); mem.set(k, s); if (nativeStore()) scheduleWrite('sb.' + k, s); else local.set('sb.' + k, s); },
+  del(k){ mem.delete(k); if (nativeStore()) scheduleWrite('sb.' + k, undefined); local.del('sb.' + k); }
+};
+const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error(`no answer after ${ms} ms`)), ms))]);
+// Throws if saved data can't be read: starting "empty" would let the next save overwrite real history.
+async function loadStore(){
+  if (!nativeStore()) { for (const k of KEYS) { const v = local.get('sb.' + k); if (v != null) mem.set(k, v); } return; }
+  const vals = await withTimeout(Promise.all(KEYS.map(k => Promise.resolve().then(() => PLATFORM.storage.get('sb.' + k)))), 8000);
+  KEYS.forEach((k, i) => { if (vals[i] != null && vals[i] !== '') mem.set(k, String(vals[i])); });
+  // First launch in a native shell: move history the web view already had.
+  let migrated = null;
+  try { migrated = await withTimeout(Promise.resolve().then(() => PLATFORM.storage.get('sb.migrated')), 8000); } catch { return; } // unsure: try again next launch
+  if (!migrated) {
+    for (const k of KEYS) {
+      const old = local.get('sb.' + k);
+      if (old != null && !mem.has(k)) { mem.set(k, old); scheduleWrite('sb.' + k, old); }
+    }
+    scheduleWrite('sb.migrated', '1');
+    await flushWrites();
+  }
+}
 const pad = n => String(n).padStart(2,'0');
 const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 const parseStamp = s => {
@@ -526,15 +622,27 @@ const ICON = {
 };
 
 /* ---------- state ---------- */
-let sheetId = store.get('sheet', DEFAULT_SHEET);
-let log = store.get('log', []);          // {t,w,typed,ok,type,hints}
-let lookups = store.get('lookups', []);  // {t,w,ok,mode}
-let pending = store.get('pending', []);  // {tab,row,t}
+const DEFAULT_OPTS = {voice:'device', rate:1, font:'archivo', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0};
+let sheetId = DEFAULT_SHEET;
+let log = [];      // {t,w,typed,ok,type,hints}
+let lookups = [];  // {t,w,ok,mode}
+let pending = [];  // {tab,row,t}
 let mcp = null, sheetOK = false;
-let opts = Object.assign({voice:'device', rate:1, font:'archivo', ls:0.04, scale:1, sounds:false, lookMode:'learn', intro:0}, store.get('opts', {}));
+let opts = {...DEFAULT_OPTS};
 const saveOpts = () => store.set('opts', opts);
 let session = null;
-const save = {mode:'local', err:false, last: store.get('lastSave', 0)};
+const save = {mode:'local', err:false, last:0};
+const arr = v => Array.isArray(v) ? v : [];
+function loadState(){
+  sheetId = String(store.get('sheet', DEFAULT_SHEET) || '');
+  log = arr(store.get('log', [])).filter(r => r && typeof r.w === 'string');
+  lookups = arr(store.get('lookups', [])).filter(r => r && typeof r.w === 'string');
+  pending = arr(store.get('pending', []));
+  const o = store.get('opts', {});
+  opts = Object.assign({...DEFAULT_OPTS}, o && typeof o === 'object' ? o : {});
+  save.last = +store.get('lastSave', 0) || 0;
+}
+const where = () => PLATFORM ? 'on this device' : 'in this browser on this device';
 
 /* ---------- reading comfort ---------- */
 const FONTS = {archivo:'Archivo, system-ui, sans-serif', atkinson:"'Atkinson Hyperlegible', system-ui, sans-serif", lexend:'Lexend, system-ui, sans-serif'};
@@ -549,11 +657,11 @@ function applyLook(){
   r.setProperty('--ls', `${+opts.ls || 0}em`); r.setProperty('--lsn', String(+opts.ls || 0));
   r.setProperty('--scale', String(+opts.scale || 1));
 }
-applyLook();
 
 /* ---------- sounds ---------- */
 let actx = null;
 function beep(ok){
+  if (can('haptic') && opts.haptics) safe(() => PLATFORM.haptic(ok ? 'right' : 'wrong'));
   if (!opts.sounds) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -571,7 +679,8 @@ function beep(ok){
 function setStatus(kind, text){ $('status').textContent = text; save.err = kind === 'bad' && save.mode === 'sheet'; renderSave(); }
 function renderSave(){
   const p = pending.length; let icon, text, bad = false;
-  if (save.mode === 'sheet') {
+  if (writeFailed) { icon = ICON.warn; text = 'Not saved on this device'; bad = true; }
+  else if (save.mode === 'sheet') {
     if (save.err) { icon = ICON.warn; text = p ? `${p} not saved yet` : 'Sheet problem'; bad = true; }
     else if (p) { icon = ICON.cloud; text = 'Saving…'; }
     else { icon = ICON.cloud; text = save.last ? `Saved ${ago(save.last)}` : 'Connected to your sheet'; }
@@ -579,13 +688,13 @@ function renderSave(){
   $('save').classList.toggle('bad', bad);
   $('save-ico').innerHTML = icon; $('save-text').textContent = text;
   $('save').setAttribute('aria-label', `${text}. Show saving details`);
-  $('sv-where').textContent = save.mode === 'sheet' ? 'Your Google Sheet' : 'This browser';
+  $('sv-where').textContent = save.mode === 'sheet' ? 'Your Google Sheet' : PLATFORM ? 'This device' : 'This browser';
   $('sv-last').textContent = save.last ? ago(save.last) : 'Not yet';
   $('sv-pending').textContent = save.mode !== 'sheet' ? (p ? `${plural(p, 'row')}, sent when your sheet connects` : 'Nothing') : p ? plural(p, 'row') : 'Nothing';
   $('sv-link').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`;
   $('sv-link').hidden = !sheetId || save.mode !== 'sheet';
   $('sv-retry').hidden = save.mode !== 'sheet';
-  $('in-save').textContent = save.mode === 'sheet' ? 'Your results are saved to your Google Sheet.' : 'Your results are saved in this browser on this device.';
+  $('in-save').textContent = save.mode === 'sheet' ? 'Your results are saved to your Google Sheet.' : `Your results are saved ${where()}.`;
 }
 function markSaved(){ save.last = Date.now(); store.set('lastSave', save.last); renderSave(); }
 
@@ -749,6 +858,7 @@ if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener
 function sayText(text, rate = opts.rate){
   const btn = $('p-say');
   const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
+  if (can('speak')) { on(); return safe(() => PLATFORM.speak(text, {rate})).finally(off); }
   let noVoices = false; try { noVoices = !speechSynthesis.getVoices().length; } catch { noVoices = true; }
   if (tts && (opts.voice === 'claude' || noVoices)) {
     on(); return tts.speak(text, {rate: Math.max(0.7, Math.min(1.5, rate)), language:'en'}).catch(() => {}).finally(off);
@@ -841,7 +951,6 @@ async function flush(){
   flushing = false;
 }
 const CAN_SHEET = !!window.claude; // only the Claude artifact runtime can reach Google Sheets
-if (!CAN_SHEET && pending.length) { pending = []; store.set('pending', pending); }
 function queue(tab, row, t){
   if (CAN_SHEET) { pending.push({tab, row, t}); store.set('pending', pending); }
   if (save.mode === 'local') markSaved();
@@ -1048,7 +1157,7 @@ async function copyWord(){
   if (!current) return;
   const b = $('l-copy');
   try {
-    await navigator.clipboard.writeText(current.w);
+    if (can('copy')) { if (await safe(() => PLATFORM.copy(current.w), false) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(current.w);
     b.textContent = 'Copied'; b.classList.add('done'); b.disabled = false;
     setTimeout(() => { if (current) { b.textContent = `Copy ${current.w}`; b.classList.remove('done'); } }, 2000);
   } catch { $('l-verdict').textContent = 'Copy was blocked here. Select the word above and copy it.'; $('l-verdict').className = 'verdict'; }
@@ -1120,20 +1229,22 @@ function renderAnki(){
   $('a-preview').textContent = f.text.split('\n').slice(0, 9).join('\n') + (f.cards > 4 ? '\n…' : '');
 }
 let downloads = null;
-async function ankiDownload(){
-  const f = ankiFile();
-  if (!downloads && !window.claude) { // plain web page (e.g. GitHub Pages): ordinary browser download
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([f.text], {type:'text/plain'}));
-    a.download = 'Spelling - Anki import.txt'; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    $('a-msg').textContent = 'Saved. Now import it in Anki (steps alongside).'; return;
+// Saves a text file: native shell first, then the Claude runtime, then a browser download.
+async function saveFile(name, text, type = 'application/json'){
+  if (can('saveFile')) return await safe(() => PLATFORM.saveFile(name, text, type), false) !== false;
+  if (!window.claude) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
   }
-  if (!downloads) { $('a-msg').textContent = 'Downloads are not available here. Use Copy file text instead.'; return; }
-  try { await downloads.save({filename: `${($('a-deck').value.replace(/[^\w -]/g, '').trim() || 'Spelling')} - Anki import.txt`, data: f.text}); $('a-msg').textContent = 'Saved. Now import it in Anki (steps alongside).'; }
-  catch (e) { $('a-msg').textContent = e?.code === 'declined' ? 'Download cancelled.' : 'Download is not available here. Use Copy file text instead.'; }
+  if (!downloads) return false;
+  try { await downloads.save({filename: name, data: text}); return true; } catch { return false; }
+}
+async function ankiDownload(){
+  const ok = await saveFile(`${($('a-deck').value.replace(/[^\w -]/g, '').trim() || 'Spelling')} - Anki import.txt`, ankiFile().text, 'text/plain');
+  $('a-msg').textContent = ok ? 'Saved. Now import it in Anki (steps alongside).' : 'Not saved. Use Copy file text instead.';
 }
 async function ankiCopy(){
-  try { await navigator.clipboard.writeText(ankiFile().text); $('a-msg').textContent = 'Copied. Paste into a plain text file saved as .txt, then import.'; }
+  try { if (can('copy')) { if (await safe(() => PLATFORM.copy(ankiFile().text), false) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(ankiFile().text); $('a-msg').textContent = 'Copied. Paste into a plain text file saved as .txt, then import.'; }
   catch { $('a-msg').textContent = 'Copy was blocked here.'; }
 }
 
@@ -1290,15 +1401,94 @@ $('tabs').addEventListener('keydown', e => {
 
 /* ---------- settings, save details, intro ---------- */
 function syncSettings(){
+  $('o-voice').closest('label').hidden = !tts;
   $('o-voice').value = opts.voice; $('o-rate').value = String(opts.rate); $('o-font').value = opts.font;
   $('o-ls').value = String(opts.ls); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
 }
 $('o-sheetbox').hidden = !CAN_SHEET;
-$('gear').onclick = () => { syncSettings(); renderInstall(); $('settings').showModal(); };
+$('gear').onclick = () => { syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; $('settings').showModal(); };
+
+/* ---------- native-only settings: haptics and daily reminder ---------- */
+async function renderNative(){
+  $('o-hapticsrow').hidden = !can('haptic');
+  $('o-haptics').checked = opts.haptics !== false;
+  const hasRemind = can('reminders', 'get') && can('reminders', 'set');
+  $('o-remindbox').hidden = !hasRemind;
+  if (!hasRemind) return;
+  const r = await safe(() => PLATFORM.reminders.get(), null);
+  $('o-remind').checked = !!r?.enabled;
+  if (r && Number.isInteger(r.hour) && Number.isInteger(r.minute)) $('o-remindtime').value = `${pad(r.hour)}:${pad(r.minute)}`;
+  $('o-remindtime').disabled = !$('o-remind').checked;
+}
+async function saveReminder(){
+  const [h, m] = ($('o-remindtime').value || '19:00').split(':').map(Number), enabled = $('o-remind').checked;
+  $('o-remindtime').disabled = !enabled;
+  const r = await safe(() => PLATFORM.reminders.set({enabled, hour: h || 0, minute: m || 0}), {ok: false});
+  if (r?.ok === false) {
+    $('o-remind').checked = false; $('o-remindtime').disabled = true;
+    $('o-remindmsg').textContent = r.reason === 'not_granted' ? 'Notifications are off for Letterwise. Turn them on in your phone\'s Settings, then try again.' : 'The reminder could not be set.';
+  } else $('o-remindmsg').textContent = enabled ? `You'll get a reminder every day at ${$('o-remindtime').value}.` : 'Daily reminder off.';
+}
+$('o-haptics').onchange = () => { opts.haptics = $('o-haptics').checked; saveOpts(); if (opts.haptics) safe(() => PLATFORM.haptic('tap')); };
+$('o-remind').onchange = saveReminder;
+$('o-remindtime').onchange = saveReminder;
+
+/* ---------- support: in-app tips on native, a sponsor link on the web ---------- */
+async function renderSupport(){
+  const box = $('o-supportbox'), btns = $('o-supportbtns');
+  $('o-supportmsg').textContent = '';
+  if (can('support', 'products') && can('support', 'tip')) {
+    const items = arr(await safe(() => PLATFORM.support.products(), [])).filter(p => p && p.id != null).slice(0, 6);
+    box.hidden = !items.length;
+    $('o-supporttitle').textContent = 'Tip the developer';
+    $('o-supporttext').textContent = "Letterwise is free, and everything in it stays free. If it helps you, you can leave a tip. Tips don't unlock anything.";
+    btns.innerHTML = items.map((p, i) => `<button class="quiet" data-tipi="${i}">${esc(p.title || 'Tip')}${p.price ? ` · ${esc(p.price)}` : ''}</button>`).join('');
+    btns.querySelectorAll('[data-tipi]').forEach(b => b.onclick = async () => {
+      const id = items[+b.dataset.tipi].id;
+      btns.querySelectorAll('button').forEach(x => x.disabled = true);
+      $('o-supportmsg').textContent = 'Opening…';
+      const r = await safe(() => PLATFORM.support.tip(id), {ok: false});
+      btns.querySelectorAll('button').forEach(x => x.disabled = false);
+      $('o-supportmsg').textContent = r?.ok ? 'Thank you! That really helps.' : r?.cancelled ? '' : "The tip didn't go through.";
+    });
+  } else if (!PLATFORM && SUPPORT_URL) {
+    box.hidden = false;
+    $('o-supporttitle').textContent = 'Support Letterwise';
+    $('o-supporttext').textContent = 'Letterwise is free and open source. If it helps you, you can support its development.';
+    btns.innerHTML = `<a class="btnlink" href="${esc(SUPPORT_URL)}" target="_blank" rel="noopener">Support Letterwise</a>`;
+  } else box.hidden = true;
+}
+
+/* ---------- about and help pages ---------- */
+const pageURL = page => (window.claude || PLATFORM ? SITE_URL : '') + page;
+document.querySelectorAll('#o-links [data-page]').forEach(a => {
+  a.href = pageURL(a.dataset.page);
+  a.onclick = e => { if (can('openURL')) { e.preventDefault(); safe(() => PLATFORM.openURL(a.href)); } };
+});
+$('o-about').textContent = `Letterwise ${VERSION}${PLATFORM?.name ? ` for ${PLATFORM.name === 'ios' ? 'iOS' : PLATFORM.name}` : ''}. Free and open source under the MIT License.`;
+
+/* ---------- delete everything on this device ---------- */
+$('o-wipe').onclick = () => {
+  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}.${save.mode === 'sheet' ? ' Your Google Sheet is not changed.' : ''} Download a backup first if you might want them.`;
+  $('o-wipeconfirm').hidden = false; $('o-wipeno').focus();
+};
+$('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
+$('o-wipeyes').onclick = () => {
+  for (const k of KEYS) store.del(k);
+  clearTimeout(nextTimer); session = null; current = null;
+  loadState(); opts.intro = 1; saveOpts();
+  if (sheetId) store.set('sheet', sheetId);
+  document.body.classList.remove('running');
+  $('p-start').hidden = false; $('p-run').hidden = true; $('p-done').hidden = true; $('l-result').hidden = true;
+  applyLook(); setLookMode(opts.lookMode); syncSettings(); renderAll();
+  $('o-wipeconfirm').hidden = true;
+  $('o-datamsg').textContent = 'Everything on this device was deleted.';
+  $('o-wipe').focus();
+};
 
 /* ---------- installable app (public site only) ---------- */
 let installEvt = null;
-if (!window.claude) {
+if (!window.claude && !PLATFORM) {
   for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icons/apple-touch-icon.png'], ['icon', 'icons/favicon-32.png']]) {
     const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.append(l);
   }
@@ -1309,8 +1499,8 @@ if (!window.claude) {
 }
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function renderInstall(){
-  $('o-installbox').hidden = !!window.claude;
-  if (window.claude) return;
+  $('o-installbox').hidden = !!window.claude || !!PLATFORM;
+  if (window.claude || PLATFORM) return;
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   $('o-install').hidden = !installEvt;
   $('o-installtext').textContent = isStandalone() ? 'Letterwise is installed. It opens from your home screen, works offline, and keeps your results on this device.'
@@ -1321,18 +1511,10 @@ function renderInstall(){
 $('o-install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; renderInstall(); };
 
 /* ---------- backup and restore ---------- */
-async function saveFile(name, text){
-  if (!window.claude) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'application/json'})); a.download = name;
-    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true;
-  }
-  if (!downloads) return false;
-  try { await downloads.save({filename: name, data: text}); return true; } catch { return false; }
-}
 $('o-backup').onclick = async () => {
   const d = new Date(), name = `Letterwise backup ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
   const ok = await saveFile(name, JSON.stringify({app: 'letterwise', version: 1, saved: stamp(d), log, lookups}, null, 1));
-  $('o-datamsg').textContent = ok ? `Saved ${plural(log.length, 'answer')} and ${plural(lookups.length, 'look-up')}.` : 'Downloads are not available here.';
+  $('o-datamsg').textContent = ok ? `Saved ${plural(log.length, 'answer')} and ${plural(lookups.length, 'look-up')}.` : 'The backup was not saved.';
 };
 $('o-restorebtn').onclick = () => $('o-restore').click();
 $('o-restore').onchange = async e => {
@@ -1450,9 +1632,6 @@ setInterval(flush, 60000);
 setInterval(renderSave, 30000);
 
 /* ---------- boot ---------- */
-setLookMode(opts.lookMode);
-showTab('practice');
-renderAll();
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({tab: document.querySelector('#tabs button[aria-selected=true]')?.dataset.tab, session}));
 const boot = d => {
@@ -1473,13 +1652,22 @@ const boot = d => {
   }
   if (!opts.intro) openIntro();
 };
-hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
 
-(async () => {
+// Wraps the adapter's speech-to-text in the same shape as Claude dictation.
+function adapterDictation(){
+  const cb = {p(){}, f(){}, s(){}};
+  return {
+    start: () => Promise.resolve().then(() => PLATFORM.listen.start({onPartial: t => cb.p({text: String(t ?? '')}), onFinal: t => cb.f({text: String(t ?? '')}), onState: s => cb.s({state: s})})),
+    stop: () => Promise.resolve().then(() => PLATFORM.listen.stop()),
+    onPartial(f){ cb.p = f; }, onFinal(f){ cb.f = f; }, onState(f){ cb.s = f; }
+  };
+}
+async function capabilities(){
   const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
-  use('tts').then(t => { tts = t; if (!t && !('speechSynthesis' in window)) $('p-say').disabled = true; });
+  use('tts').then(t => { tts = t; if (!t && !('speechSynthesis' in window) && !can('speak')) $('p-say').disabled = true; });
   use('downloads').then(d => { downloads = d; });
-  use('dictation').then(d => {
+  const nativeListen = can('listen', 'start') && can('listen', 'stop') && await safe(() => can('listen', 'available') ? PLATFORM.listen.available() : true, false);
+  (nativeListen ? Promise.resolve(adapterDictation()) : use('dictation')).then(d => {
     dict = d;
     if (d) {
       d.onPartial(({text}) => { $('l-state').textContent = `Hearing: ${text}`; });
@@ -1503,8 +1691,36 @@ hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
   });
   mcp = await use('mcp');
   if (mcp) loadSheet();
-  else { save.mode = 'local'; setStatus('', window.claude ? 'Google Sheets is not available here, so results are saved in this browser.' : 'Results are saved in this browser on this device.'); }
-})();
+  else { save.mode = 'local'; setStatus('', window.claude ? 'Google Sheets is not available here, so results are saved in this browser.' : `Results are saved ${where()}.`); }
+}
+
+// Saved data loads first (native storage is asynchronous), so the page ignores taps until then.
+async function start(){
+  const shell = [document.querySelector('header'), document.querySelector('main')];
+  shell.forEach(el => el.inert = true);
+  try { await loadStore(); }
+  catch (e) {
+    console.warn('Letterwise: could not load saved data', e);
+    const box = document.createElement('div');
+    box.setAttribute('role', 'alert'); box.className = 'card'; box.id = 'startfail';
+    box.style.cssText = 'margin:24px auto;max-width:560px;background:var(--bg)';
+    box.innerHTML = '<h2>Letterwise couldn\'t open your saved history</h2><p>To keep it safe, Letterwise hasn\'t started. Close the app completely and open it again.</p><button class="primary" id="startretry">Try again</button>';
+    document.body.append(box);
+    $('startretry').onclick = () => location.reload();
+    $('startretry').focus();
+    return;
+  }
+  loadState();
+  if (!CAN_SHEET && pending.length) { pending = []; store.set('pending', pending); }
+  applyLook();
+  setLookMode(opts.lookMode);
+  showTab('practice');
+  renderAll();
+  shell.forEach(el => el.inert = false);
+  hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
+  await capabilities();
+}
+start();
 }
 </script>
 </body>

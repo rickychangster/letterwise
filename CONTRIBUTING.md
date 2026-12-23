@@ -25,7 +25,8 @@ You need Node.js 18 or later and Python 3.9 or later.
 
 ## Making changes
 
-- Edit `src/template.html` and the files in `data/`, never `index.html` directly. Run `npm run build` and commit the rebuilt `index.html` with your change. The CI check fails if they don't match.
+- Edit `src/template.html`, `src/pages/` and the files in `data/`, never the built `index.html`, `privacy.html`, `support.html` or `licenses.html` directly. Run `npm run build` and commit the rebuilt files with your change. The CI check fails if they don't match.
+- Anything a native shell might do differently goes through the platform adapter (`ADAPTER.md`). Keep every capability optional, and add a check to the fake adapter in the tests.
 - Keep the page as plain HTML, CSS and JavaScript, with no framework, bundler or minifier. Anyone should be able to read and edit it.
 - Anything shown on the page that came from the user, the sheet or a connector must be escaped (`esc()` or `textContent`).
 - The page must keep working with no Claude features at all (plain web page mode). Feature-detect, don't assume.

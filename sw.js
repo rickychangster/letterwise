@@ -8,7 +8,8 @@
 const CACHE = 'letterwise-v1';
 const FONTS = 'letterwise-fonts-v1';
 const CORE = ['./', './index.html', './dict.json', './hyphen.json', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
+  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',
+  './privacy.html', './support.html', './licenses.html'];
 const PAGE_TIMEOUT = 3000;
 
 self.addEventListener('install', e => {

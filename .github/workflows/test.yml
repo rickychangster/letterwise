@@ -24,6 +24,6 @@ jobs:
       - name: Check index.html matches the source
         run: |
           python3 scripts/build.py
-          git diff --exit-code index.html || (echo "::error::index.html is out of date. Run npm run build and commit it." && exit 1)
+          git diff --exit-code index.html privacy.html support.html licenses.html || (echo "::error::Built pages are out of date. Run npm run build and commit them." && exit 1)
       - run: npx playwright install --with-deps chromium
       - run: npm test

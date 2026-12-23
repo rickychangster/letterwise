@@ -122,7 +122,7 @@ Letterwise only appends rows and reads them back; it never edits or deletes. Typ
 To build a copy with your own sheet as the default:
 
 ```sh
-python3 scripts/build.py --sheet-id YOUR_SHEET_ID --out my-index.html
+python3 scripts/build.py --sheet-id YOUR_SHEET_ID --out my-build/index.html
 ```
 
 Keep that file to yourself; the public `index.html` contains no sheet ID.
@@ -150,12 +150,15 @@ The test serves the folder, fakes the Claude capabilities (Sheets, dictation, do
 
 ```
 index.html               built page: commit it after every change to src/ or data/
+privacy.html, support.html, licenses.html  built help pages (from src/pages/ and the license files)
 manifest.webmanifest     app name, colors and icons for installing on a phone
 sw.js                    service worker: offline support for the installed app
 icons/                   app icons (any and maskable)
 dict.json                ~30,000 common English words, most frequent first
 hyphen.json              US English hyphenation patterns, used to split words into parts
 src/template.html        page source with placeholders
+src/page.html, src/pages/  template and text for the help pages
+ADAPTER.md               contract for native shells
 data/words500.json       the 500 practice words
 data/hints.json          example phrases spoken for sound-alike practice words
 data/homophones.json     sound-alike groups with short meanings
@@ -177,9 +180,13 @@ python3 scripts/build_dict.py --words package/words.txt
 
 The script reproduces the committed `dict.json` exactly.
 
+## Native apps
+
+Native shells (such as the iOS app, developed separately) package this same code and connect their own features through a small platform adapter: storage, voice input, speech, file saving, haptics, a daily reminder and tips. See [ADAPTER.md](ADAPTER.md). Without an adapter, Letterwise runs exactly as described above.
+
 ## Privacy
 
-Letterwise has no server, no account and no analytics. Your data stays in your browser and, if you set one up, in your own Google Sheet. Voice input goes through Claude's dictation or Chrome's speech recognition, depending on how you run it.
+Letterwise has no server, no account and no analytics. Your data stays in your browser and, if you set one up, in your own Google Sheet. Voice input goes through Claude's dictation or Chrome's speech recognition, depending on how you run it. The full policy is on the [Privacy](https://rickychangster.github.io/letterwise/privacy.html) page; help is on [Help and contact](https://rickychangster.github.io/letterwise/support.html).
 
 ## Limitations
 

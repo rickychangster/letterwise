@@ -1,0 +1,43 @@
+# Platform adapter
+
+Letterwise runs in three places: as a plain web page or installed web app, as a Claude artifact, and inside native shells such as the iOS app. A native shell connects its own features by defining `window.LetterwisePlatform` **before** Letterwise's script runs.
+
+Everything is optional. Letterwise checks each capability before using it and falls back to browser features when something is missing, so a shell can start small and grow.
+
+## Contract version
+
+```js
+window.LetterwisePlatform = { api: 1, name: 'ios', /* capabilities */ };
+```
+
+- `api` must equal the contract version this build of Letterwise speaks (currently **1**). If it doesn't match, Letterwise ignores the whole adapter, logs a warning, and behaves like the web app. A version mismatch can't crash the app; it can only lose native extras.
+- `name` is shown in Settings → About (`'ios'` shows as "iOS").
+- Any method may return a value or a Promise. If a method throws or rejects, Letterwise logs it and carries on as if that capability failed once.
+
+## Capabilities
+
+| Member | Signature | Used for | Without it |
+|---|---|---|---|
+| `storage` | `get(key) → string \| null`, `set(key, string)`, optional `remove(key)` | All saved data and settings. Keys start with `sb.` | `localStorage` |
+| `listen` | `available() → boolean`, `start({ onPartial(text), onFinal(text), onState(state) })`, `stop()` | Voice look-up. `state` is `'listening'` or `'idle'`. Reject `start` with `{ code: 'not_granted' }` when the user refuses permission | Claude dictation, then the browser's speech recognition |
+| `speak` | `speak(text, { rate })`, resolving when speech ends | Saying practice words | Browser speech, or Claude voice |
+| `saveFile` | `saveFile(name, text, mimeType) → boolean` | Backups and the Anki file. Return `false` if the user cancels | Browser download |
+| `copy` | `copy(text) → boolean` | Copy buttons | `navigator.clipboard` |
+| `haptic` | `haptic(kind)` with `kind` `'right'`, `'wrong'` or `'tap'` | Right and wrong answers. Adds a "Vibrate" setting | Nothing |
+| `reminders` | `get() → { enabled, hour, minute }`, `set({ enabled, hour, minute }) → { ok, reason? }` | Daily practice reminder in Settings. Use `reason: 'not_granted'` when notifications are off | Setting hidden |
+| `support` | `products() → [{ id, title, price }]`, `tip(id) → { ok, cancelled? }` | "Tip the developer" in Settings. Tips must unlock nothing | Web shows a sponsor link if the build has one; otherwise hidden |
+| `openURL` | `openURL(url)` | Opening Help, Privacy and Licenses pages outside the app's web view | Ordinary links |
+
+## Rules for shells
+
+- **Storage reads at start-up must succeed.** Letterwise reads every key before it lets anyone tap. If a read throws, or reads take longer than 8 seconds, Letterwise shows "couldn't open your saved history" and doesn't start, rather than starting empty and later overwriting real history. Return `null` for a key that doesn't exist; only throw for real failures.
+- **Writes are batched and ordered.** Letterwise waits 150 ms, keeps only the latest value per key, and sends writes one at a time, so a slow write never lands after a newer one. Pending writes are sent at once when the page is hidden. If `set` throws, the header shows "Not saved on this device" until a later save of that key succeeds.
+- **Deleting:** Letterwise calls `remove(key)` if you provide it, and otherwise `set(key, '')`. Treat `''` as "no value".
+- **First launch:** if the shell's storage has no `sb.migrated` key, Letterwise copies any existing `localStorage` history into the shell's storage, then sets `sb.migrated`.
+- **Don't show web-only features:** with an adapter present, Letterwise hides the install instructions and the web sponsor link, and doesn't register its service worker.
+- **Tips stay tips:** `support` products must be consumable tips that unlock nothing. That's what keeps the iOS version inside the App Store rules (see the iOS repo's plan).
+- **One backup format everywhere:** the backup JSON written through `saveFile` can be restored on the web, in Claude, or in any shell.
+
+## Testing
+
+`tests/smoke.test.js` includes a fake adapter that implements every capability. A shell should pass the same checks.

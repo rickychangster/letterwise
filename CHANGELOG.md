@@ -4,6 +4,22 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
+### Added
+- A platform adapter (`window.LetterwisePlatform`, documented in `ADAPTER.md`) so native shells such as the iOS app can provide storage, voice input, speech, file saving, copying, haptics, a daily reminder, tips and page opening. Without an adapter nothing changes.
+- Settings → Your data → **Delete everything on this device**, with a confirmation step.
+- Settings → About, with the version and links to new **Help and contact**, **Privacy** and **Open-source licenses** pages (`support.html`, `privacy.html`, `licenses.html`).
+- An optional web-only **Support Letterwise** link, set at build time with `--support-url`.
+
+### Changed
+- Saved data loads before the app accepts taps.
+- The voice chooser only appears where a Claude voice exists.
+
+### Safety
+- If saved data can't be read at start-up, Letterwise stops with a clear message instead of starting empty and overwriting history later.
+- Native saves are batched, sent in order, and flagged in the header if they fail.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

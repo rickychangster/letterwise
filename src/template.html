@@ -974,7 +974,9 @@ function gapped(w){
 // Never shows the word itself.
 function reminderQuiz(n = 30){
   const st = stats(), out = [], seen = new Set();
-  const misses = Object.values(st).filter(o => o.lastSpelling && o.box < 5 && norm(o.lastSpelling) !== norm(o.w) && isWord(o.w)).sort((a, b) => b.lastMiss - a.lastMiss);
+  // Only misspellings close to the word: fixing a wild guess ("zzz") isn't a question anyone can answer.
+  const close = o => { const a = norm(o.lastSpelling), b = norm(o.w); return a !== b && isWord(o.lastSpelling) && lev(a, b) <= Math.max(2, Math.ceil(b.length / 3)); };
+  const misses = Object.values(st).filter(o => o.lastSpelling && o.box < 5 && isWord(o.w) && close(o)).sort((a, b) => b.lastMiss - a.lastMiss);
   for (const o of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; out.push({ask: `Fix the spelling: ${o.lastSpelling}`, answer: o.w}); seen.add(o.w); }
   for (const w of shuffle(pool().filter(w => isWord(w) && !seen.has(w) && (st[w]?.box ?? 0) < 5))) {
     if (out.length >= n) break;

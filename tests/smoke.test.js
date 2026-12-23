@@ -499,7 +499,7 @@ const visible = (page, sel) => page.isVisible(sel);
       pg.on('pageerror', e => errors.push(e.message));
       await pg.addInitScript(() => {
         localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
-        localStorage.setItem('sb.log', JSON.stringify([{ t: Date.now() - 864e5, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }]));
+        localStorage.setItem('sb.log', JSON.stringify([{ t: Date.now() - 864e5, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }, { t: Date.now() - 1000, w: 'rhythm', typed: 'zzz', ok: false, type: 'Other' }, { t: Date.now() - 900, w: 'separate', typed: 'sep arate', ok: false, type: 'Other' }]));
         const s = window.__s = {}, q = [];
         window.__sets = []; window.__q = q;
         let ping = null; window.__ping = () => ping();
@@ -517,6 +517,7 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.deepEqual([set.enabled, set.hour, set.minute], [true, 8, 30], 'refreshed with the saved time');
       assert.ok(set.quiz.length > 5 && set.quiz.length <= 30);
       assert.deepEqual(set.quiz[0], { ask: 'Fix the spelling: neccesary', answer: 'necessary' }, 'own misspelling first');
+      assert.ok(!set.quiz.some(qz => /zzz|sep arate/.test(qz.ask)), 'wild guesses and odd input are not questions');
       for (const qz of set.quiz) assert.ok(!qz.ask.toLowerCase().includes(qz.answer.toLowerCase()), `question gives the word away: ${qz.ask}`);
       assert.ok(set.quiz.slice(1).every(qz => /^Fill in the gaps: [a-z'-]*_+/i.test(qz.ask)));
       // answers typed into the reminder

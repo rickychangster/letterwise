@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-23
+
+### Fixed
+- Reminder questions only use misspellings close to the word, so a wild guess ("zzz") never becomes an unanswerable "Fix the spelling" question.
+
 ## [0.9.0] - 2026-12-23
 
 ### Added

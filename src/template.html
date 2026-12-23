@@ -1178,10 +1178,15 @@ function showLookup(words, refine){
 // Record the current look-up now if it hasn't been (typed back or not).
 function settleLookup(){ if (current && !current.logged) logLookup(current.ok ? 'Yes' : opts.lookMode === 'quick' ? 'Quick' : 'No'); }
 function logLookup(result){
-  if (!current || current.logged) return;
+  if (!current) return;
+  if (current.logged) { // recorded early, then typed back after all: correct this device's record
+    if (result === 'Yes' && current.entry && !current.entry.ok) { current.entry.ok = true; store.set('lookups', lookups); }
+    return;
+  }
   current.logged = true;
   const t = Date.now();
-  lookups.push({t, w: current.w, ok: result === 'Yes', mode: result === 'Quick' ? 'quick' : 'learn'}); store.set('lookups', lookups);
+  current.entry = {t, w: current.w, ok: result === 'Yes', mode: result === 'Quick' ? 'quick' : 'learn'};
+  lookups.push(current.entry); store.set('lookups', lookups);
   queue('Lookups', [txt(stamp(new Date(t))), txt(current.w), result], t);
   renderRecent(); renderSide();
 }
@@ -1571,7 +1576,7 @@ $('o-restore').onchange = async e => {
     const pk = r => `${r.t}|${r.w}|${r.typed ?? ''}`, lk = r => `${r.t}|${r.w}`;
     const haveP = new Set(log.map(pk)), haveL = new Set(lookups.map(lk));
     const addP = d.log.filter(valid).filter(r => !haveP.has(pk(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0}));
-    const addL = d.lookups.filter(valid).filter(r => !haveL.has(lk(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: r.mode === 'quick' ? 'quick' : 'learn'}));
+    const addL = d.lookups.filter(valid).filter(r => !haveL.has(lk(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri'].includes(r.mode) ? r.mode : 'learn'}));
     log.push(...addP); lookups.push(...addL);
     store.set('log', log); store.set('lookups', lookups);
     for (const r of addP) {
@@ -1722,7 +1727,7 @@ async function capabilities(){
   use('tts').then(t => { tts = t; if (!t && !('speechSynthesis' in window) && !can('speak')) $('p-say').disabled = true; });
   use('downloads').then(d => { downloads = d; });
   const nativeListen = can('listen', 'start') && can('listen', 'stop') && await safe(() => can('listen', 'available') ? PLATFORM.listen.available() : true, false);
-  (nativeListen ? Promise.resolve(adapterDictation()) : use('dictation')).then(d => {
+  await (nativeListen ? Promise.resolve(adapterDictation()) : use('dictation')).then(d => {
     dict = d;
     if (d) {
       d.onPartial(({text}) => { $('l-state').textContent = `Hearing: ${text}`; });
@@ -1756,8 +1761,9 @@ let actionChain = Promise.resolve();
 function takeActions(){
   if (!can('actions', 'take')) return actionChain;
   return actionChain = actionChain.then(async () => {
+    if (document.hidden) return; // taken again when the app comes to the front (the microphone can't start in the background)
     const list = await safe(() => PLATFORM.actions.take(), []);
-    for (const a of Array.isArray(list) ? list.slice(0, 50) : []) { try { runAction(a); } catch (e) { console.warn('Letterwise action:', e); } }
+    for (const a of Array.isArray(list) ? list.slice(0, 200) : []) { try { runAction(a); } catch (e) { console.warn('Letterwise action:', e); } }
   });
 }
 function runAction(a){
@@ -1777,7 +1783,8 @@ function runAction(a){
   if (a.type === 'practice') { showTab('practice'); if ($('p-run').hidden) startRound(); return; }
   showTab('lookup');
   if (a.type === 'lookup') { const ws = cleanSpoken(word); if (ws.length) showLookup(ws); return; }
-  if (!listening && !$('l-mic').disabled) micClick();
+  // A moment's wait lets Siri or the Home Screen hand back the microphone first.
+  if (!$('l-mic').disabled) { $('l-mic').focus(); setTimeout(() => { if (!listening && !$('lookup').hidden) micClick(); }, 300); }
 }
 
 // Saved data loads first (native storage is asynchronous), so the page ignores taps until then.

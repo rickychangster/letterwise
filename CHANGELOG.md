@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-23
+
+### Fixed (adversarial review of 0.5.2 to 0.6.0)
+- Restoring a backup kept Siri look-ups but relabelled them; they stay Siri look-ups now.
+- A look-up recorded early (on leaving for another tab, Settings, or another app) is corrected if you then type the word back.
+- Voice input is ready before start-up actions run, so "Say a Word" from Siri or the Home Screen works on a cold start.
+- Actions are taken only while the app is on screen, and "listen" waits a moment so Siri or the Home Screen can hand back the microphone; the microphone button gets focus.
+- Privacy page: what happens when you ask Siri to spell a word.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added

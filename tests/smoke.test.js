@@ -376,7 +376,7 @@ const visible = (page, sel) => page.isVisible(sel);
     await check('backup on one device restores on another', async () => {
       const a = await browser.newContext({ acceptDownloads: true });
       const pa = await a.newPage();
-      await pa.addInitScript(() => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }])); localStorage.setItem('sb.lookups', JSON.stringify([{ t: 1766000100000, w: 'rhythm', ok: true }])); });
+      await pa.addInitScript(() => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }])); localStorage.setItem('sb.lookups', JSON.stringify([{ t: 1766000100000, w: 'rhythm', ok: true }, { t: 1766000200000, w: 'liaison', ok: false, mode: 'siri' }])); });
       await pa.goto(url);
       await pa.click('#gear');
       const [dl] = await Promise.all([pa.waitForEvent('download'), pa.click('#o-backup')]);
@@ -390,7 +390,8 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(await pb.evaluate(() => document.activeElement.id), 'o-restorebtn', 'restore is reachable by keyboard');
       await pb.setInputFiles('#o-restore', file);
       await pb.waitForFunction(() => /Restored/.test(document.getElementById('o-datamsg').textContent));
-      assert.equal(await text(pb, '#o-datamsg'), 'Restored 1 answer and 1 look-up.');
+      assert.equal(await text(pb, '#o-datamsg'), 'Restored 1 answer and 2 look-ups.');
+      assert.equal(await pb.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups')).find(l => l.w === 'liaison').mode), 'siri', 'Siri look-ups stay Siri look-ups');
       await pb.setInputFiles('#o-restore', file);
       await pb.waitForFunction(() => /Nothing new/.test(document.getElementById('o-datamsg').textContent));
       await pb.click('#o-done');
@@ -517,6 +518,11 @@ const visible = (page, sel) => page.isVisible(sel);
       // a look-up action shows the word
       await pg.evaluate(() => { window.__queue.push({ type: 'lookup', word: 'how do you spell necessary' }); window.__ping(); });
       await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'necessary');
+      // a look-up recorded early (leaving for Settings) is corrected when the word is then typed back
+      await pg.click('label:has(#l-learn)');
+      await pg.click('#gear'); await pg.click('#o-done');
+      await pg.fill('#l-in', 'necessary'); await pg.press('#l-in', 'Enter');
+      await pg.waitForFunction(() => { const l = JSON.parse(window.__s['sb.lookups'] || '[]'); return l.length === 2 && l[1].w === 'necessary' && l[1].ok; }, null, { timeout: 3000 });
       // listen opens Look up and starts the microphone, even from another tab with Settings open
       await pg.click('#tab-progress'); await pg.click('#gear');
       await pg.evaluate(() => { window.__queue.push({ type: 'listen' }); window.__ping(); });

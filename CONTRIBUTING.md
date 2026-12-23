@@ -48,3 +48,9 @@ You need Node.js 18 or later and Python 3.9 or later.
 4. Open the pull request and fill in the template.
 
 Small, focused pull requests are easier to review. By submitting a contribution you agree that it is licensed under the project's [MIT License](LICENSE).
+
+## Releases
+
+1. Update the version in `package.json` and move the **Unreleased** notes in `CHANGELOG.md` under the new version.
+2. Make a GitHub Release with a tag like `v0.4.0` on that commit.
+3. Move the `stable` branch to the same commit (`git push origin v0.4.0^{commit}:stable`, or fast-forward it on GitHub). Apps that build on Letterwise follow `stable`, so it should only ever point at a release.

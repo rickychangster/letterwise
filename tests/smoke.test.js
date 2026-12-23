@@ -412,7 +412,7 @@ const visible = (page, sel) => page.isVisible(sel);
         window.LetterwisePlatform = {
           api: 1, name: 'ios',
           storage: { get: async k => calls.store[k] ?? null, set: async (k, v) => { calls.store[k] = v; }, remove: async k => { delete calls.store[k]; } },
-          listen: { available: async () => true, start: async c => { cb = c; c.onState('listening'); setTimeout(() => { c.onFinal(window.__say || ''); c.onState('idle'); }, 20); }, stop: async () => {} },
+          listen: { available: async () => true, start: async c => { cb = c; window.__hints = c.hints; c.onState('listening'); setTimeout(() => { c.onFinal(window.__say || ''); c.onState('idle'); }, 20); }, stop: async () => {} },
           speak: async (text) => { calls.said.push(text); },
           saveFile: async (name, text, type) => { calls.files.push({ name, type, size: text.length }); return true; },
           copy: async text => { calls.copied.push(text); return true; },
@@ -443,6 +443,9 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => { window.__say = 'How do you spell rhythm'; });
       await pg.click('#l-mic');
       await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'rhythm');
+      const hints = await pg.evaluate(() => window.__hints);
+      assert.equal(hints[0], 'how do you spell');
+      assert.ok(hints.includes('necessary') && hints.length <= 100, 'recent misses passed as speech hints');
       await pg.click('label:has(#l-quick)');
       await pg.click('#l-copy');
       await pg.waitForFunction(() => document.getElementById('l-copy').textContent === 'Copied');

@@ -19,7 +19,7 @@ window.LetterwisePlatform = { api: 1, name: 'ios', /* capabilities */ };
 | Member | Signature | Used for | Without it |
 |---|---|---|---|
 | `storage` | `get(key) → string \| null`, `set(key, string)`, optional `remove(key)` | All saved data and settings. Keys start with `sb.` | `localStorage` |
-| `listen` | `available() → boolean`, `start({ onPartial(text), onFinal(text), onState(state) })`, `stop()` | Voice look-up. `state` is `'listening'` or `'idle'`. Reject `start` with `{ code: 'not_granted' }` when the user refuses permission | Claude dictation, then the browser's speech recognition |
+| `listen` | `available() → boolean`, `start({ onPartial(text), onFinal(text), onState(state), hints })`, `stop()` | Voice look-up. `state` is `'listening'` or `'idle'`. Reject `start` with `{ code: 'not_granted' }` when the user refuses permission. `hints` is up to 100 words or phrases the person is likely to say (recent look-ups and misses); pass them to the recognizer if it accepts them | Claude dictation, then the browser's speech recognition |
 | `speak` | `speak(text, { rate, voice })`, resolving when speech ends. `voice` is an id from `voices()`, or missing for "best available"; fall back to your best voice if it's gone | Saying practice words, and spelling words out letter by letter | Browser speech, or Claude voice |
 | `voices` | `voices() → [{ id, name, lang, quality }]`, `quality` `'premium'`, `'enhanced'` or `'default'` | "Which voice" in Settings, best first. Only English voices are listed | The browser's voices |
 | `voiceHelp` | string | Shown under "Which voice" when no Premium voice is installed: where to download better voices | Nothing |

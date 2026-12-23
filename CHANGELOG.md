@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
+### Added
+- Voice look-up passes the words you're likely to say (recent look-ups, then recent misses; at most 100) to the shell as `hints`, so a recognizer that accepts them hears those words right. ADAPTER.md updated.
+- Privacy page: from Letterwise for iOS 1.1, voice look-up asks for recognition on the iPhone itself when supported.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added

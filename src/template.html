@@ -1770,11 +1770,19 @@ const boot = d => {
   }
 };
 
+// Words this person is likely to say, so speech recognition hears them right: recent look-ups,
+// then recent misses. At most 100 (Apple's advice for contextual strings).
+function speechHints(){
+  const out = new Set(['how do you spell']);
+  for (const l of [...lookups].sort((a, b) => b.t - a.t)) { if (out.size >= 60) break; out.add(l.w); }
+  for (let i = log.length - 1; i >= 0 && out.size < 100; i--) if (!log[i].ok) out.add(log[i].w);
+  return [...out];
+}
 // Wraps the adapter's speech-to-text in the same shape as Claude dictation.
 function adapterDictation(){
   const cb = {p(){}, f(){}, s(){}};
   return {
-    start: () => Promise.resolve().then(() => PLATFORM.listen.start({onPartial: t => cb.p({text: String(t ?? '')}), onFinal: t => cb.f({text: String(t ?? '')}), onState: s => cb.s({state: s})})),
+    start: () => Promise.resolve().then(() => PLATFORM.listen.start({onPartial: t => cb.p({text: String(t ?? '')}), onFinal: t => cb.f({text: String(t ?? '')}), onState: s => cb.s({state: s}), hints: speechHints()})),
     stop: () => Promise.resolve().then(() => PLATFORM.listen.stop()),
     onPartial(f){ cb.p = f; }, onFinal(f){ cb.f = f; }, onState(f){ cb.s = f; }
   };

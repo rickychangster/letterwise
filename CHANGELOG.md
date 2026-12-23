@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
+### Added
+- Reminder questions: with the daily reminder on, Letterwise gives the shell up to 30 questions that never show the word: your own past misspellings to fix ("Fix the spelling: acomodate"), then the tricky parts of practice words as gaps ("Fill in the gaps: a__o__odate"). They are refreshed after start-up and when you leave the app.
+- Answers typed into a reminder (adapter action `answered`) are recorded as practice, marked `from: 'reminder'`.
+- ADAPTER.md: `reminders.set({ …, quiz })` and the `answered` action.
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

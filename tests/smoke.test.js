@@ -463,7 +463,9 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.check('#o-remind');
       await pg.waitForFunction(() => /every day/.test(document.getElementById('o-remindmsg').textContent));
       assert.match(await text(pg, '#o-remindmsg'), /every day at 7:00\sPM/, 'same clock format as the picker');
-      assert.deepEqual((await n()).reminder, { enabled: true, hour: 19, minute: 0 });
+      const rem = (await n()).reminder;
+      assert.deepEqual([rem.enabled, rem.hour, rem.minute], [true, 19, 0]);
+      assert.ok(Array.isArray(rem.quiz) && rem.quiz.length > 0, 'questions for the reminder');
       await pg.uncheck('#o-remind');
       await pg.evaluate(() => { window.__deny = true; });
       await pg.click("#o-remind");
@@ -488,6 +490,41 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.match(await text(pg, '#o-datamsg'), /deleted/);
       assert.equal((await n()).wiped, 1, 'shell told to remove its own data');
       assert.equal(await pg.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length)), 0, 'no service worker in the native app');
+      await ctx.close();
+    });
+
+    await check('reminder questions: past misspellings and gaps, never the word; answers become practice', async () => {
+      const ctx = await browser.newContext();
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        localStorage.setItem('sb.log', JSON.stringify([{ t: Date.now() - 864e5, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }]));
+        const s = window.__s = {}, q = [];
+        window.__sets = []; window.__q = q;
+        let ping = null; window.__ping = () => ping();
+        window.LetterwisePlatform = {
+          api: 1, name: 'ios',
+          storage: { get: async k => s[k] ?? localStorage.getItem(k), set: async (k, v) => { s[k] = v; } },
+          reminders: { get: async () => ({ enabled: true, hour: 8, minute: 30 }), set: async r => { window.__sets.push(r); return { ok: true }; } },
+          actions: { take: async () => q.splice(0), onPending: cb => { ping = cb; } }
+        };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.waitForFunction(() => window.__sets.length === 1);
+      const set = await pg.evaluate(() => window.__sets[0]);
+      assert.deepEqual([set.enabled, set.hour, set.minute], [true, 8, 30], 'refreshed with the saved time');
+      assert.ok(set.quiz.length > 5 && set.quiz.length <= 30);
+      assert.deepEqual(set.quiz[0], { ask: 'Fix the spelling: neccesary', answer: 'necessary' }, 'own misspelling first');
+      for (const qz of set.quiz) assert.ok(!qz.ask.toLowerCase().includes(qz.answer.toLowerCase()), `question gives the word away: ${qz.ask}`);
+      assert.ok(set.quiz.slice(1).every(qz => /^Fill in the gaps: [a-z'-]*_+/i.test(qz.ask)));
+      // answers typed into the reminder
+      await pg.evaluate(() => { window.__q.push({ type: 'answered', word: 'necessary', typed: 'Necessary ', t: Date.now() - 1000 }, { type: 'answered', word: 'rhythm', typed: 'rythm' }, { type: 'answered', word: '<b>', typed: 'x' }); window.__ping(); });
+      await pg.waitForFunction(() => document.getElementById('s-tricky').textContent.includes('rhythm'));
+      await pg.waitForFunction(() => (window.__s['sb.log'] || '').includes('rythm'), null, { timeout: 3000 });
+      const rec = (await pg.evaluate(() => JSON.parse(window.__s['sb.log']))).filter(r => r.from === 'reminder').map(r => [r.w, r.typed, r.ok, r.type]);
+      assert.deepEqual(rec, [['necessary', 'Necessary', true, ''], ['rhythm', 'rythm', false, 'Silent / missing letter']], 'right and wrong answers recorded; junk ignored');
       await ctx.close();
     });
 

@@ -116,9 +116,9 @@ const visible = (page, sel) => page.isVisible(sel);
       await page.check('#o-sounds');
       await page.click('#o-done');
       const css = await page.evaluate(() => ({ ls: getComputedStyle(document.documentElement).getPropertyValue('--ls').trim(), size: getComputedStyle(document.documentElement).fontSize, font: !!document.getElementById('font-atkinson') }));
-      assert.deepEqual(css, { ls: '0.16em', size: '20.8px', font: true });
+      assert.deepEqual(css, { ls: '0.16em', size: '22.1px', font: true }); // 17px x 1.3
       await page.click('#gear');
-      await page.selectOption('#o-font', 'archivo');
+      await page.selectOption('#o-font', 'standard');
       await page.$eval('#o-ls', e => { e.value = '0.04'; e.dispatchEvent(new Event('input')); });
       await page.selectOption('#o-scale', '1');
       await page.click('#o-done');

@@ -46,7 +46,7 @@ Letterwise is a spelling recall trainer for people who know a word and can say i
 - Importing the same file again skips cards you already have.
 
 **Comfort and setup**
-- Settings behind the gear: voice and speed, a choice of reading font (Archivo, Atkinson Hyperlegible, or Lexend), letter spacing, text size, optional quiet sounds for right and wrong answers, and the Google Sheet.
+- Settings behind the gear: voice and speed, a choice of reading font (Lexend Deca or Atkinson Hyperlegible), letter spacing, text size, optional quiet sounds for right and wrong answers, and the Google Sheet.
 - A save indicator in the header ("Saved 2 min ago"); tap it to see where results go and anything waiting to be saved.
 - A short introduction on first visit.
 - On phones, the sections sit in a tab bar at the bottom of the screen.

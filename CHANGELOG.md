@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+
+### Changed
+- New look, "Harbour Deep": deep navy and sea-glass teal on a quiet grey, in light and dark. Mistakes are warm amber instead of red; right answers are teal. Rounded cards, pill buttons and inputs, a softer tab bar. Every text colour meets 4.5:1 contrast; an accessibility scan of the main screens finds no problems in either mode.
+- The standard font is now Lexend Deca (designed for easier reading), and text is a step larger (17px base). The font menu offers Standard (Lexend Deca) or Atkinson Hyperlegible; anyone who had chosen Archivo or Lexend moves to the new standard.
+- The help pages, the installable app's colours and the browser bar colour match.
+
 ## [0.9.3] - 2026-12-24
 
 ### Fixed

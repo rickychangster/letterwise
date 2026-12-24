@@ -104,7 +104,7 @@ See the previous licenses.
 
 ## Fonts
 
-Letterwise uses three fonts, all licensed under the [SIL Open Font License 1.1](https://openfontlicense.org): **Archivo** (Copyright 2020 The Archivo Project Authors), **Atkinson Hyperlegible** (Copyright 2020 Braille Institute of America, Inc.) and **Lexend** (Copyright 2018 The Lexend Project Authors). The web app loads them from Google Fonts. Native apps that include the font files also include their license files.
+Letterwise uses two fonts, both licensed under the [SIL Open Font License 1.1](https://openfontlicense.org): **Lexend Deca** (Copyright 2018 The Lexend Project Authors) and **Atkinson Hyperlegible** (Copyright 2020 Braille Institute of America, Inc.). The web app loads them from Google Fonts. Native apps that include the font files also include their license files.
 
 ## Code of conduct
 

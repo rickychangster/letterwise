@@ -4,6 +4,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-24
+
+### Fixed (adversarial review and Simulator testing of 0.7–0.9)
+- Voice look-up says "Didn't catch that" when nothing was heard, instead of silently going back to "Tap the microphone".
+- The download-better-voices hint hides when an Enhanced voice is installed, not only a Premium one.
+- Spell it out: digits are spoken, decomposed accents are joined first, "ß" stays one letter, and empty input says nothing.
+- Reminder answers: a right answer typed into a reminder no longer moves a word on in practice (iOS may have autocorrected it there); curly apostrophes match; empty answers are ignored.
+- Reminder refresh uses Settings' latest time (a refresh can't undo a change just made), and skips rescheduling when the questions haven't changed (the gap questions keep the same order all day).
+- Privacy page: reminder questions can show on the lock screen.
+
 ## [0.9.1] - 2026-12-23
 
 ### Fixed

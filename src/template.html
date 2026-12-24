@@ -854,7 +854,8 @@ function stats(){
   for (const r of [...log].sort((x, y) => x.t - y.t)) {
     const k = r.w, o = s[k] || (s[k] = {w:k, box:0, last:0, miss:0, tries:0, lastTyped:'', lastMiss:-Infinity});
     o.tries++; o.last = r.t;
-    if (r.ok) { if (r.t - o.lastMiss > 36e5 && !((r.hints || 0) >= 2)) o.box = Math.min(5, o.box + 1); }
+    // A right answer typed into a reminder doesn't move the word on: iOS may have autocorrected it there.
+    if (r.ok) { if (r.t - o.lastMiss > 36e5 && !((r.hints || 0) >= 2) && r.from !== 'reminder') o.box = Math.min(5, o.box + 1); }
     else { o.box = 0; o.miss++; o.lastTyped = r.typed; o.lastMiss = r.t; if (r.typed) o.lastSpelling = r.typed; }
   }
   return s;
@@ -909,26 +910,28 @@ function renderVoices(){
   $('o-which').innerHTML = '<option value="">Best available</option>' + voiceList.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${esc([label[v.quality], regionName(v.lang)].filter(Boolean).join(', ') || v.lang)})</option>`).join('');
   $('o-which').value = voiceList.some(v => v.id === opts.voiceId) ? opts.voiceId : ''; // a removed voice falls back to the best one
   $('o-whichbox').hidden = voiceList.length < 2 || (!!tts && opts.voice === 'claude');
-  // Only basic voices: say where better ones come from (the shell knows its own settings path).
+  // Only basic voices (no Premium or Enhanced one): say where better ones come from (the shell knows its own settings path).
   const help = PLATFORM && typeof PLATFORM.voiceHelp === 'string' ? PLATFORM.voiceHelp : '';
   $('o-voicehelp').textContent = help;
-  $('o-voicehelp').hidden = !help || voiceList.some(v => v.quality === 'premium');
+  $('o-voicehelp').hidden = !help || voiceList.some(v => v.quality !== 'default');
 }
 
 // "N. E. C. E. double S. A. R. Y." Each letter as its own short sentence, so voices say letter names.
 function spellOutText(w){
-  return String(w).trim().split(/\s+/).filter(Boolean).map(word => {
+  const words = String(w).normalize('NFC').trim().split(/\s+/).filter(Boolean).map(word => {
     const out = [], cs = [...word];
     for (let i = 0; i < cs.length; i++) {
-      const c = cs[i], letter = /\p{L}/u.test(c);
-      const name = letter ? c.toUpperCase() : c === "'" || c === '\u2019' ? 'apostrophe' : c === '-' ? 'hyphen' : '';
+      const c = cs[i], letter = /\p{L}/u.test(c), up = c.toUpperCase();
+      // Letters as capitals (but ß stays ß, not "SS"), digits as digits; other marks are skipped.
+      const name = letter ? (up.length === 1 ? up : c) : /\p{Nd}/u.test(c) ? c : c === "'" || c === '\u2019' ? 'apostrophe' : c === '-' ? 'hyphen' : '';
       if (!name) continue;
       if (letter && cs[i + 1] && cs[i + 1].toLowerCase() === c.toLowerCase()) { out.push(`double ${name}`); i++; } else out.push(name);
     }
     return out.join('. ');
-  }).join('. Next word: ') + '.';
+  }).filter(Boolean);
+  return words.length ? words.join('. Next word: ') + '.' : '';
 }
-const spellOut = w => w && sayText(spellOutText(w), Math.max(0.6, opts.rate * 0.9));
+const spellOut = w => { const s = spellOutText(w || ''); if (s) sayText(s, Math.max(0.6, opts.rate * 0.9)); };
 function sayText(text, rate = opts.rate){
   const btn = $('p-say');
   const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
@@ -978,7 +981,11 @@ function reminderQuiz(n = 30){
   const close = o => { const a = norm(o.lastSpelling), b = norm(o.w); return a !== b && isWord(o.lastSpelling) && lev(a, b) <= Math.max(2, Math.ceil(b.length / 3)); };
   const misses = Object.values(st).filter(o => o.lastSpelling && o.box < 5 && isWord(o.w) && close(o)).sort((a, b) => b.lastMiss - a.lastMiss);
   for (const o of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; out.push({ask: `Fix the spelling: ${o.lastSpelling}`, answer: o.w}); seen.add(o.w); }
-  for (const w of shuffle(pool().filter(w => isWord(w) && !seen.has(w) && (st[w]?.box ?? 0) < 5))) {
+  // Same order all day (seeded by the date), so an unchanged history doesn't reschedule the reminders.
+  let seed = Number(dayKey(Date.now()).replace(/\D/g, '')) || 1;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const order = pool().filter(w => isWord(w) && !seen.has(w) && (st[w]?.box ?? 0) < 5).map(w => [rnd(), w]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  for (const w of order) {
     if (out.length >= n) break;
     const g = gapped(w);
     if (g) { out.push({ask: `Fill in the gaps: ${g}`, answer: w}); seen.add(w); }
@@ -1538,10 +1545,13 @@ async function renderNative(){
   if (r && Number.isInteger(r.hour) && Number.isInteger(r.minute)) $('o-remindtime').value = `${pad(r.hour)}:${pad(r.minute)}`;
   $('o-remindtime').disabled = !$('o-remind').checked;
 }
+let reminderNow = null; // the latest reminder setting from Settings, and what was last sent to the shell
 async function saveReminder(){
   const [h, m] = ($('o-remindtime').value || '19:00').split(':').map(Number), enabled = $('o-remind').checked;
   $('o-remindtime').disabled = !enabled;
-  const r = await safe(() => PLATFORM.reminders.set({enabled, hour: h || 0, minute: m || 0, quiz: enabled ? reminderQuiz() : []}), {ok: false});
+  const quiz = enabled ? reminderQuiz() : [];
+  reminderNow = {enabled, hour: h || 0, minute: m || 0, sent: JSON.stringify([h || 0, m || 0, quiz])};
+  const r = await safe(() => PLATFORM.reminders.set({enabled, hour: h || 0, minute: m || 0, quiz}), {ok: false});
   if (r?.ok === false) {
     $('o-remind').checked = false; $('o-remindtime').disabled = true;
     $('o-remindmsg').textContent = r.reason === 'not_granted' ? 'Notifications are off for Letterwise. Turn them on in your phone\'s Settings, then try again.' : 'The reminder could not be set.';
@@ -1819,7 +1829,7 @@ async function capabilities(){
     if (d) {
       d.onPartial(({text}) => { $('l-state').textContent = `Hearing: ${text}`; });
       d.onFinal(({text}) => heardFinal(text));
-      d.onState(({state}) => { if (state === 'listening') micState(true, 'Listening… say the word.'); else if (state === 'idle') micState(false, 'Tap the microphone to say another word.'); });
+      d.onState(({state}) => { if (state === 'listening') micState(true, 'Listening… say the word.'); else if (state === 'idle') micState(false, heard ? 'Tap the microphone to say another word.' : "Didn't catch that. Tap the microphone to try again, or type the word how it sounds."); });
       micState(false, 'Tap the microphone and say the word.');
     } else {
       const SR = PLATFORM ? null : (window.SpeechRecognition || window.webkitSpeechRecognition); // inside native shells the web view's own version is unreliable
@@ -1858,9 +1868,10 @@ function runAction(a){
   const word = typeof a.word === 'string' ? a.word.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
   if (a.type === 'answered') { // answered from a reminder, without opening the app
     const w = typeof a.word === 'string' ? a.word.trim().slice(0, 80) : '', typed = typeof a.typed === 'string' ? a.typed.trim().slice(0, 80) : '';
-    if (!w || !isWord(w)) return;
+    if (!w || !isWord(w) || !typed) return; // an empty answer isn't an attempt
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
-    const ok = norm(typed) === norm(w);
+    const apos = s => norm(s).replace(/\u2019/g, "'");
+    const ok = apos(typed) === apos(w);
     record(w, typed, ok, ok ? '' : mistakeType(typed, w), 0, t, 'reminder');
     renderAll();
     return;
@@ -1921,8 +1932,13 @@ async function start(){
     const refresh = async () => {
       if (Date.now() - lastRefresh < 6e5) return;
       lastRefresh = Date.now();
-      const r = await safe(() => PLATFORM.reminders.get(), null);
-      if (r?.enabled) await safe(() => PLATFORM.reminders.set({enabled: true, hour: r.hour, minute: r.minute, quiz: reminderQuiz()}));
+      // Settings' latest choice wins over what the shell had saved, so a refresh can't undo a change just made.
+      const r = reminderNow || await safe(() => PLATFORM.reminders.get(), null);
+      if (!r?.enabled) return;
+      const quiz = reminderQuiz(), sent = JSON.stringify([r.hour, r.minute, quiz]);
+      if (reminderNow?.sent === sent) return; // nothing new to schedule
+      reminderNow = {enabled: true, hour: r.hour, minute: r.minute, sent};
+      await safe(() => PLATFORM.reminders.set({enabled: true, hour: r.hour, minute: r.minute, quiz}));
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) refresh(); });
     actionChain.then(refresh);

@@ -443,6 +443,9 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => { window.__say = 'How do you spell rhythm'; });
       await pg.click('#l-mic');
       await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'rhythm');
+      await pg.evaluate(() => { window.__say = ''; });
+      await pg.click('#l-mic');
+      await pg.waitForFunction(() => /Didn't catch that/.test(document.getElementById('l-state').textContent));
       const hints = await pg.evaluate(() => window.__hints);
       assert.equal(hints[0], 'how do you spell');
       assert.ok(hints.includes('necessary') && hints.length <= 100, 'recent misses passed as speech hints');
@@ -521,11 +524,12 @@ const visible = (page, sel) => page.isVisible(sel);
       for (const qz of set.quiz) assert.ok(!qz.ask.toLowerCase().includes(qz.answer.toLowerCase()), `question gives the word away: ${qz.ask}`);
       assert.ok(set.quiz.slice(1).every(qz => /^Fill in the gaps: [a-z'-]*_+/i.test(qz.ask)));
       // answers typed into the reminder
-      await pg.evaluate(() => { window.__q.push({ type: 'answered', word: 'necessary', typed: 'Necessary ', t: Date.now() - 1000 }, { type: 'answered', word: 'rhythm', typed: 'rythm' }, { type: 'answered', word: '<b>', typed: 'x' }); window.__ping(); });
+      await pg.evaluate(() => { window.__q.push({ type: 'answered', word: 'necessary', typed: 'Necessary ', t: Date.now() - 1000 }, { type: 'answered', word: 'rhythm', typed: 'rythm' }, { type: 'answered', word: '<b>', typed: 'x' }, { type: 'answered', word: 'separate', typed: '' }, { type: 'answered', word: "o'clock", typed: 'o\u2019clock' }); window.__ping(); });
       await pg.waitForFunction(() => document.getElementById('s-tricky').textContent.includes('rhythm'));
       await pg.waitForFunction(() => (window.__s['sb.log'] || '').includes('rythm'), null, { timeout: 3000 });
       const rec = (await pg.evaluate(() => JSON.parse(window.__s['sb.log']))).filter(r => r.from === 'reminder').map(r => [r.w, r.typed, r.ok, r.type]);
-      assert.deepEqual(rec, [['necessary', 'Necessary', true, ''], ['rhythm', 'rythm', false, 'Silent / missing letter']], 'right and wrong answers recorded; junk ignored');
+      assert.deepEqual(rec, [['necessary', 'Necessary', true, ''], ['rhythm', 'rythm', false, 'Silent / missing letter'], ["o'clock", 'o\u2019clock', true, '']], 'right and wrong answers recorded (curly apostrophes match); empty answers and junk ignored');
+      assert.equal(await pg.evaluate(() => stats().necessary.box), 0, 'a right answer from a reminder (maybe autocorrected) does not move the word on');
       await ctx.close();
     });
 
@@ -582,6 +586,16 @@ const visible = (page, sel) => page.isVisible(sel);
       // apostrophes, hyphens and phrases
       assert.equal(await pg.evaluate(() => spellOutText("o'clock")), "O. apostrophe. C. L. O. C. K.");
       assert.equal(await pg.evaluate(() => spellOutText('a lot')), 'A. Next word: L. O. T.');
+      assert.equal(await pg.evaluate(() => spellOutText('4th')), '4. T. H.', 'digits spoken');
+      assert.equal(await pg.evaluate(() => spellOutText('  ') + '|' + spellOutText('😀')), '|', 'nothing to say');
+      assert.equal(await pg.evaluate(() => spellOutText('cafe\u0301')), 'C. A. F. É.', 'decomposed accents joined');
+      assert.equal(await pg.evaluate(() => spellOutText('straße')), 'S. T. R. A. ß. E.');
+      // an Enhanced voice is enough to hide the download hint
+      await pg.evaluate(() => { window.__voices = [{ id: 'compact.samantha', name: 'Samantha', lang: 'en-US', quality: 'default' }, { id: 'enhanced.evan', name: 'Evan', lang: 'en-US', quality: 'enhanced' }]; });
+      await pg.click('#gear');
+      await pg.waitForFunction(() => [...document.querySelectorAll('#o-which option')].some(o => o.value === 'enhanced.evan'));
+      assert.equal(await pg.isVisible('#o-voicehelp'), false);
+      await pg.click('#o-done');
       await ctx.close();
     });
 

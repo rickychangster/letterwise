@@ -207,6 +207,20 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   .card{border-radius:20px;padding-inline:16px;--fit:calc(100vw - 80px)}
 }
 [data-big] #save-text{display:none}
+/* Accessibility text sizes (over 1.5x): stack what sat side by side, and stop decorative labels outgrowing their space */
+[data-big] .nums{grid-template-columns:1fr}
+[data-big] .nums b{font-size:min(2.2rem,72px)}
+[data-big] .months,[data-big] #g-acc text{font-size:min(.75rem,13px)}
+[data-big] .calkey{flex-wrap:wrap;font-size:min(.8rem,18px)}
+[data-big] .barrow{grid-template-columns:minmax(0,1fr) auto;row-gap:4px}
+[data-big] .barrow i{grid-column:1/-1;grid-row:2}
+[data-big] .range{flex-direction:column;align-items:stretch}
+[data-big] .range input{min-height:44px}
+[data-big] select{font-size:min(1rem,24px);max-width:100%}
+[data-big] .answer{font-size:min(1.75rem,48px)}
+[data-big] .stack td{padding-inline-start:0;overflow-wrap:break-word}
+[data-big] .stack td::before{float:none;display:block;width:auto;margin:0}
+[data-big] .link{overflow-wrap:break-word}
 @media(max-width:480px){#save-text{display:none}#p-go{flex:1 1 100%;min-height:52px}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #tabs{display:none}}
 @media(max-width:700px){button,input{scroll-margin-bottom:96px}.speak{width:84px;height:84px}}
@@ -480,7 +494,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     </div>
     <h3>Your data</h3>
     <p class="msg" id="o-datatext">Download a backup of your practice and look-up history, or restore one. Restoring adds to what's here; nothing is deleted.</p>
-    <div id="o-cloudbox" hidden><label class="check"><input type="checkbox" id="o-cloud"> <span id="o-cloudlbl">Keep a copy in the cloud</span></label><p class="msg" id="o-cloudmsg" aria-live="polite"></p><button class="quiet" id="o-clouddel" hidden>Delete the copy there</button></div>
+    <div id="o-cloudbox" hidden><label class="check"><input type="checkbox" id="o-cloud"> <span id="o-cloudlbl">Keep a copy in the cloud</span></label><p class="msg" id="o-cloudmsg" aria-live="polite"></p><button class="quiet" id="o-clouddel" hidden>Delete the copy there</button><button class="quiet" id="o-cloudforget" hidden>I deleted it</button></div>
     <div class="row"><button class="quiet" id="o-backup">Download a backup</button><button class="quiet" id="o-restorebtn">Restore from a backup</button><input type="file" id="o-restore" class="vh" tabindex="-1" aria-hidden="true" accept=".json,application/json"></div>
     <div class="row"><button class="quiet" id="o-wipe">Delete everything on this device</button></div>
     <div id="o-wipeconfirm" class="note" hidden>
@@ -1644,8 +1658,9 @@ $('o-wipeyes').onclick = () => {
   $('p-start').hidden = false; $('p-run').hidden = true; $('p-done').hidden = true; $('l-result').hidden = true;
   applyLook(); setLookMode(opts.lookMode); syncSettings(); renderAll();
   $('o-wipeconfirm').hidden = true;
+  $('l-guess').value = ''; $('l-sugg').innerHTML = ''; // the last search goes too
   $('o-datamsg').textContent = hadCloud ? `Everything on this device was deleted. Deleting the copy in ${cloudName()}…` : 'Everything on this device was deleted.';
-  cloudGone.then(ok => { if (hadCloud) $('o-datamsg').textContent = ok ? `Everything on this device and its copy in ${cloudName()} was deleted.` : `Everything on this device was deleted. The copy in ${cloudName()} couldn't be reached; Letterwise will delete it as soon as it can, before using it again.`; });
+  cloudGone.then(ok => { if (hadCloud && /Deleting the copy/.test($('o-datamsg').textContent)) $('o-datamsg').textContent = ok ? `Everything on this device and its copy in ${cloudName()} was deleted.` : `Everything on this device was deleted. The copy in ${cloudName()} couldn't be reached; Letterwise will delete it as soon as it can, before using it again.`; });
   $('o-wipe').focus();
   $('o-remindmsg').textContent = '';
   wiped.then(() => { syncSettings(); renderNative(); renderSupport(); renderCloud(); });
@@ -1703,13 +1718,16 @@ function mergeBackup(d){
 // failed or couldn't tell never leads to a write; a copy it can't read (damaged, or from a newer version) is
 // left alone. A delete that fails is remembered, and nothing is merged back until it succeeds.
 const cloudName = () => (can('cloud') && typeof PLATFORM.cloud.name === 'string' && PLATFORM.cloud.name) || 'the cloud';
-let cloudOK = false, cloudSaved = '', cloudBusy = Promise.resolve(), cloudReadAt = 0, cloudGen = 0, cloudErr = '', cloudAccountNow = ''; // cloudGen: bumped by deletes
+let cloudOK = false, cloudSaved = '', cloudBusy = Promise.resolve(), cloudReadAt = 0, cloudGen = 0, cloudErr = '', cloudAccountNow = '', cloudGoodAt = 0, cloudDelFails = 0;
+// cloudGen: bumped by deletes. cloudGoodAt: when a read and merge last worked (0 = read before the next write).
 const cloudSig = () => `${log.length}|${lookups.length}|${lookups.filter(l => l.ok).length}|${log.at(-1)?.t ?? 0}|${lookups.at(-1)?.t ?? 0}`;
 const cloudQueue = step => (cloudBusy = cloudBusy.then(step, step).catch(e => console.warn('Letterwise: cloud', e)));
 async function cloudCheck(){ // is the cloud there, and is it the same account as before?
   if (!(can('cloud', 'read') && can('cloud', 'write') && can('cloud', 'remove'))) return;
+  const was = cloudOK;
   cloudOK = !!(await safe(() => can('cloud', 'available') ? PLATFORM.cloud.available() : true, false));
   const acct = cloudOK && can('cloud', 'account') ? String(await safe(() => PLATFORM.cloud.account(), '') || '') : '';
+  if (cloudOK !== was || acct !== cloudAccountNow) cloudGoodAt = 0;
   if (cloudOK && opts.cloud && acct) {
     if (!opts.cloudAccount) { opts.cloudAccount = acct; saveOpts(); }
     else if (opts.cloudAccount !== acct) { // signed in to someone else's account: don't put this history there
@@ -1719,6 +1737,17 @@ async function cloudCheck(){ // is the cloud there, and is it the same account a
   }
   cloudAccountNow = acct;
   renderCloud();
+}
+// Inside each step: is iCloud still signed in to the account the copy belongs to? (It can change while
+// Letterwise is in the background, before the check on return has run.)
+async function cloudSameAccount(){
+  if (!can('cloud', 'account') || !opts.cloudAccount) return true;
+  const acct = String(await safe(() => PLATFORM.cloud.account(), '') || '');
+  if (!acct || acct === opts.cloudAccount) return true;
+  cloudAccountNow = acct; cloudGoodAt = 0; opts.cloud = false; saveOpts();
+  cloudErr = `You're signed in to a different ${cloudName()} account, so the copy there is paused. Turn it on again to use this account.`;
+  renderCloud();
+  return false;
 }
 // One read and merge. Returns {ok, lacking, resolve}: ok only when the read worked and every copy could be used.
 async function cloudReadMerge(){
@@ -1745,7 +1774,7 @@ async function cloudReadMerge(){
       return {ok: false};
     }
   }
-  cloudErr = '';
+  cloudErr = ''; cloudGoodAt = Date.now();
   if (changed) renderAll();
   if (texts.length && !opts.cloudNoticed) $('cloudnote').hidden = false;
   const lacking = log.some(x => !remote.has('p' + pKey(x))) || lookups.some(x => !remote.has('l' + lKey(x) + (x.ok ? '+' : '')));
@@ -1762,19 +1791,26 @@ async function cloudWrite(resolve){
     saveOpts();
   } else cloudErr = `Couldn't save to ${cloudName()} just now; trying again later.`;
 }
-// A delete that hasn't gone through yet (Delete everything while iCloud was unreachable): retry first.
+// A delete that hasn't gone through yet (Delete everything while iCloud was unreachable). It belongs to the
+// account it was meant for: retried only there, before anything is merged; another account is left alone.
+const pendingHere = () => opts.cloudDeletePending && (opts.cloudDeletePending === true || !opts.cloudAccount || opts.cloudDeletePending === opts.cloudAccount);
 async function cloudPendingDelete(){
-  if (!opts.cloudDeletePending) return true;
+  if (!pendingHere()) return true;
   const ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-  if (ok) { opts.cloudDeletePending = false; saveOpts(); }
+  if (ok) { opts.cloudDeletePending = false; cloudDelFails = 0; saveOpts(); }
+  else cloudDelFails++;
   return ok;
 }
+const pendingMsg = () => cloudDelFails >= 2
+  ? `Letterwise still can't delete the copy in ${cloudName()}, so it isn't using it. You can delete the Letterwise folder in the Files app, then tap "I deleted it".`
+  : `Couldn't delete the copy in ${cloudName()} yet; trying again later.`;
 function cloudSync(force){
   if (!cloudOK || !opts.cloud || (!force && Date.now() - cloudReadAt < 3e5)) return cloudBusy;
   return cloudQueue(async () => {
     if (!cloudOK || !opts.cloud) return;
     cloudReadAt = Date.now();
-    if (!(await cloudPendingDelete())) { cloudErr = `Couldn't delete the copy in ${cloudName()} yet; trying again later.`; renderCloud(); return; }
+    if (!(await cloudSameAccount())) return;
+    if (!(await cloudPendingDelete())) { cloudErr = pendingMsg(); renderCloud(); return; }
     const r = await cloudReadMerge();
     if (r.ok && (r.lacking || r.conflicts)) await cloudWrite(r.resolve);
     else if (r.ok) cloudSaved = cloudSig();
@@ -1784,8 +1820,13 @@ function cloudSync(force){
 function cloudSave(force){
   if (!cloudOK || !opts.cloud) return cloudBusy;
   return cloudQueue(async () => {
-    if (!cloudOK || !opts.cloud || opts.cloudDeletePending) return;
+    if (!cloudOK || !opts.cloud || pendingHere()) return;
     if (!force && cloudSig() === cloudSaved) return;
+    if (!(await cloudSameAccount())) return;
+    // Leaving the app: if a read worked in the last 5 minutes, write straight away, so the save doesn't depend
+    // on the app getting time for a read as well (another device's newer answers stay on that device and are
+    // saved again from there). Otherwise, and for a restore, read and merge first.
+    if (!force && cloudGoodAt && Date.now() - cloudGoodAt < 3e5) { await cloudWrite([]); renderCloud(); return; }
     const r = await cloudReadMerge(); // read first, so a save never replaces what another device added
     if (r.ok && (r.lacking || r.conflicts)) await cloudWrite(r.resolve);
     else if (r.ok) cloudSaved = cloudSig();
@@ -1794,12 +1835,12 @@ function cloudSave(force){
 }
 // Deletes the copy. Resolves true once it's gone; on failure (with remember) keeps trying before any merge.
 function cloudDelete(remember){
-  cloudGen++; cloudSaved = '';
-  if (remember) { opts.cloudDeletePending = true; saveOpts(); }
+  cloudGen++; cloudSaved = ''; cloudGoodAt = 0;
+  if (remember) { opts.cloudDeletePending = opts.cloudAccount || cloudAccountNow || true; saveOpts(); }
   let ok = false;
   return cloudQueue(async () => {
     ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-    if (ok) { opts.cloudDeletePending = false; opts.cloudAt = 0; saveOpts(); }
+    if (ok) { opts.cloudDeletePending = false; cloudDelFails = 0; opts.cloudAt = 0; saveOpts(); }
   }).then(() => ok);
 }
 function renderCloud(){
@@ -1809,10 +1850,12 @@ function renderCloud(){
   $('o-cloudlbl').textContent = `Keep a copy in ${cloudName()}, so your history comes back on a new device`;
   $('o-cloudmsg').textContent = cloudErr || (!opts.cloud ? '' : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
   $('o-clouddel').hidden = !!opts.cloud || !cloudOK;
+  $('o-cloudforget').hidden = !(pendingHere() && cloudDelFails >= 2);
 }
 $('o-cloud').onchange = () => {
   opts.cloud = $('o-cloud').checked; cloudErr = '';
   if (opts.cloud) opts.cloudAccount = cloudAccountNow || opts.cloudAccount || '';
+  cloudGoodAt = 0;
   saveOpts(); renderCloud();
   if (opts.cloud) cloudSync(true);
 };
@@ -1820,6 +1863,10 @@ $('o-clouddel').onclick = async () => {
   const gone = await cloudDelete(false);
   cloudErr = gone ? `The copy in ${cloudName()} was deleted. Your history on this device is kept.` : `Couldn't delete the copy in ${cloudName()} just now. You can also delete the Letterwise folder in the Files app.`;
   renderCloud();
+};
+$('o-cloudforget').onclick = () => { // deleted by hand in the Files app
+  opts.cloudDeletePending = false; cloudDelFails = 0; cloudErr = ''; saveOpts(); renderCloud();
+  cloudSync(true);
 };
 $('cloudnote-ok').onclick = () => { opts.cloudNoticed = true; saveOpts(); $('cloudnote').hidden = true; };
 $('cloudnote-settings').onclick = () => { opts.cloudNoticed = true; saveOpts(); $('cloudnote').hidden = true; $('gear').click(); };
@@ -1834,7 +1881,7 @@ $('o-restore').onchange = async e => {
   const f = e.target.files?.[0]; e.target.value = '';
   if (!f) return;
   try {
-    const {addP, addL} = mergeBackup(JSON.parse(await f.text()));
+    const {addP, addL, upgraded} = mergeBackup(JSON.parse(await f.text()));
     store.set('log', log); store.set('lookups', lookups);
     for (const r of addP) {
       queue('Practice', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, r.hints ? `practice, ${plural(r.hints, 'hint')}` : 'practice'], r.t);
@@ -1843,7 +1890,7 @@ $('o-restore').onchange = async e => {
     for (const r of addL) queue('Lookups', [txt(stamp(new Date(r.t))), txt(r.w), r.ok ? 'Yes' : r.mode === 'quick' ? 'Quick' : 'No'], r.t);
     renderAll();
     cloudSave(true);
-    $('o-datamsg').textContent = addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : 'Nothing new in that backup: everything in it is already here.';
+    $('o-datamsg').textContent = addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : upgraded ? `Marked ${plural(upgraded, 'look-up')} as typed back, as in the backup.` : 'Nothing new in that backup: everything in it is already here.';
   } catch { $('o-datamsg').textContent = 'That file is not a Letterwise backup.'; }
 };
 $('o-done').onclick = () => $('settings').close();

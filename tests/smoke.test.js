@@ -528,7 +528,7 @@ const visible = (page, sel) => page.isVisible(sel);
           api: 1, name: 'ios',
           storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
           textScale: () => window.__ts,
-          cloud: { name: 'iCloud', available: async () => window.__cloudOn !== false, account: async () => window.__acct || 'acct-1', read: async () => { if (window.__readFails) throw new Error('offline'); return { text: window.__cloud, others: window.__others || [] }; }, write: async (text, o) => { window.__cloud = text; window.__writes++; window.__resolved = (window.__resolved || 0) + (o?.resolveConflicts?.length || 0); }, remove: async () => { if (window.__removeFails) throw new Error('unreachable'); window.__cloud = null; window.__removed++; } }
+          cloud: { name: 'iCloud', available: async () => window.__cloudOn !== false, account: async () => window.__acct || 'acct-1', read: async () => { if (window.__readFails) throw new Error('offline'); return { text: window.__cloud, others: window.__others || [] }; }, write: async (text, o) => { window.__cloud = text; window.__writes++; window.__resolved = (window.__resolved || 0) + (o?.resolveConflicts?.length || 0); }, remove: async () => { window.__removeTries = (window.__removeTries || 0) + 1; if (window.__removeFails) throw new Error('unreachable'); window.__cloud = null; window.__removed++; } }
         };
       });
       await pg.goto(url);
@@ -633,6 +633,19 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(await pg.evaluate(() => window.__cloud), null, 'the pending delete went through first');
       await pg.waitForTimeout(600);
       assert.equal(await pg.evaluate(() => JSON.parse(window.__s['sb.log'] || '[]').length), 0);
+      // a remembered delete belongs to its account: another account's copy is never deleted (round 3: R3-1)
+      const other = JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766500000000, w: 'weird', typed: 'wierd', ok: false, type: 'ie / ei' }], lookups: [] });
+      await pg.evaluate(() => { window.__removeFails = true; window.__cloud = 'acct-2 copy'; });
+      await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
+      await pg.waitForFunction(() => /couldn't be reached/.test(document.getElementById('o-datamsg').textContent));
+      await pg.evaluate(o => { window.__acct = 'acct-3'; window.__cloud = o; document.dispatchEvent(new Event('visibilitychange')); }, other);
+      await pg.waitForFunction(() => !document.getElementById('o-cloud').checked);
+      await pg.check('#o-cloud');
+      const tries = await pg.evaluate(() => window.__removeTries);
+      await pg.evaluate(() => cloudSync(true));
+      assert.equal(await pg.evaluate(() => window.__removeTries), tries, 'no delete attempted in the other account');
+      assert.equal(await pg.evaluate(() => window.__cloud), other, "the other account's copy is kept");
+      await pg.waitForFunction(() => (window.__s['sb.log'] || '').includes('wierd'), null, { timeout: 3000 }); // and used as normal
       await ctx.close();
     });
 

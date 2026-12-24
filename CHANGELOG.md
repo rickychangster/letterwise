@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.3] - 2026-12-24
+
+### Fixed (adversarial review round 3, and the 1.2 Simulator pass)
+- iCloud: a delete remembered after Delete everything belongs to its account, and is never carried out on another iCloud account's copy. If it keeps failing, Settings says so and offers "I deleted it" after deleting the folder in Files. Each step checks the account is still the same before reading.
+- Leaving the app saves straight away when a read worked in the last 5 minutes, so the save doesn't need background time for a read too.
+- Accessibility text sizes: on Progress the figures stack, the calendar and chart labels keep a readable fixed size, the mistake bars sit under their labels, and long words wrap whole with table labels above values. In Settings the letter-spacing slider gets its own row and menus fit. The answer box stays a usable size.
+- Delete everything also clears the last look-up search and its suggestions; its iCloud message doesn't overwrite a later one.
+- Restoring a backup that only marks look-ups as typed back says so.
+
 ## [0.11.2] - 2026-12-24
 
 ### Fixed (adversarial review round 2)

@@ -620,7 +620,11 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.click('#gear');
       await pg.waitForFunction(() => !document.getElementById('o-cloud').checked);
       assert.match(await text(pg, '#o-cloudmsg'), /different iCloud account/);
-      // turning it off offers to delete the copy; turning it on again uses this account
+      // paused for another account: no "Delete the copy there", which couldn't work (round 5: finding 4)
+      assert.equal(await pg.isVisible('#o-clouddel'), false);
+      // turning it on again uses this account; turned off in it, the delete button is offered
+      await pg.check('#o-cloud');
+      await pg.uncheck('#o-cloud');
       assert.equal(await pg.isVisible('#o-clouddel'), true);
       await pg.check('#o-cloud');
       await pg.waitForFunction(() => (window.__s['sb.opts'] || '').includes('"cloudAccount":"acct-2"'), null, { timeout: 3000 });
@@ -666,7 +670,7 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(await pg.evaluate(() => window.__cloud), other, "the other account's copy is kept");
       // it can't tell another account from the same one under a new id, so it waits for the person (round 4: 4b)
       assert.equal(await pg.evaluate(() => JSON.parse(window.__s['sb.log'] || '[]').length), 0, 'not merged while unconfirmed');
-      assert.match(await text(pg, '#o-cloudmsg'), /couldn't finish deleting your earlier iCloud copy/);
+      assert.match(await text(pg, '#o-cloudmsg'), /hasn't yet deleted the copy in the iCloud account you used before/);
       assert.equal(await text(pg, '#o-cloudforget'), 'Continue');
       await pg.click('#o-cloudforget');
       await pg.waitForFunction(() => (window.__s['sb.log'] || '').includes('wierd'), null, { timeout: 3000 }); // then used as normal
@@ -682,6 +686,22 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.waitForTimeout(300);
       assert.equal(await pg.evaluate(() => window.__removeTries), before, "the signed-in account's copy isn't touched");
       assert.equal(await pg.evaluate(() => window.__cloud), other);
+      // using this account after "Continue" doesn't cancel the earlier account's delete (round 5: findings 1, 2)
+      await pg.check('#o-cloud');
+      await pg.waitForFunction(() => /hasn't yet deleted/.test(document.getElementById('o-cloudmsg').textContent));
+      assert.equal(await pg.isVisible('#o-clouddel'), false);
+      await pg.click('#o-cloudforget');
+      await pg.waitForTimeout(300);
+      const pend = () => pg.evaluate(() => JSON.parse(window.__s['sb.opts'] || '{}').cloudDeletePending);
+      assert.deepEqual(await pend(), ['acct-2', 'acct-3'], 'each earlier account still remembered');
+      await pg.evaluate(() => { window.__acct = 'acct-3'; document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.waitForFunction(() => !document.getElementById('o-cloud').checked);
+      const t0 = await pg.evaluate(() => window.__removeTries);
+      await pg.check('#o-cloud');
+      await pg.waitForFunction(n => window.__removeTries === n + 1, t0);
+      await pg.waitForFunction(() => window.__cloud === null);
+      await pg.waitForTimeout(300);
+      assert.deepEqual(await pend(), ['acct-2'], 'cleared only for the account whose copy is gone');
       await ctx.close();
     });
 

@@ -1652,7 +1652,7 @@ $('o-wipeyes').onclick = () => {
   // different account, the copy belongs to the earlier one: it's remembered and deleted when that's back.)
   const hadCloud = can('cloud', 'remove') && (cloudOK || !!opts.cloud) && (!can('cloud', 'account') || !!opts.cloudAccount);
   const otherAcct = hadCloud && can('cloud', 'account') && !!cloudAccountNow && cloudAccountNow !== opts.cloudAccount;
-  const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem, cloudDeletePending: opts.cloudDeletePending};
+  const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem, cloudDeletePending: opts.cloudDeletePending, cloudPendingOK: opts.cloudPendingOK};
   for (const k of KEYS) store.del(k);
   clearTimeout(nextTimer); session = null; current = null;
   loadState(); Object.assign(opts, keep, {intro: 1}); saveOpts();
@@ -1809,42 +1809,55 @@ async function cloudWrite(resolve, ifStamp){
   saveOpts();
   return 'ok';
 }
-// A delete that hasn't gone through yet (Delete everything while iCloud was unreachable). It belongs to the
-// account it was meant for: retried only there, before anything is merged; another account is left alone.
-const pendingHere = () => !!opts.cloudDeletePending && (opts.cloudDeletePending === true || opts.cloudDeletePending === opts.cloudAccount);
-// A delete meant for an account that isn't the one in use now. It may really be another account (leave its copy
-// alone), or the same account under a new id after an iOS update (then its copy must not be merged back). Letterwise
-// can't tell, so it waits for the person: delete the folder in Files if it's the same account, then continue.
-const pendingElsewhere = () => !!opts.cloudDeletePending && !pendingHere();
+// Deletes that haven't gone through yet (Delete everything while iCloud was unreachable, or while it was paused for
+// another account). Each belongs to the account it was meant for ('any' where the shell has no accounts), is
+// retried only there, before anything is merged, and is cleared only when that account's copy is gone.
+const ANY = 'any';
+const pendingList = () => { const p = opts.cloudDeletePending; return Array.isArray(p) ? p.filter(x => typeof x === 'string') : p === true ? [ANY] : typeof p === 'string' && p ? [p] : []; };
+const setPending = list => { opts.cloudDeletePending = [...new Set(list)]; saveOpts(); };
+const pendingHere = () => pendingList().some(x => x === ANY || x === opts.cloudAccount);
+// A delete meant for another account id. It may really be another account (its copy is left alone, and deleted
+// when that account is back), or the same account under a new id after an iOS update (then its copy must not be
+// merged back). Letterwise can't tell, so it asks once per account: delete the folder in Files if it's the same
+// account, then continue. Continuing doesn't cancel the other account's delete.
+const pendingElsewhere = () => pendingList().some(x => x !== ANY && x !== opts.cloudAccount) && !(opts.cloudPendingOK || []).includes(opts.cloudAccount);
 async function cloudPendingDelete(){
   if (!pendingHere()) return true;
   const ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-  if (ok) { opts.cloudDeletePending = false; cloudDelFails = 0; saveOpts(); }
+  if (ok) { setPending(pendingList().filter(x => x !== ANY && x !== opts.cloudAccount)); cloudDelFails = 0; }
   else cloudDelFails++;
   return ok;
 }
 const pendingMsg = () => pendingElsewhere()
-  ? `Delete everything couldn't finish deleting your earlier ${cloudName()} copy. If you're signed in to that same account, delete the Letterwise folder in the Files app first. Then tap "Continue".`
+  ? `Delete everything hasn't yet deleted the copy in the ${cloudName()} account you used before. If you're signed in to that same account now, delete the Letterwise folder in the Files app first. Then tap "Continue". (If it's a different account, that copy will still be deleted when you sign in to it again.)`
   : cloudDelFails >= 2
   ? `Letterwise still can't delete the copy in ${cloudName()}, so it isn't using it. You can delete the Letterwise folder in the Files app, then tap "I deleted it".`
   : `Couldn't delete the copy in ${cloudName()} yet; trying again later.`;
+// Read, merge, and write back if needed. The write only goes ahead if the copy is still the one just read; if it
+// changed in between, read and merge again (twice at most; after that, the next sync tries again).
+async function cloudReadMergeWrite(){
+  for (let i = 0; i < 3; i++) {
+    const r = await cloudReadMerge();
+    if (!r.ok) return;
+    if (!(r.lacking || r.conflicts)) { cloudSaved = cloudSig(); return; }
+    if (await cloudWrite(r.resolve, cloudStamp) !== 'changed') return;
+  }
+}
 function cloudSync(force){
   if (!cloudOK || !opts.cloud || (!force && Date.now() - cloudReadAt < 3e5)) return cloudBusy;
   return cloudQueue(async () => {
     if (!cloudOK || !opts.cloud) return;
     cloudReadAt = Date.now();
     if (!(await cloudSameAccount())) return;
-    if (pendingElsewhere() || !(await cloudPendingDelete())) { cloudErr = pendingMsg(); renderCloud(); return; }
-    const r = await cloudReadMerge();
-    if (r.ok && (r.lacking || r.conflicts)) await cloudWrite(r.resolve);
-    else if (r.ok) cloudSaved = cloudSig();
+    if (!(await cloudPendingDelete()) || pendingElsewhere()) { cloudErr = pendingMsg(); renderCloud(); return; } // this account's own delete first
+    await cloudReadMergeWrite();
     renderCloud();
   });
 }
 function cloudSave(force){
   if (!cloudOK || !opts.cloud) return cloudBusy;
   return cloudQueue(async () => {
-    if (!cloudOK || !opts.cloud || opts.cloudDeletePending) return;
+    if (!cloudOK || !opts.cloud || pendingHere() || pendingElsewhere()) return;
     if (!force && cloudSig() === cloudSaved) return;
     if (!(await cloudSameAccount())) return;
     // Leaving the app: if a read worked in the last 5 minutes, write straight away, but only if the copy is
@@ -1853,25 +1866,23 @@ function cloudSave(force){
       const w = await cloudWrite([], cloudStamp);
       if (w !== 'changed') { renderCloud(); return; }
     }
-    const r = await cloudReadMerge(); // read first, so a save never replaces what another device added
-    if (r.ok && (r.lacking || r.conflicts)) await cloudWrite(r.resolve);
-    else if (r.ok) cloudSaved = cloudSig();
+    await cloudReadMergeWrite(); // read first, so a save never replaces what another device added
     renderCloud();
   });
 }
 // Deletes the copy. Resolves true once it's gone; on failure (with remember) keeps trying before any merge.
 function cloudDelete(remember){
   cloudGen++; cloudSaved = ''; cloudGoodAt = 0; cloudStamp = null;
-  const owner = can('cloud', 'account') ? opts.cloudAccount : true; // whose copy this is
-  if (remember && owner) { opts.cloudDeletePending = owner; saveOpts(); }
+  const owner = can('cloud', 'account') ? opts.cloudAccount : ANY; // whose copy this is
+  if (remember && owner) { setPending([...pendingList(), owner]); opts.cloudPendingOK = []; saveOpts(); }
   let ok = false;
   return cloudQueue(async () => {
-    if (owner !== true) { // only ever delete in the account the copy belongs to
+    if (owner !== ANY) { // only ever delete in the account the copy belongs to
       const acct = String(await safe(() => PLATFORM.cloud.account(), '') || '');
       if (!acct || acct !== owner) return;
     }
     ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-    if (ok) { opts.cloudDeletePending = false; cloudDelFails = 0; opts.cloudAt = 0; saveOpts(); }
+    if (ok) { setPending(pendingList().filter(x => x !== owner && x !== ANY)); cloudDelFails = 0; opts.cloudAt = 0; saveOpts(); }
   }).then(() => ok);
 }
 function renderCloud(){
@@ -1880,7 +1891,8 @@ function renderCloud(){
   $('o-cloud').disabled = !cloudOK;
   $('o-cloudlbl').textContent = `Keep a copy in ${cloudName()}, so your history comes back on a new device`;
   $('o-cloudmsg').textContent = cloudErr || (!opts.cloud ? '' : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
-  $('o-clouddel').hidden = !!opts.cloud || !cloudOK;
+  // Only for the copy in the account signed in now, made by this device.
+  $('o-clouddel').hidden = !!opts.cloud || !cloudOK || (can('cloud', 'account') && (!opts.cloudAccount || cloudAccountNow !== opts.cloudAccount));
   $('o-cloudforget').hidden = !(opts.cloud && (pendingElsewhere() || (pendingHere() && cloudDelFails >= 2)));
   $('o-cloudforget').textContent = pendingElsewhere() ? 'Continue' : 'I deleted it';
 }
@@ -1896,8 +1908,10 @@ $('o-clouddel').onclick = async () => {
   cloudErr = gone ? `The copy in ${cloudName()} was deleted. Your history on this device is kept.` : `Couldn't delete the copy in ${cloudName()} just now. You can also delete the Letterwise folder in the Files app.`;
   renderCloud();
 };
-$('o-cloudforget').onclick = () => { // deleted by hand in the Files app
-  opts.cloudDeletePending = false; cloudDelFails = 0; cloudErr = ''; saveOpts(); renderCloud();
+$('o-cloudforget').onclick = () => {
+  if (pendingElsewhere()) opts.cloudPendingOK = [...(opts.cloudPendingOK || []), opts.cloudAccount]; // this account may go ahead; the other delete stays
+  else setPending(pendingList().filter(x => x !== ANY && x !== opts.cloudAccount)); // deleted by hand in the Files app
+  cloudDelFails = 0; cloudErr = ''; saveOpts(); renderCloud();
   cloudSync(true);
 };
 $('cloudnote-ok').onclick = () => { opts.cloudNoticed = true; saveOpts(); $('cloudnote').hidden = true; };

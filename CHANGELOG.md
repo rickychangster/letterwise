@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-12-24
+
+### Fixed (adversarial review round 5)
+- iCloud: a delete left over from Delete everything is remembered for each account separately. "Continue" in one account, or a delete in another, no longer cancels an earlier account's delete, so its wiped history can't come back. Each account's own delete runs before anything else there.
+- Every write after a read is conditional too: if the copy changed between the read and the write, Letterwise reads and merges again.
+- "Delete the copy there" only shows for the copy in the account signed in now.
+
 ## [0.11.4] - 2026-12-24
 
 ### Fixed (adversarial review round 4)

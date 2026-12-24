@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-24
+
+### Changed
+- New icon in the Harbour Deep look: a white "L" on deep navy, underlined in amber like the app's tricky letters.
+
 ## [0.10.0] - 2026-12-24
 
 ### Changed

@@ -1744,6 +1744,18 @@ async function cloudCheck(){ // is the cloud there, and is it the same account a
     }
   }
   cloudAccountNow = acct;
+  if (cloudOK && (!acct || acct === opts.cloudAccount) && /different .* account/.test(cloudErr)) cloudErr = ''; // back in the copy's account
+  // A delete owed to the account signed in now runs whatever the switch says (Delete everything promised it).
+  const owed = pendingList().filter(x => x === ANY || (acct && x === acct));
+  if (cloudOK && owed.length) cloudQueue(async () => {
+    const now = can('cloud', 'account') ? String(await safe(() => PLATFORM.cloud.account(), '') || '') : '';
+    if (can('cloud', 'account') && now !== acct) return; // changed again meanwhile
+    cloudGen++; cloudGoodAt = 0; cloudStamp = null;
+    const ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
+    if (ok) { setPending(pendingList().filter(x => !owed.includes(x))); cloudDelFails = 0; if (!cloudErr || /delete/i.test(cloudErr)) cloudErr = ''; }
+    else { cloudDelFails++; cloudErr = pendingMsg(); }
+    renderCloud();
+  });
   renderCloud();
 }
 // Inside each step: is iCloud still signed in to the account the copy belongs to? (It can change while
@@ -1874,6 +1886,7 @@ function cloudSave(force){
 function cloudDelete(remember){
   cloudGen++; cloudSaved = ''; cloudGoodAt = 0; cloudStamp = null;
   const owner = can('cloud', 'account') ? opts.cloudAccount : ANY; // whose copy this is
+  const prevOK = opts.cloudPendingOK || [];
   if (remember && owner) { setPending([...pendingList(), owner]); opts.cloudPendingOK = []; saveOpts(); }
   let ok = false;
   return cloudQueue(async () => {
@@ -1882,7 +1895,7 @@ function cloudDelete(remember){
       if (!acct || acct !== owner) return;
     }
     ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-    if (ok) { setPending(pendingList().filter(x => x !== owner && x !== ANY)); cloudDelFails = 0; opts.cloudAt = 0; saveOpts(); }
+    if (ok) { setPending(pendingList().filter(x => x !== owner && x !== ANY)); if (remember) opts.cloudPendingOK = prevOK; cloudDelFails = 0; opts.cloudAt = 0; saveOpts(); }
   }).then(() => ok);
 }
 function renderCloud(){
@@ -1890,7 +1903,8 @@ function renderCloud(){
   $('o-cloud').checked = !!opts.cloud;
   $('o-cloud').disabled = !cloudOK;
   $('o-cloudlbl').textContent = `Keep a copy in ${cloudName()}, so your history comes back on a new device`;
-  $('o-cloudmsg').textContent = cloudErr || (!opts.cloud ? '' : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
+  const owedHere = cloudOK && pendingList().some(x => x === ANY || (cloudAccountNow && x === cloudAccountNow));
+  $('o-cloudmsg').textContent = cloudErr || (owedHere ? `Delete everything still has to delete the copy in ${cloudName()}; Letterwise will keep trying, even with this switched off.` : !opts.cloud ? '' : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
   // Only for the copy in the account signed in now, made by this device.
   $('o-clouddel').hidden = !!opts.cloud || !cloudOK || (can('cloud', 'account') && (!opts.cloudAccount || cloudAccountNow !== opts.cloudAccount));
   $('o-cloudforget').hidden = !(opts.cloud && (pendingElsewhere() || (pendingHere() && cloudDelFails >= 2)));

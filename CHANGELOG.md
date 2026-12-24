@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-24
+
+### Fixed (adversarial review round 6)
+- iCloud: a delete owed from Delete everything runs as soon as its account is signed in, even with the iCloud switch off, and Settings says it's still owed. A wiped history can no longer survive in iCloud because the switch was turned off.
+- A Delete everything whose iCloud delete succeeds at once no longer brings back the "Continue" question.
+- The "different account" note clears when you're back in the copy's account.
+
 ## [0.11.5] - 2026-12-24
 
 ### Fixed (adversarial review round 5)

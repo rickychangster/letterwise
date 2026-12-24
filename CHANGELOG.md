@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [0.11.8] - 2026-12-24
 
 ### Fixed
+- A word shared from another app that isn't a real word (usually a misspelling: people share the words they can't spell) is no longer saved as a look-up, where it was shown, offered by Find and practised as the right spelling. Look up opens with the closest real words instead. Look-ups saved that way before are no longer offered by Find.
 - After the microphone was refused, the microphone button stayed off until Letterwise restarted, even once it was allowed in the phone's settings. It now stays usable: the next tap asks again.
 
 ### Changed

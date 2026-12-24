@@ -1345,11 +1345,15 @@ function soundKey(s){
 }
 function lev(a, b){ const d = Array.from({length:a.length+1}, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[a.length][b.length]; }
 let DICT = null, DLIST = null, DKEYS = null;
-fetch('dict.json').then(r => r.json()).then(a => { DLIST = a; DICT = new Set(a); DKEYS = a.map(soundKey); }).catch(() => {});
+const dictReady = fetch('dict.json').then(r => r.json()).then(a => { DLIST = a; DICT = new Set(a); DKEYS = a.map(soundKey); }).catch(() => {});
+// A real word: in the dictionary or the word list. Unknown (true) while the dictionary isn't loaded.
+const knownWord = w => !DICT || DICT.has(w.toLowerCase()) || WORDS.some(x => x.toLowerCase() === w.toLowerCase());
 function suggest(qs){
   const k = soundKey(qs), nq = norm(qs), casing = new Map(pool().map(w => [w.toLowerCase(), w]));
   const cands = DLIST ? DLIST.map((w, i) => [w, DKEYS[i], i]) : pool().map(w => [w.toLowerCase(), soundKey(w), 5000]);
-  for (const w of pool()) if (!DICT?.has(w.toLowerCase())) cands.push([w.toLowerCase(), soundKey(w), 5000]);
+  // List words missing from the dictionary still count; look-ups that aren't real words (a misspelling shared
+  // from another app by an older version) are never offered as the spelling.
+  for (const w of pool()) if (!DICT?.has(w.toLowerCase()) && (!DICT || WORDS.includes(w))) cands.push([w.toLowerCase(), soundKey(w), 5000]);
   const scored = [];
   for (const [w, sk, rank] of cands) {
     if (Math.abs(w.length - nq.length) > 5) continue;
@@ -2032,12 +2036,15 @@ document.addEventListener('keydown', e => {
 $('l-quick').onchange = () => setLookMode('quick');
 $('l-learn').onchange = () => setLookMode('learn');
 $('l-mic').onclick = micClick;
-$('l-gform').onsubmit = e => {
-  e.preventDefault(); const qs = $('l-guess').value.trim(); if (!qs) return;
+function findSpelling(qs, note){
   const s = suggest(qs);
-  $('l-sugg').innerHTML = `<span class="msg" style="width:100%;text-align:center">Did you mean:</span>` + s.map(w => `<button class="quiet" data-sugg="${esc(w)}">${esc(w)}</button>`).join('');
+  $('l-sugg').innerHTML = (note ? `<span class="msg" style="width:100%;text-align:center">${esc(note)}</span>` : '') + `<span class="msg" style="width:100%;text-align:center">Did you mean:</span>` + s.map(w => `<button class="quiet" data-sugg="${esc(w)}">${esc(w)}</button>`).join('');
   $('l-sugg').querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => showLookup([b.dataset.sugg]));
   if (!DLIST) $('l-sugg').insertAdjacentHTML('beforeend', '<span class="msg" style="width:100%">Full dictionary still loading: only list words searched.</span>');
+}
+$('l-gform').onsubmit = e => {
+  e.preventDefault(); const qs = $('l-guess').value.trim(); if (!qs) return;
+  findSpelling(qs);
 };
 $('l-form').onsubmit = e => {
   e.preventDefault(); if (!current) return;
@@ -2147,9 +2154,25 @@ function takeActions(){
   if (!can('actions', 'take')) return actionChain;
   return actionChain = actionChain.then(async () => {
     if (document.hidden) return; // taken again when the app comes to the front (the microphone can't start in the background)
-    const list = await safe(() => PLATFORM.actions.take(), []);
+    const list = (await safe(() => PLATFORM.actions.take(), [])) || [];
+    // Shared words are checked against the dictionary, so wait for it (briefly) if one is in this batch.
+    if (Array.isArray(list) && list.some(a => a?.type === 'shared')) await Promise.race([dictReady, new Promise(r => setTimeout(r, 5000))]);
+    unknownShared = [];
     for (const a of Array.isArray(list) ? list.slice(0, 200) : []) { try { runAction(a); } catch (e) { console.warn('Letterwise action:', e); } }
+    if (unknownShared.length) offerShared(unknownShared);
   });
+}
+// Words shared from another app that aren't real words (a misspelling, usually: people share the words they
+// can't spell). They're not added to the look-ups, where they'd be shown and practised as the right spelling;
+// Look up offers the closest real words instead.
+let unknownShared = [];
+function offerShared(words){
+  if ($('intro').open) return;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  showTab('lookup');
+  const first = words[0], more = words.slice(1);
+  $('l-guess').value = first;
+  findSpelling(first, `Shared from another app: "${first}" isn't in Letterwise's word list, so it wasn't added.${more.length ? ` Also not added: ${more.join(', ')}.` : ''} Pick the spelling you meant:`);
 }
 function runAction(a){
   if (!a || typeof a !== 'object') return;
@@ -2166,6 +2189,7 @@ function runAction(a){
   }
   if (a.type === 'looked-up' || a.type === 'shared') { // spelled by Siri, or sent from another app: add it to the history (and so to practice)
     if (!word) return;
+    if (a.type === 'shared' && !knownWord(word)) { if (!unknownShared.includes(word)) unknownShared.push(word); return; }
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
     const mode = a.type === 'shared' ? 'shared' : 'siri';
     if (lookups.some(l => l.t === t && l.w === word)) return; // handed over twice (the share extension and the app are separate processes)

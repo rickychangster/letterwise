@@ -852,6 +852,14 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.waitForFunction(() => (window.__s['sb.lookups'] || '').includes('liaison'));
       const saved = await pg.evaluate(() => JSON.parse(window.__s['sb.lookups']));
       assert.deepEqual(saved.map(l => [l.w, l.mode, l.ok]), [['Rhythm', 'siri', false], ['liaison', 'shared', false]], 'a Siri look-up and a shared word saved; junk ignored');
+      // a shared misspelling isn't saved as a look-up: Look up offers the real spelling instead
+      await pg.click('#tab-progress');
+      await pg.evaluate(() => { window.__queue.push({ type: 'shared', word: 'definately', t: Date.now() - 1000 }, { type: 'shared', word: 'seperate', t: Date.now() - 900 }); window.__ping(); });
+      await pg.waitForFunction(() => /definately" isn't in Letterwise's word list/.test(document.getElementById('l-sugg').textContent));
+      assert.equal(await pg.isVisible('#lookup'), true, 'Look up opens');
+      assert.match(await text(pg, '#l-sugg'), /Also not added: seperate/);
+      assert.ok((await pg.$$eval('#l-sugg [data-sugg]', b => b.map(x => x.textContent))).includes('definitely'), 'the real spelling is offered');
+      assert.equal(await pg.evaluate(() => (window.__s['sb.lookups'] || '').includes('definately')), false, 'not saved');
       // a look-up action shows the word
       await pg.evaluate(() => { window.__queue.push({ type: 'lookup', word: 'how do you spell necessary' }); window.__ping(); });
       await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'necessary');
@@ -873,6 +881,13 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => { window.__queue.push({ type: 'practice' }); window.__ping(); });
       await pg.waitForTimeout(100);
       assert.equal(await text(pg, '#p-count'), first);
+      // a misspelling already in the history (as an older version saved shared words) is never suggested by Find
+      await pg.evaluate(() => { window.__queue.push({ type: 'looked-up', word: 'definately', t: Date.now() - 5000 }); window.__ping(); });
+      await pg.waitForFunction(() => (window.__s['sb.lookups'] || '').includes('definately'));
+      await pg.click('#tab-lookup');
+      await pg.fill('#l-guess', 'definately'); await pg.press('#l-guess', 'Enter');
+      const offered = await pg.$$eval('#l-sugg [data-sugg]', b => b.map(x => x.textContent));
+      assert.ok(offered.includes('definitely') && !offered.includes('definately'), `Find offers ${offered}`);
       await ctx.close();
     });
 

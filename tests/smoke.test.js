@@ -697,9 +697,9 @@ const visible = (page, sel) => page.isVisible(sel);
       const t0 = await pg.evaluate(() => window.__removeTries);
       await pg.evaluate(() => { window.__acct = 'acct-3'; document.dispatchEvent(new Event('visibilitychange')); });
       await pg.waitForFunction(n => window.__removeTries === n + 1, t0); // owed delete runs as soon as the account is back
-      await pg.waitForFunction(() => !document.getElementById('o-cloud').checked);
-      await pg.check('#o-cloud');
       await pg.waitForFunction(() => window.__cloud === null);
+      await pg.waitForFunction(() => !document.getElementById('o-cloud').checked);
+      await pg.check('#o-cloud'); // (this device's history is then saved to this account again, as it should be)
       await pg.waitForTimeout(300);
       assert.deepEqual(await pend(), ['acct-2'], 'cleared only for the account whose copy is gone');
       // a delete owed to an account runs when it's signed in again, even with the switch off (round 6: finding 1)

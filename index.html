@@ -563,7 +563,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.11.6";
+const VERSION = "0.11.7";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 
@@ -1652,7 +1652,7 @@ $('o-wipeyes').onclick = () => {
   // different account, the copy belongs to the earlier one: it's remembered and deleted when that's back.)
   const hadCloud = can('cloud', 'remove') && (cloudOK || !!opts.cloud) && (!can('cloud', 'account') || !!opts.cloudAccount);
   const otherAcct = hadCloud && can('cloud', 'account') && !!cloudAccountNow && cloudAccountNow !== opts.cloudAccount;
-  const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem, cloudDeletePending: opts.cloudDeletePending, cloudPendingOK: opts.cloudPendingOK};
+  const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem, cloudDeletePending: opts.cloudDeletePending, cloudPendingOK: opts.cloudPendingOK, cloudPendingOKPrev: opts.cloudPendingOKPrev};
   for (const k of KEYS) store.del(k);
   clearTimeout(nextTimer); session = null; current = null;
   loadState(); Object.assign(opts, keep, {intro: 1}); saveOpts();
@@ -1747,13 +1747,13 @@ async function cloudCheck(){ // is the cloud there, and is it the same account a
   if (cloudOK && (!acct || acct === opts.cloudAccount) && /different .* account/.test(cloudErr)) cloudErr = ''; // back in the copy's account
   // A delete owed to the account signed in now runs whatever the switch says (Delete everything promised it).
   const owed = pendingList().filter(x => x === ANY || (acct && x === acct));
-  if (cloudOK && owed.length) cloudQueue(async () => {
+  if (cloudOK && owed.length && !opts.cloud) cloudQueue(async () => { // with the switch on, cloudSync does this first
     const now = can('cloud', 'account') ? String(await safe(() => PLATFORM.cloud.account(), '') || '') : '';
     if (can('cloud', 'account') && now !== acct) return; // changed again meanwhile
     cloudGen++; cloudGoodAt = 0; cloudStamp = null;
     const ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-    if (ok) { setPending(pendingList().filter(x => !owed.includes(x))); cloudDelFails = 0; if (!cloudErr || /delete/i.test(cloudErr)) cloudErr = ''; }
-    else { cloudDelFails++; cloudErr = pendingMsg(); }
+    if (ok) { setPending(pendingList().filter(x => !owed.includes(x))); cloudDelFails = 0; if (!cloudErr || /delete/i.test(cloudErr)) cloudErr = ''; pendingDone(); }
+    else cloudErr = `Couldn't delete the copy in ${cloudName()} yet; Letterwise will keep trying. You can also delete the Letterwise folder in the Files app.`;
     renderCloud();
   });
   renderCloud();
@@ -1833,10 +1833,16 @@ const pendingHere = () => pendingList().some(x => x === ANY || x === opts.cloudA
 // merged back). Letterwise can't tell, so it asks once per account: delete the folder in Files if it's the same
 // account, then continue. Continuing doesn't cancel the other account's delete.
 const pendingElsewhere = () => pendingList().some(x => x !== ANY && x !== opts.cloudAccount) && !(opts.cloudPendingOK || []).includes(opts.cloudAccount);
+// A remembered delete went through later: restore any "Continue" answer it had reset, and update the
+// Delete everything message if it's still on screen.
+function pendingDone(){
+  if (opts.cloudPendingOKPrev) { opts.cloudPendingOK = opts.cloudPendingOKPrev; delete opts.cloudPendingOKPrev; saveOpts(); }
+  if (/couldn't be reached/.test($('o-datamsg').textContent)) $('o-datamsg').textContent = `Everything on this device and its copy in ${cloudName()} was deleted.`;
+}
 async function cloudPendingDelete(){
   if (!pendingHere()) return true;
   const ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-  if (ok) { setPending(pendingList().filter(x => x !== ANY && x !== opts.cloudAccount)); cloudDelFails = 0; }
+  if (ok) { setPending(pendingList().filter(x => x !== ANY && x !== opts.cloudAccount)); cloudDelFails = 0; pendingDone(); }
   else cloudDelFails++;
   return ok;
 }
@@ -1887,7 +1893,7 @@ function cloudDelete(remember){
   cloudGen++; cloudSaved = ''; cloudGoodAt = 0; cloudStamp = null;
   const owner = can('cloud', 'account') ? opts.cloudAccount : ANY; // whose copy this is
   const prevOK = opts.cloudPendingOK || [];
-  if (remember && owner) { setPending([...pendingList(), owner]); opts.cloudPendingOK = []; saveOpts(); }
+  if (remember && owner) { setPending([...pendingList(), owner]); if (prevOK.length) opts.cloudPendingOKPrev = prevOK; opts.cloudPendingOK = []; saveOpts(); }
   let ok = false;
   return cloudQueue(async () => {
     if (owner !== ANY) { // only ever delete in the account the copy belongs to
@@ -1895,7 +1901,7 @@ function cloudDelete(remember){
       if (!acct || acct !== owner) return;
     }
     ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
-    if (ok) { setPending(pendingList().filter(x => x !== owner && x !== ANY)); if (remember) opts.cloudPendingOK = prevOK; cloudDelFails = 0; opts.cloudAt = 0; saveOpts(); }
+    if (ok) { setPending(pendingList().filter(x => x !== owner && x !== ANY)); if (remember) { opts.cloudPendingOK = prevOK; delete opts.cloudPendingOKPrev; } cloudDelFails = 0; opts.cloudAt = 0; saveOpts(); }
   }).then(() => ok);
 }
 function renderCloud(){

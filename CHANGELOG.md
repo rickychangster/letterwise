@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.7] - 2026-12-24
+
+### Fixed (adversarial review round 7: minor)
+- iCloud messages: with the switch off, a delete that keeps failing no longer points to a hidden button; a single failure isn't counted twice; a "Continue" answer is restored when a delayed delete goes through; and the Delete everything message updates once the iCloud copy is deleted later.
+
 ## [0.11.6] - 2026-12-24
 
 ### Fixed (adversarial review round 6)

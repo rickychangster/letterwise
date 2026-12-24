@@ -21,7 +21,7 @@
   --primary:light-dark(#1F4E6E,#94C2E2);--onprimary:light-dark(#FFFFFF,#0A1B27);--accent:light-dark(#2A7C80,#83CDD0);
   --ok:light-dark(#1B5A5C,#94D9D9);--oksoft:light-dark(#DDEFEE,#12302F);--miss:light-dark(#874614,#F3C38F);--misssoft:light-dark(#FBE9DA,#382717);--tricky:light-dark(#B26F31,#E59C5E);
   --h0:light-dark(#E1E9F0,#182733);--h1:light-dark(#B7D3E6,#1C4A66);--h2:light-dark(#6FA6C9,#2F6E95);--h3:light-dark(#2F6E95,#6FA6C9);--h4:light-dark(#1F4E6E,#B7D3E6);
-  --head:'Lexend Deca',system-ui,sans-serif;--read:'Lexend Deca',system-ui,sans-serif;--ls:.04em;--scale:1;--r:16px}
+  --field:light-dark(#758799,#5E7488);--head:'Lexend Deca',system-ui,sans-serif;--read:'Lexend Deca',system-ui,sans-serif;--ls:.04em;--scale:1;--r:16px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{font-size:calc(17px * var(--scale))}
@@ -35,7 +35,8 @@ button.sel{border-color:var(--primary);background:var(--soft)}
 button.link{border:0;padding:0 4px;min-height:32px;background:none;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
-input,select{min-height:44px;font-size:max(16px,1rem);padding:0 14px;border:1.5px solid var(--line);background:var(--surface);border-radius:14px}
+input,select{min-height:44px;font-size:max(16px,1rem);padding:0 14px;border:1.5px solid var(--field);background:var(--surface);border-radius:14px}
+::placeholder{color:var(--grey);opacity:1} /* field borders and placeholders meet 3:1 and 4.5:1 */
 a{color:inherit}
 [hidden]{display:none!important}
 .wrap{max-width:1240px;margin:0 auto;padding:0 20px}
@@ -93,7 +94,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 .hintview{text-align:center}
 .blanks{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:12px}
 .blanks span{width:min(1.9em,calc((var(--fit,680px) - 6px * var(--n,8)) / var(--n,8)));height:2.3em;border-bottom:3px solid var(--grey);display:grid;place-items:end center;font-weight:700;font-size:1.3rem;padding-bottom:2px}
-.answer{display:block;width:100%;text-align:center;font-weight:700;font-size:clamp(1.75rem,6vw,3rem);min-height:84px;border:2px solid var(--line);border-radius:20px;padding:0 12px;letter-spacing:var(--ls);background:var(--surface)}
+.answer{display:block;width:100%;text-align:center;font-weight:700;font-size:clamp(1.75rem,6vw,3rem);min-height:84px;border:2px solid var(--field);border-radius:20px;padding:0 12px;letter-spacing:var(--ls);background:var(--surface)}
 .answer:focus-visible{outline:3px solid var(--primary);outline-offset:0}
 #p-askbox .lbl{text-align:center}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:12px 0}
@@ -178,7 +179,7 @@ dialog{border:1px solid var(--line);border-radius:24px;background:var(--surface)
 dialog:modal{inset-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px)}
 /* phones with a notch or Dynamic Island: page content scrolls under an opaque strip, not under the clock */
 #statusbar{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30;pointer-events:none;will-change:transform}
-#o-remindmsg:empty,#o-datamsg:empty,#o-supportmsg:empty{display:none}
+#o-remindmsg:empty,#o-datamsg:empty,#o-supportmsg:empty,#o-cloudmsg:empty{display:none}
 dialog::backdrop{background:rgb(0 0 0 / .45)}
 .dlg{padding:22px clamp(16px,4vw,28px) 20px}
 .dlg h2{font-size:1.8rem}
@@ -205,7 +206,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   main.wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
   .card{border-radius:20px;padding-inline:16px;--fit:calc(100vw - 80px)}
 }
-@media(max-width:480px){#save-text{display:none}}
+@media(max-width:480px){#save-text{display:none}#p-go{flex:1 1 100%;min-height:52px}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #tabs{display:none}}
 @media(max-width:700px){button,input{scroll-margin-bottom:96px}.speak{width:84px;height:84px}}
 @media(max-width:600px){table{font-size:.82rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
@@ -454,6 +455,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <h3>Reading</h3>
     <label>Font<select id="o-font"><option value="standard">Standard (Lexend Deca)</option><option value="atkinson">Atkinson Hyperlegible (letters easy to tell apart)</option></select></label>
     <label>Letter spacing for words<span class="range"><input type="range" id="o-ls" min="0" max="0.24" step="0.04"><span class="sample" id="o-sample">necessary</span></span></label>
+    <label class="check" id="o-sysbox" hidden><input type="checkbox" id="o-system"> Follow my device's text size too</label>
     <label>Text size<select id="o-scale"><option value="1">Normal</option><option value="1.15">Larger</option><option value="1.3">Largest</option></select></label>
     <h3>Sounds</h3>
     <label class="check"><input type="checkbox" id="o-sounds"> Play a quiet sound for right and wrong answers</label>
@@ -476,6 +478,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     </div>
     <h3>Your data</h3>
     <p class="msg" id="o-datatext">Download a backup of your practice and look-up history, or restore one. Restoring adds to what's here; nothing is deleted.</p>
+    <div id="o-cloudbox" hidden><label class="check"><input type="checkbox" id="o-cloud"> <span id="o-cloudlbl">Keep a copy in the cloud</span></label><p class="msg" id="o-cloudmsg" aria-live="polite"></p></div>
     <div class="row"><button class="quiet" id="o-backup">Download a backup</button><button class="quiet" id="o-restorebtn">Restore from a backup</button><input type="file" id="o-restore" class="vh" tabindex="-1" aria-hidden="true" accept=".json,application/json"></div>
     <div class="row"><button class="quiet" id="o-wipe">Delete everything on this device</button></div>
     <div id="o-wipeconfirm" class="note" hidden>
@@ -638,7 +641,7 @@ const ICON = {
 };
 
 /* ---------- state ---------- */
-const DEFAULT_OPTS = {voice:'device', voiceId:'', rate:1, font:'standard', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0};
+const DEFAULT_OPTS = {voice:'device', voiceId:'', rate:1, followSystem:true, cloud:true, font:'standard', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0};
 let sheetId = DEFAULT_SHEET;
 let log = [];      // {t,w,typed,ok,type,hints}
 let lookups = [];  // {t,w,ok,mode}
@@ -657,7 +660,7 @@ function loadState(){
   const o = store.get('opts', {});
   opts = Object.assign({...DEFAULT_OPTS}, o && typeof o === 'object' ? o : {});
   if (typeof opts.voiceId !== 'string') opts.voiceId = '';
-  if (!FONTS[opts.font]) opts.font = 'standard'; // Archivo and Lexend (before 0.10) became the standard Lexend Deca
+  if (!FONTS[opts.font]) opts.font = 'standard'; // fonts offered before 0.10 became the standard Lexend Deca
   save.last = +store.get('lastSave', 0) || 0;
 }
 const where = () => PLATFORM ? 'on this device' : 'in this browser on this device';
@@ -673,7 +676,15 @@ function applyLook(){
   }
   r.setProperty('--read', FONTS[opts.font] || FONTS.standard);
   r.setProperty('--ls', `${+opts.ls || 0}em`); r.setProperty('--lsn', String(+opts.ls || 0));
-  r.setProperty('--scale', String(+opts.scale || 1));
+  r.setProperty('--scale', String(Math.min(2.4, Math.max(0.8, (+opts.scale || 1) * (opts.followSystem ? systemScale : 1)))));
+}
+// The device's own text size (iPhone: Settings → Accessibility → Display & Text Size), relative to its default.
+let systemScale = 1;
+async function readSystemScale(){
+  if (!can('textScale')) return;
+  const s = +(await safe(() => PLATFORM.textScale(), 1));
+  const next = Number.isFinite(s) && s > 0 ? Math.min(3.2, Math.max(0.7, s)) : 1;
+  if (next !== systemScale) { systemScale = next; applyLook(); }
 }
 
 /* ---------- sounds ---------- */
@@ -1540,7 +1551,7 @@ function syncSettings(){
   $('o-ls').value = String(opts.ls); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
 }
 $('o-sheetbox').hidden = !CAN_SHEET;
-$('gear').onclick = () => { settleLookup(); loadVoices(); syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
+$('gear').onclick = () => { settleLookup(); loadVoices(); renderCloud(); $('o-sysbox').hidden = !can('textScale'); $('o-system').checked = !!opts.followSystem; syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
 
 /* ---------- native-only settings: haptics and daily reminder ---------- */
 async function renderNative(){
@@ -1615,7 +1626,8 @@ $('o-wipe').onclick = () => {
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
 $('o-wipeyes').onclick = () => {
   for (const k of KEYS) store.del(k);
-  const wiped = can('wipe') ? safe(() => PLATFORM.wipe()) : Promise.resolve(); // native extras, such as a scheduled reminder
+  const wiped = Promise.all([can('wipe') ? safe(() => PLATFORM.wipe()) : null, cloudOK ? safe(() => PLATFORM.cloud.remove()) : null]); // native extras (a scheduled reminder), and the cloud copy, which would otherwise come straight back
+  cloudSaved = ''; cloudReadAt = Date.now();
   clearTimeout(nextTimer); session = null; current = null;
   loadState(); opts.intro = 1; saveOpts();
   if (sheetId) store.set('sheet', sheetId);
@@ -1626,7 +1638,7 @@ $('o-wipeyes').onclick = () => {
   $('o-datamsg').textContent = 'Everything on this device was deleted.';
   $('o-wipe').focus();
   $('o-remindmsg').textContent = '';
-  wiped.then(() => { syncSettings(); renderNative(); renderSupport(); });
+  wiped.then(() => { syncSettings(); renderNative(); renderSupport(); renderCloud(); });
 };
 
 /* ---------- installable app (public site only) ---------- */
@@ -1654,9 +1666,61 @@ function renderInstall(){
 $('o-install').onclick = async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; renderInstall(); };
 
 /* ---------- backup and restore ---------- */
+const backupJSON = () => JSON.stringify({app: 'letterwise', version: 1, saved: stamp(new Date()), log, lookups}, null, 1);
+// Adds what a backup has that this device doesn't (nothing is removed or changed). Throws on a file that isn't a backup.
+function mergeBackup(d){
+  if (d?.app !== 'letterwise' || !Array.isArray(d.log) || !Array.isArray(d.lookups)) throw new Error('not a Letterwise backup');
+  const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length < 60;
+  const pk = r => `${r.t}|${r.w}|${r.typed ?? ''}`, lk = r => `${r.t}|${r.w}`;
+  const haveP = new Set(log.map(pk)), haveL = new Set(lookups.map(lk));
+  const addP = d.log.filter(valid).filter(r => !haveP.has(pk(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...(r.from === 'reminder' ? {from: 'reminder'} : {})}));
+  const addL = d.lookups.filter(valid).filter(r => !haveL.has(lk(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri', 'shared'].includes(r.mode) ? r.mode : 'learn'}));
+  log.push(...addP); lookups.push(...addL);
+  if (addP.length) { log.sort((a, b) => a.t - b.t); store.set('log', log); }
+  if (addL.length) { lookups.sort((a, b) => a.t - b.t); store.set('lookups', lookups); }
+  return {addP, addL};
+}
+
+/* ---------- cloud copy (iPhone: iCloud Drive) ---------- */
+// With the shell's cloud storage on, Letterwise keeps one backup file there: it adds in anything new from it at
+// start-up and on returning to the app (another device may have written it), and saves when leaving the app.
+const cloudName = () => (can('cloud') && typeof PLATFORM.cloud.name === 'string' && PLATFORM.cloud.name) || 'the cloud';
+let cloudOK = false, cloudSaved = '', cloudBusy = Promise.resolve(), cloudReadAt = 0;
+const cloudSig = () => `${log.length}|${lookups.length}|${log.at(-1)?.t ?? 0}|${lookups.at(-1)?.t ?? 0}`;
+function cloudSync(force){
+  if (!cloudOK || !opts.cloud || (!force && Date.now() - cloudReadAt < 3e5)) return cloudBusy;
+  return cloudBusy = cloudBusy.then(async () => {
+    cloudReadAt = Date.now();
+    const text = await safe(() => PLATFORM.cloud.read(), null);
+    if (text) {
+      try { const {addP, addL} = mergeBackup(JSON.parse(text)); if (addP.length || addL.length) renderAll(); }
+      catch (e) { console.warn('Letterwise: the cloud copy is not a backup', e); }
+    }
+    await cloudSave(true, true);
+  });
+}
+async function cloudSave(force, chained){
+  if (!cloudOK || !opts.cloud) return;
+  const go = async () => {
+    const sig = cloudSig();
+    if (!force && sig === cloudSaved) return;
+    const ok = await safe(() => PLATFORM.cloud.write(backupJSON()).then(() => true), false);
+    if (ok) { cloudSaved = sig; opts.cloudAt = Date.now(); saveOpts(); }
+    renderCloud();
+  };
+  return chained ? go() : (cloudBusy = cloudBusy.then(go));
+}
+function renderCloud(){
+  $('o-cloudbox').hidden = !cloudOK;
+  $('o-cloud').checked = !!opts.cloud;
+  $('o-cloudlbl').textContent = `Keep a copy in ${cloudName()}, so your history comes back on a new device`;
+  $('o-cloudmsg').textContent = !opts.cloud ? '' : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`;
+}
+$('o-cloud').onchange = () => { opts.cloud = $('o-cloud').checked; saveOpts(); renderCloud(); if (opts.cloud) cloudSync(true); };
+
 $('o-backup').onclick = async () => {
   const d = new Date(), name = `Letterwise backup ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
-  const ok = await saveFile(name, JSON.stringify({app: 'letterwise', version: 1, saved: stamp(d), log, lookups}, null, 1));
+  const ok = await saveFile(name, backupJSON());
   $('o-datamsg').textContent = ok ? `Saved ${plural(log.length, 'answer')} and ${plural(lookups.length, 'look-up')}.` : 'The backup was not saved.';
 };
 $('o-restorebtn').onclick = () => $('o-restore').click();
@@ -1664,14 +1728,7 @@ $('o-restore').onchange = async e => {
   const f = e.target.files?.[0]; e.target.value = '';
   if (!f) return;
   try {
-    const d = JSON.parse(await f.text());
-    if (d?.app !== 'letterwise' || !Array.isArray(d.log) || !Array.isArray(d.lookups)) throw new Error('not a Letterwise backup');
-    const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length < 60;
-    const pk = r => `${r.t}|${r.w}|${r.typed ?? ''}`, lk = r => `${r.t}|${r.w}`;
-    const haveP = new Set(log.map(pk)), haveL = new Set(lookups.map(lk));
-    const addP = d.log.filter(valid).filter(r => !haveP.has(pk(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0}));
-    const addL = d.lookups.filter(valid).filter(r => !haveL.has(lk(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri'].includes(r.mode) ? r.mode : 'learn'}));
-    log.push(...addP); lookups.push(...addL);
+    const {addP, addL} = mergeBackup(JSON.parse(await f.text()));
     store.set('log', log); store.set('lookups', lookups);
     for (const r of addP) {
       queue('Practice', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, r.hints ? `practice, ${plural(r.hints, 'hint')}` : 'practice'], r.t);
@@ -1679,6 +1736,7 @@ $('o-restore').onchange = async e => {
     }
     for (const r of addL) queue('Lookups', [txt(stamp(new Date(r.t))), txt(r.w), r.ok ? 'Yes' : r.mode === 'quick' ? 'Quick' : 'No'], r.t);
     renderAll();
+    cloudSave(true);
     $('o-datamsg').textContent = addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : 'Nothing new in that backup: everything in it is already here.';
   } catch { $('o-datamsg').textContent = 'That file is not a Letterwise backup.'; }
 };
@@ -1688,6 +1746,7 @@ $('o-which').onchange = () => { opts.voiceId = $('o-which').value; saveOpts(); p
 $('o-rate').onchange = () => { opts.rate = +$('o-rate').value; saveOpts(); };
 $('o-test').onclick = () => sayText('necessary');
 $('o-font').onchange = () => { opts.font = $('o-font').value; saveOpts(); applyLook(); };
+$('o-system').onchange = () => { opts.followSystem = $('o-system').checked; saveOpts(); applyLook(); };
 $('o-ls').oninput = () => { opts.ls = +$('o-ls').value; saveOpts(); applyLook(); };
 $('o-scale').onchange = () => { opts.scale = +$('o-scale').value; saveOpts(); applyLook(); };
 $('o-sounds').onchange = () => { opts.sounds = $('o-sounds').checked; saveOpts(); beep(true); };
@@ -1885,11 +1944,12 @@ function runAction(a){
     renderAll();
     return;
   }
-  if (a.type === 'looked-up') { // spelled by Siri without opening the app: add it to the history
+  if (a.type === 'looked-up' || a.type === 'shared') { // spelled by Siri, or sent from another app: add it to the history (and so to practice)
     if (!word) return;
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
-    lookups.push({t, w: word, ok: false, mode: 'siri'}); store.set('lookups', lookups);
-    queue('Lookups', [txt(stamp(new Date(t))), txt(word), 'Siri'], t);
+    const mode = a.type === 'shared' ? 'shared' : 'siri';
+    lookups.push({t, w: word, ok: false, mode}); store.set('lookups', lookups);
+    queue('Lookups', [txt(stamp(new Date(t))), txt(word), mode === 'shared' ? 'Shared' : 'Siri'], t);
     renderRecent(); renderSide();
     return;
   }
@@ -1933,6 +1993,17 @@ async function start(){
     if (can('actions', 'onPending')) safe(() => PLATFORM.actions.onPending(() => { takeActions(); }));
     document.addEventListener('visibilitychange', () => { if (!document.hidden) takeActions(); });
     takeActions();
+  }
+  // Device text size, now and whenever the app comes back to the front (it may have been changed meanwhile).
+  readSystemScale();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) readSystemScale(); });
+  // Cloud copy: add in what another device saved, then keep it up to date.
+  if (can('cloud', 'read') && can('cloud', 'write') && can('cloud', 'remove')) {
+    cloudOK = !!(await safe(() => can('cloud', 'available') ? PLATFORM.cloud.available() : true, false));
+    if (cloudOK) {
+      actionChain.then(() => cloudSync(true));
+      document.addEventListener('visibilitychange', () => { if (document.hidden) cloudSave(false); else cloudSync(false); });
+    }
   }
   // Keep the reminder's questions fresh: after start-up (once waiting answers are recorded),
   // and when leaving the app, at most every 10 minutes.

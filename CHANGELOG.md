@@ -4,6 +4,18 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+### Added
+- Follow the device's text size: in the iPhone app, Letterwise's text grows with the iPhone's own text size (multiplied with Settings → Text size, up to 2.4 times). A Settings switch turns it off. Adapter `textScale`.
+- A copy in iCloud: in the iPhone app, Letterwise keeps one backup in your own iCloud Drive and adds in anything new from it, so your history comes back on a new iPhone. On by default when iCloud Drive is available; a Settings switch turns it off; Delete everything removes it too. Adapter `cloud`.
+- Words sent from another app (a share sheet) join your look-ups and practice. Adapter action `shared`.
+- Support page: an email address, letterwise@rickychang.com, as well as GitHub issues.
+
+### Fixed
+- Text-field borders and placeholder text now meet contrast guidelines (3:1 and 4.5:1); the placeholder used the browser's pale grey.
+- On small phones, Start practice is a full-width button of its own instead of wrapping under "Words this round".
+
 ## [0.10.2] - 2026-12-24
 
 ### Fixed

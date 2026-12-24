@@ -513,6 +513,55 @@ const visible = (page, sel) => page.isVisible(sel);
       await ctx.close();
     });
 
+    await check('device text size and the iCloud copy: merged in, saved back, removed on Delete everything', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'rhythm', typed: 'rythm', ok: false, type: 'Silent / missing letter' }]));
+        const s = window.__s = {};
+        // a backup another iPhone saved to iCloud: one answer this one doesn't have, one it does
+        window.__cloud = JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766000000000, w: 'rhythm', typed: 'rythm', ok: false, type: 'Silent / missing letter' }, { t: 1766100000000, w: 'separate', typed: 'seperate', ok: false, type: 'Vowel sounds', from: 'reminder' }], lookups: [{ t: 1766100005000, w: 'liaison', ok: false, mode: 'siri' }] });
+        window.__ts = 1.5; window.__removed = 0; window.__writes = 0;
+        window.LetterwisePlatform = {
+          api: 1, name: 'ios',
+          storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
+          textScale: () => window.__ts,
+          cloud: { name: 'iCloud', available: async () => true, read: async () => window.__cloud, write: async text => { window.__cloud = text; window.__writes++; }, remove: async () => { window.__cloud = null; window.__removed++; } }
+        };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      // text size follows the device: 17px x 1.5
+      await pg.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '25.5px');
+      // the other device's answer and look-up are merged in, and the merged copy saved back
+      await pg.waitForFunction(() => window.__writes > 0);
+      const saved = await pg.evaluate(() => JSON.parse(window.__cloud));
+      assert.deepEqual(saved.log.map(r => r.w), ['rhythm', 'separate'], 'merged without duplicates, in time order');
+      assert.equal(saved.log[1].from, 'reminder', 'where an answer came from is kept');
+      assert.deepEqual(saved.lookups.map(l => [l.w, l.mode]), [['liaison', 'siri']]);
+      assert.match(await text(pg, '#s-tricky'), /separate/);
+      // Settings: both switches, on by default
+      await pg.click('#gear');
+      assert.equal(await pg.isChecked('#o-system'), true);
+      assert.equal(await pg.isChecked('#o-cloud'), true);
+      assert.match(await text(pg, '#o-cloudbox'), /Keep a copy in iCloud.*Last saved to iCloud/);
+      await pg.uncheck('#o-system');
+      assert.equal(await pg.evaluate(() => getComputedStyle(document.documentElement).fontSize), '17px');
+      await pg.check('#o-system');
+      // the device's size is capped so the layout holds
+      await pg.evaluate(() => { window.__ts = 3; document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '40.8px');
+      await pg.evaluate(() => { window.__ts = 1; document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '17px');
+      // Delete everything removes the iCloud copy, so it can't merge everything back
+      await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
+      await pg.waitForFunction(() => window.__removed === 1);
+      assert.equal(await pg.evaluate(() => window.__cloud), null);
+      await ctx.close();
+    });
+
     await check('reminder questions: past misspellings and gaps, never the word; answers become practice', async () => {
       const ctx = await browser.newContext();
       const pg = await ctx.newPage();
@@ -622,7 +671,7 @@ const visible = (page, sel) => page.isVisible(sel);
       pg.on('pageerror', e => errors.push(e.message));
       await pg.addInitScript(() => {
         localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
-        const s = window.__s = {}, q = window.__queue = [{ type: 'looked-up', word: 'Rhythm ', t: Date.now() - 6e4 }, { type: 'bogus' }, null, { type: 'looked-up', word: 7 }];
+        const s = window.__s = {}, q = window.__queue = [{ type: 'looked-up', word: 'Rhythm ', t: Date.now() - 6e4 }, { type: 'bogus' }, null, { type: 'looked-up', word: 7 }, { type: 'shared', word: 'liaison', t: Date.now() - 3e4 }];
         let ping = null;
         window.__ping = () => ping();
         window.__listens = 0;
@@ -640,9 +689,9 @@ const visible = (page, sel) => page.isVisible(sel);
       // the Siri look-up was recorded; junk was ignored
       await pg.click('#tab-lookup');
       await pg.waitForFunction(() => /Rhythm/.test(document.getElementById('l-recent').textContent));
-      await pg.waitForFunction(() => window.__s['sb.lookups']);
+      await pg.waitForFunction(() => (window.__s['sb.lookups'] || '').includes('liaison'));
       const saved = await pg.evaluate(() => JSON.parse(window.__s['sb.lookups']));
-      assert.deepEqual(saved.map(l => [l.w, l.mode, l.ok]), [['Rhythm', 'siri', false]], 'one Siri look-up saved; junk ignored');
+      assert.deepEqual(saved.map(l => [l.w, l.mode, l.ok]), [['Rhythm', 'siri', false], ['liaison', 'shared', false]], 'a Siri look-up and a shared word saved; junk ignored');
       // a look-up action shows the word
       await pg.evaluate(() => { window.__queue.push({ type: 'lookup', word: 'how do you spell necessary' }); window.__ping(); });
       await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'necessary');
@@ -650,7 +699,7 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.click('label:has(#l-learn)');
       await pg.click('#gear'); await pg.click('#o-done');
       await pg.fill('#l-in', 'necessary'); await pg.press('#l-in', 'Enter');
-      await pg.waitForFunction(() => { const l = JSON.parse(window.__s['sb.lookups'] || '[]'); return l.length === 2 && l[1].w === 'necessary' && l[1].ok; }, null, { timeout: 3000 });
+      await pg.waitForFunction(() => { const l = JSON.parse(window.__s['sb.lookups'] || '[]'); return l.length === 3 && l.some(x => x.w === 'necessary' && x.ok); }, null, { timeout: 3000 });
       // listen opens Look up and starts the microphone, even from another tab with Settings open
       await pg.click('#tab-progress'); await pg.click('#gear');
       await pg.evaluate(() => { window.__queue.push({ type: 'listen' }); window.__ping(); });

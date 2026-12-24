@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-24
+
+### Fixed
+- Reminder questions use each word's most recent *close* misspelling, so a later wild guess no longer hides an earlier useful one. Found by the iOS end-to-end test in CI.
+
 ## [0.9.2] - 2026-12-24
 
 ### Fixed (adversarial review and Simulator testing of 0.7–0.9)

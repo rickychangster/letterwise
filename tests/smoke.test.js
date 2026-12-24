@@ -502,7 +502,7 @@ const visible = (page, sel) => page.isVisible(sel);
       pg.on('pageerror', e => errors.push(e.message));
       await pg.addInitScript(() => {
         localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
-        localStorage.setItem('sb.log', JSON.stringify([{ t: Date.now() - 864e5, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }, { t: Date.now() - 1000, w: 'rhythm', typed: 'zzz', ok: false, type: 'Other' }, { t: Date.now() - 900, w: 'separate', typed: 'sep arate', ok: false, type: 'Other' }]));
+        localStorage.setItem('sb.log', JSON.stringify([{ t: Date.now() - 864e5, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }, { t: Date.now() - 1000, w: 'rhythm', typed: 'zzz', ok: false, type: 'Other' }, { t: Date.now() - 950, w: 'necessary', typed: 'qq', ok: false, type: 'Other' }, { t: Date.now() - 900, w: 'separate', typed: 'sep arate', ok: false, type: 'Other' }]));
         const s = window.__s = {}, q = [];
         window.__sets = []; window.__q = q;
         let ping = null; window.__ping = () => ping();

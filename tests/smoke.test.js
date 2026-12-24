@@ -528,7 +528,7 @@ const visible = (page, sel) => page.isVisible(sel);
           api: 1, name: 'ios',
           storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
           textScale: () => window.__ts,
-          cloud: { name: 'iCloud', available: async () => window.__cloudOn !== false, account: async () => window.__acct || 'acct-1', read: async () => { if (window.__readFails) throw new Error('offline'); return { text: window.__cloud, others: window.__others || [] }; }, write: async (text, o) => { window.__cloud = text; window.__writes++; window.__resolved = (window.__resolved || 0) + (o?.resolveConflicts ? 1 : 0); }, remove: async () => { window.__cloud = null; window.__removed++; } }
+          cloud: { name: 'iCloud', available: async () => window.__cloudOn !== false, account: async () => window.__acct || 'acct-1', read: async () => { if (window.__readFails) throw new Error('offline'); return { text: window.__cloud, others: window.__others || [] }; }, write: async (text, o) => { window.__cloud = text; window.__writes++; window.__resolved = (window.__resolved || 0) + (o?.resolveConflicts?.length || 0); }, remove: async () => { if (window.__removeFails) throw new Error('unreachable'); window.__cloud = null; window.__removed++; } }
         };
       });
       await pg.goto(url);
@@ -575,7 +575,7 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => cloudSync(true));
       assert.equal(await pg.evaluate(() => window.__cloud), newer);
       // conflicting copies are merged, then resolved in the same write
-      await pg.evaluate(() => { window.__cloud = JSON.stringify({ app: 'letterwise', version: 1, log: [], lookups: [] }); window.__others = [JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766200000000, w: 'weird', typed: 'wierd', ok: false, type: 'ie / ei' }], lookups: [] })]; });
+      await pg.evaluate(() => { window.__cloud = JSON.stringify({ app: 'letterwise', version: 1, log: [], lookups: [] }); window.__others = [{ id: 'v1', text: JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766200000000, w: 'weird', typed: 'wierd', ok: false, type: 'ie / ei' }], lookups: [] }) }]; });
       await pg.evaluate(() => cloudSync(true));
       assert.equal(await pg.evaluate(() => window.__resolved), 1);
       assert.ok(await pg.evaluate(() => JSON.parse(window.__cloud).log.some(r => r.w === 'weird')), 'the conflicting copy was folded in');
@@ -584,6 +584,18 @@ const visible = (page, sel) => page.isVisible(sel);
       const w1 = await pg.evaluate(() => window.__writes);
       await pg.evaluate(() => cloudSync(true));
       assert.equal(await pg.evaluate(() => window.__writes), w1);
+      // a look-up typed back on another device is marked here too, and the two settle (no write war)
+      await pg.evaluate(() => { const d = JSON.parse(window.__cloud); d.lookups[0].ok = true; window.__cloud = JSON.stringify(d); });
+      await pg.evaluate(() => cloudSync(true));
+      await pg.waitForFunction(() => JSON.parse(window.__s['sb.lookups'] || '[]')[0]?.ok === true);
+      assert.equal(await pg.evaluate(() => window.__writes), w1, 'nothing to write back');
+      // a save on leaving reads first: what another device added meanwhile is kept
+      await pg.evaluate(() => { const d = JSON.parse(window.__cloud); d.log.push({ t: 1766300000000, w: 'receive', typed: 'recieve', ok: false, type: 'ie / ei' }); window.__cloud = JSON.stringify(d); });
+      await pg.click('#gear'); await pg.click('#o-done'); // (any local change works; add one through the page)
+      await pg.evaluate(() => { const d = JSON.parse(window.__cloud); d.log = d.log.filter(r => r.w !== 'believe'); window.__cloud = JSON.stringify(d); });
+      await pg.evaluate(() => cloudSave(true));
+      const both = await pg.evaluate(() => JSON.parse(window.__cloud).log.map(r => r.w));
+      assert.ok(both.includes('receive') && both.includes('believe'), 'both devices\' answers kept');
       // a different iCloud account pauses the copy
       await pg.evaluate(() => { window.__acct = 'acct-2'; document.dispatchEvent(new Event('visibilitychange')); });
       await pg.click('#gear');
@@ -600,10 +612,27 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.waitForFunction(() => window.__removed === 1);
       assert.equal(await pg.evaluate(() => window.__cloud), null);
       assert.equal(await pg.isChecked('#o-cloud'), true, 'Delete everything keeps the iCloud choice');
-      // an empty history is never written
+      await pg.waitForFunction(() => /and its copy in iCloud was deleted/.test(document.getElementById('o-datamsg').textContent));
+      // an empty history is never written; leaving the app after a wipe doesn't jam the queue (round 2: N1)
       const w2 = await pg.evaluate(() => window.__writes);
-      await pg.evaluate(() => cloudSync(true));
+      await pg.evaluate(() => cloudSave(true));
       assert.equal(await pg.evaluate(() => window.__writes), w2);
+      await pg.evaluate(() => { window.__cloud = JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766400000000, w: 'weird', typed: 'wierd', ok: false, type: 'ie / ei' }], lookups: [] }); });
+      await pg.evaluate(() => Promise.race([cloudSync(true), new Promise((_, no) => setTimeout(() => no(new Error('the iCloud queue is stuck')), 3000))]));
+      await pg.waitForFunction(() => JSON.parse(window.__s['sb.log'] || '[]').length === 1, null, { timeout: 3000 }); // the queue still runs after a wipe
+      // a delete that can't reach iCloud is remembered, and nothing is merged back until it goes through (N2)
+      await pg.evaluate(() => { window.__removeFails = true; });
+      await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
+      await pg.waitForFunction(() => /couldn't be reached/.test(document.getElementById('o-datamsg').textContent));
+      await pg.waitForFunction(() => !window.__s['sb.log']); // the wipe has reached storage
+      await pg.evaluate(() => cloudSync(true));
+      await pg.waitForTimeout(600); // any merge would have been written by now
+      assert.equal(await pg.evaluate(() => JSON.parse(window.__s['sb.log'] || '[]').length), 0, 'not merged back while the delete is pending');
+      await pg.evaluate(() => { window.__removeFails = false; });
+      await pg.evaluate(() => cloudSync(true));
+      assert.equal(await pg.evaluate(() => window.__cloud), null, 'the pending delete went through first');
+      await pg.waitForTimeout(600);
+      assert.equal(await pg.evaluate(() => JSON.parse(window.__s['sb.log'] || '[]').length), 0);
       await ctx.close();
     });
 
@@ -619,7 +648,7 @@ const visible = (page, sel) => page.isVisible(sel);
         let ping = null; window.__ping = () => ping();
         window.LetterwisePlatform = {
           api: 1, name: 'ios',
-          storage: { get: async k => s[k] ?? localStorage.getItem(k), set: async (k, v) => { s[k] = v; } },
+          storage: { get: async k => s[k] ?? localStorage.getItem(k), set: async (k, v) => { s[k] = v; }, remove: async k => { delete s[k]; } },
           reminders: { get: async () => ({ enabled: true, hour: 8, minute: 30 }), set: async r => { window.__sets.push(r); return { ok: true }; } },
           actions: { take: async () => q.splice(0), onPending: cb => { ping = cb; } }
         };

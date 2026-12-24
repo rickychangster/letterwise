@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-24
+
+### Fixed (adversarial review round 2)
+- iCloud: the save on leaving the app could wait on a read that waited on it, so after a Delete everything (or a failed read) nothing reached iCloud again until the app restarted. Every step now runs in one queue that never waits on itself and keeps going after errors.
+- Delete everything says whether the iCloud copy was really deleted. If iCloud can't be reached, the delete is remembered and done before anything is merged again, so the history can't come back.
+- A look-up typed back on one device is marked on the others; two devices no longer overwrite each other's version of it.
+- Every save reads and merges first, so it never replaces what another device added meanwhile. Only the conflicting copies that were merged are resolved (adapter: conflict ids).
+- The iCloud note also shows on a device whose history was already in iCloud.
+
 ## [0.11.1] - 2026-12-24
 
 ### Fixed (adversarial review of 0.10–0.11)

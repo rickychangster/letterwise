@@ -544,7 +544,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.11.1";
+const VERSION = "0.11.2";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 
@@ -1629,18 +1629,23 @@ $('o-wipe').onclick = () => {
 };
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
 $('o-wipeyes').onclick = () => {
+  const hadCloud = can('cloud', 'remove') && (cloudOK || !!opts.cloud);
+  const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem, cloudDeletePending: opts.cloudDeletePending};
   for (const k of KEYS) store.del(k);
-  const wiped = Promise.all([can('wipe') ? safe(() => PLATFORM.wipe()) : null, cloudOK ? (cloudBusy = cloudBusy.then(() => safe(() => PLATFORM.cloud.remove()))) : null]); // after any save already under way // native extras (a scheduled reminder), and the cloud copy, which would otherwise come straight back
-  cloudSaved = ''; cloudReadAt = Date.now(); cloudGen++;
   clearTimeout(nextTimer); session = null; current = null;
-  const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem};
-  loadState(); Object.assign(opts, keep, {intro: 1}); saveOpts(); cloudReadOK = false;
+  loadState(); Object.assign(opts, keep, {intro: 1}); saveOpts();
+  // Native extras (a scheduled reminder), and the cloud copy, which would otherwise come straight back. If iCloud
+  // can't be reached now, the delete is remembered and happens before anything is merged again.
+  const cloudGone = hadCloud ? cloudDelete(true) : Promise.resolve(true);
+  const wiped = Promise.all([can('wipe') ? safe(() => PLATFORM.wipe()) : null, cloudGone]);
+  cloudReadAt = Date.now();
   if (sheetId) store.set('sheet', sheetId);
   document.body.classList.remove('running');
   $('p-start').hidden = false; $('p-run').hidden = true; $('p-done').hidden = true; $('l-result').hidden = true;
   applyLook(); setLookMode(opts.lookMode); syncSettings(); renderAll();
   $('o-wipeconfirm').hidden = true;
-  $('o-datamsg').textContent = cloudOK ? `Everything on this device and its copy in ${cloudName()} was deleted.` : 'Everything on this device was deleted.';
+  $('o-datamsg').textContent = hadCloud ? `Everything on this device was deleted. Deleting the copy in ${cloudName()}…` : 'Everything on this device was deleted.';
+  cloudGone.then(ok => { if (hadCloud) $('o-datamsg').textContent = ok ? `Everything on this device and its copy in ${cloudName()} was deleted.` : `Everything on this device was deleted. The copy in ${cloudName()} couldn't be reached; Letterwise will delete it as soon as it can, before using it again.`; });
   $('o-wipe').focus();
   $('o-remindmsg').textContent = '';
   wiped.then(() => { syncSettings(); renderNative(); renderSupport(); renderCloud(); });
@@ -1680,21 +1685,27 @@ function mergeBackup(d){
   const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length <= 80;
   const haveP = new Set(log.map(pKey)), haveL = new Set(lookups.map(lKey));
   const addP = d.log.filter(valid).filter(r => !haveP.has(pKey(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...(r.from === 'reminder' ? {from: 'reminder'} : {})}));
+  let upgraded = 0;
+  const mine = new Map(lookups.map(l => [lKey(l), l]));
+  for (const r of d.lookups) if (valid(r) && r.ok && mine.get(lKey(r))?.ok === false) { mine.get(lKey(r)).ok = true; upgraded++; }
+  if (upgraded) store.set('lookups', lookups);
   const addL = d.lookups.filter(valid).filter(r => !haveL.has(lKey(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri', 'shared'].includes(r.mode) ? r.mode : 'learn'}));
   log.push(...addP); lookups.push(...addL);
   if (addP.length) { log.sort((a, b) => a.t - b.t); store.set('log', log); }
   if (addL.length) { lookups.sort((a, b) => a.t - b.t); store.set('lookups', lookups); }
-  return {addP, addL};
+  return {addP, addL, upgraded};
 }
 
 /* ---------- cloud copy (iPhone: iCloud Drive) ---------- */
-// With the shell's cloud storage on, Letterwise keeps one backup file there. It adds in anything new from it
-// after start-up and on returning to the app (another device may have written it), and saves when leaving.
-// It only ever writes after a read that worked: a read that failed or couldn't tell never leads to a write,
-// and a copy it can't read (damaged, or from a newer version) is left alone.
+// With the shell's cloud storage on, Letterwise keeps one backup file there. Every step (sync on start-up and
+// return, save on leaving, delete) runs one at a time in a queue that keeps going after errors, and steps
+// never wait on each other. Every save reads and merges first, so it never replaces newer data; a read that
+// failed or couldn't tell never leads to a write; a copy it can't read (damaged, or from a newer version) is
+// left alone. A delete that fails is remembered, and nothing is merged back until it succeeds.
 const cloudName = () => (can('cloud') && typeof PLATFORM.cloud.name === 'string' && PLATFORM.cloud.name) || 'the cloud';
-let cloudOK = false, cloudSaved = '', cloudBusy = Promise.resolve(), cloudReadAt = 0, cloudGen = 0, cloudErr = '', cloudReadOK = false; // cloudGen: bumped by Delete everything
+let cloudOK = false, cloudSaved = '', cloudBusy = Promise.resolve(), cloudReadAt = 0, cloudGen = 0, cloudErr = '', cloudAccountNow = ''; // cloudGen: bumped by deletes
 const cloudSig = () => `${log.length}|${lookups.length}|${lookups.filter(l => l.ok).length}|${log.at(-1)?.t ?? 0}|${lookups.at(-1)?.t ?? 0}`;
+const cloudQueue = step => (cloudBusy = cloudBusy.then(step, step).catch(e => console.warn('Letterwise: cloud', e)));
 async function cloudCheck(){ // is the cloud there, and is it the same account as before?
   if (!(can('cloud', 'read') && can('cloud', 'write') && can('cloud', 'remove'))) return;
   cloudOK = !!(await safe(() => can('cloud', 'available') ? PLATFORM.cloud.available() : true, false));
@@ -1702,69 +1713,94 @@ async function cloudCheck(){ // is the cloud there, and is it the same account a
   if (cloudOK && opts.cloud && acct) {
     if (!opts.cloudAccount) { opts.cloudAccount = acct; saveOpts(); }
     else if (opts.cloudAccount !== acct) { // signed in to someone else's account: don't put this history there
-      opts.cloud = false; saveOpts(); cloudReadOK = false;
+      opts.cloud = false; saveOpts();
       cloudErr = `You're signed in to a different ${cloudName()} account, so the copy there is paused. Turn it on again to use this account.`;
     }
   }
   cloudAccountNow = acct;
   renderCloud();
 }
-let cloudAccountNow = '';
+// One read and merge. Returns {ok, lacking, resolve}: ok only when the read worked and every copy could be used.
+async function cloudReadMerge(){
+  const gen = cloudGen;
+  let r;
+  try { r = await PLATFORM.cloud.read(); }
+  catch (e) { console.warn('Letterwise: cloud read', e); cloudErr = `Couldn't reach ${cloudName()} just now; trying again later. Your history is safe on this device.`; return {ok: false}; }
+  if (gen !== cloudGen) return {ok: false}; // deleted meanwhile: don't merge the old copy back
+  const others = (Array.isArray(r?.others) ? r.others : []).map(o => typeof o === 'string' ? {id: null, text: o} : o).filter(o => typeof o?.text === 'string');
+  const texts = [r?.text, ...others.map(o => o.text)].filter(s => typeof s === 'string' && s.trim());
+  const remote = new Set();
+  let changed = 0;
+  for (const text of texts) {
+    try {
+      const d = JSON.parse(text);
+      const m = mergeBackup(d);
+      changed += m.addP.length + m.addL.length + m.upgraded;
+      for (const x of d.log) remote.add('p' + pKey(x));
+      for (const x of d.lookups) remote.add('l' + lKey(x) + (x.ok ? '+' : ''));
+    } catch (e) {
+      console.warn('Letterwise: the cloud copy could not be used', e);
+      cloudErr = `The copy in ${cloudName()} couldn't be read${/newer/.test(e?.message) ? ' (it was saved by a newer version of Letterwise)' : ''}, so it was left as it is. Update Letterwise, or turn this off.`;
+      if (changed) renderAll();
+      return {ok: false};
+    }
+  }
+  cloudErr = '';
+  if (changed) renderAll();
+  if (texts.length && !opts.cloudNoticed) $('cloudnote').hidden = false;
+  const lacking = log.some(x => !remote.has('p' + pKey(x))) || lookups.some(x => !remote.has('l' + lKey(x) + (x.ok ? '+' : '')));
+  return {ok: true, lacking, resolve: others.length ? others.map(o => o.id).filter(id => id != null) : [], conflicts: others.length};
+}
+async function cloudWrite(resolve){
+  if (!log.length && !lookups.length) return; // nothing to keep; never replace a copy with an empty history
+  const gen = cloudGen, sig = cloudSig();
+  const ok = await safe(() => PLATFORM.cloud.write(backupJSON(), {resolveConflicts: resolve || []}).then(() => true), false);
+  if (gen !== cloudGen) return;
+  if (ok) {
+    cloudSaved = sig; cloudErr = ''; opts.cloudAt = Date.now();
+    if (!opts.cloudNoticed) $('cloudnote').hidden = false;
+    saveOpts();
+  } else cloudErr = `Couldn't save to ${cloudName()} just now; trying again later.`;
+}
+// A delete that hasn't gone through yet (Delete everything while iCloud was unreachable): retry first.
+async function cloudPendingDelete(){
+  if (!opts.cloudDeletePending) return true;
+  const ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
+  if (ok) { opts.cloudDeletePending = false; saveOpts(); }
+  return ok;
+}
 function cloudSync(force){
   if (!cloudOK || !opts.cloud || (!force && Date.now() - cloudReadAt < 3e5)) return cloudBusy;
-  return cloudBusy = cloudBusy.then(async () => {
+  return cloudQueue(async () => {
+    if (!cloudOK || !opts.cloud) return;
     cloudReadAt = Date.now();
-    const gen = cloudGen;
-    let r;
-    try { r = await PLATFORM.cloud.read(); }
-    catch (e) { console.warn('Letterwise: cloud read', e); cloudReadOK = false; cloudErr = `Couldn't reach ${cloudName()} just now; trying again later. Your history is safe on this device.`; renderCloud(); return; }
-    if (gen !== cloudGen) return; // Delete everything happened meanwhile: don't merge the old copy back
-    const texts = [r?.text, ...(Array.isArray(r?.others) ? r.others : [])].filter(s => typeof s === 'string' && s.trim());
-    const remote = new Set();
-    let added = 0;
-    for (const text of texts) {
-      try {
-        const d = JSON.parse(text);
-        const {addP, addL} = mergeBackup(d);
-        added += addP.length + addL.length;
-        for (const x of d.log) remote.add('p' + pKey(x));
-        for (const x of d.lookups) remote.add('l' + lKey(x) + (x.ok ? '+' : ''));
-      } catch (e) {
-        console.warn('Letterwise: the cloud copy could not be used', e);
-        cloudReadOK = false;
-        cloudErr = `The copy in ${cloudName()} couldn't be read${/newer/.test(e?.message) ? ' (it was saved by a newer version of Letterwise)' : ''}, so it was left as it is. Update Letterwise, or turn this off.`;
-        if (added) renderAll();
-        renderCloud();
-        return;
-      }
-    }
-    cloudReadOK = true; cloudErr = '';
-    if (added) renderAll();
-    // Write only if the cloud lacks something this device has, or there were conflicting copies to fold together.
-    const lacking = log.some(x => !remote.has('p' + pKey(x))) || lookups.some(x => !remote.has('l' + lKey(x) + (x.ok ? '+' : '')));
-    if (lacking || texts.length > 1) await cloudSave(true, true, texts.length > 1);
-    else { cloudSaved = cloudSig(); renderCloud(); }
+    if (!(await cloudPendingDelete())) { cloudErr = `Couldn't delete the copy in ${cloudName()} yet; trying again later.`; renderCloud(); return; }
+    const r = await cloudReadMerge();
+    if (r.ok && (r.lacking || r.conflicts)) await cloudWrite(r.resolve);
+    else if (r.ok) cloudSaved = cloudSig();
+    renderCloud();
   });
 }
-async function cloudSave(force, chained, resolveConflicts){
-  if (!cloudOK || !opts.cloud) return;
-  const go = async () => {
-    if (!cloudReadOK) return cloudSync(true); // never write before a read that worked
-    const sig = cloudSig();
-    if (!force && sig === cloudSaved) return;
-    if (!log.length && !lookups.length) return; // nothing to keep; never replace a copy with an empty history
-    const gen = cloudGen;
-    const text = backupJSON();
-    const ok = await safe(() => PLATFORM.cloud.write(text, {resolveConflicts: !!resolveConflicts}).then(() => true), false);
-    if (gen !== cloudGen) return;
-    if (ok) {
-      cloudSaved = sig; cloudErr = ''; opts.cloudAt = Date.now();
-      if (!opts.cloudNoticed) $('cloudnote').hidden = false;
-      saveOpts();
-    } else cloudErr = `Couldn't save to ${cloudName()} just now; trying again later.`;
+function cloudSave(force){
+  if (!cloudOK || !opts.cloud) return cloudBusy;
+  return cloudQueue(async () => {
+    if (!cloudOK || !opts.cloud || opts.cloudDeletePending) return;
+    if (!force && cloudSig() === cloudSaved) return;
+    const r = await cloudReadMerge(); // read first, so a save never replaces what another device added
+    if (r.ok && (r.lacking || r.conflicts)) await cloudWrite(r.resolve);
+    else if (r.ok) cloudSaved = cloudSig();
     renderCloud();
-  };
-  return chained ? go() : (cloudBusy = cloudBusy.then(go));
+  });
+}
+// Deletes the copy. Resolves true once it's gone; on failure (with remember) keeps trying before any merge.
+function cloudDelete(remember){
+  cloudGen++; cloudSaved = '';
+  if (remember) { opts.cloudDeletePending = true; saveOpts(); }
+  let ok = false;
+  return cloudQueue(async () => {
+    ok = await safe(() => PLATFORM.cloud.remove().then(() => true), false);
+    if (ok) { opts.cloudDeletePending = false; opts.cloudAt = 0; saveOpts(); }
+  }).then(() => ok);
 }
 function renderCloud(){
   $('o-cloudbox').hidden = !cloudOK && !cloudErr;
@@ -1776,15 +1812,13 @@ function renderCloud(){
 }
 $('o-cloud').onchange = () => {
   opts.cloud = $('o-cloud').checked; cloudErr = '';
-  if (opts.cloud) { opts.cloudAccount = cloudAccountNow || opts.cloudAccount || ''; cloudReadOK = false; }
+  if (opts.cloud) opts.cloudAccount = cloudAccountNow || opts.cloudAccount || '';
   saveOpts(); renderCloud();
   if (opts.cloud) cloudSync(true);
 };
 $('o-clouddel').onclick = async () => {
-  cloudGen++; cloudSaved = ''; cloudReadOK = false;
-  const ok = await (cloudBusy = cloudBusy.then(() => safe(() => PLATFORM.cloud.remove().then(() => true), false)));
-  opts.cloudAt = 0; saveOpts();
-  cloudErr = ok ? `The copy in ${cloudName()} was deleted. Your history on this device is kept.` : `Couldn't delete the copy in ${cloudName()} just now. You can also delete it in the Files app.`;
+  const gone = await cloudDelete(false);
+  cloudErr = gone ? `The copy in ${cloudName()} was deleted. Your history on this device is kept.` : `Couldn't delete the copy in ${cloudName()} just now. You can also delete the Letterwise folder in the Files app.`;
   renderCloud();
 };
 $('cloudnote-ok').onclick = () => { opts.cloudNoticed = true; saveOpts(); $('cloudnote').hidden = true; };

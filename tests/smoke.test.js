@@ -519,7 +519,7 @@ const visible = (page, sel) => page.isVisible(sel);
       pg.on('pageerror', e => errors.push(e.message));
       await pg.addInitScript(() => {
         localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
-        localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'rhythm', typed: 'rythm', ok: false, type: 'Silent / missing letter' }]));
+        localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'rhythm', typed: 'rythm', ok: false, type: 'Silent / missing letter' }, { t: 1766050000000, w: 'believe', typed: 'belive', ok: false, type: 'Silent / missing letter' }]));
         const s = window.__s = {};
         // a backup another iPhone saved to iCloud: one answer this one doesn't have, one it does
         window.__cloud = JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766000000000, w: 'rhythm', typed: 'rythm', ok: false, type: 'Silent / missing letter' }, { t: 1766100000000, w: 'separate', typed: 'seperate', ok: false, type: 'Vowel sounds', from: 'reminder' }], lookups: [{ t: 1766100005000, w: 'liaison', ok: false, mode: 'siri' }] });
@@ -528,7 +528,7 @@ const visible = (page, sel) => page.isVisible(sel);
           api: 1, name: 'ios',
           storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
           textScale: () => window.__ts,
-          cloud: { name: 'iCloud', available: async () => true, read: async () => window.__cloud, write: async text => { window.__cloud = text; window.__writes++; }, remove: async () => { window.__cloud = null; window.__removed++; } }
+          cloud: { name: 'iCloud', available: async () => window.__cloudOn !== false, account: async () => window.__acct || 'acct-1', read: async () => { if (window.__readFails) throw new Error('offline'); return { text: window.__cloud, others: window.__others || [] }; }, write: async (text, o) => { window.__cloud = text; window.__writes++; window.__resolved = (window.__resolved || 0) + (o?.resolveConflicts ? 1 : 0); }, remove: async () => { window.__cloud = null; window.__removed++; } }
         };
       });
       await pg.goto(url);
@@ -538,8 +538,8 @@ const visible = (page, sel) => page.isVisible(sel);
       // the other device's answer and look-up are merged in, and the merged copy saved back
       await pg.waitForFunction(() => window.__writes > 0);
       const saved = await pg.evaluate(() => JSON.parse(window.__cloud));
-      assert.deepEqual(saved.log.map(r => r.w), ['rhythm', 'separate'], 'merged without duplicates, in time order');
-      assert.equal(saved.log[1].from, 'reminder', 'where an answer came from is kept');
+      assert.deepEqual(saved.log.map(r => r.w), ['rhythm', 'believe', 'separate'], 'merged without duplicates, in time order, with this phone\'s own answer saved back');
+      assert.equal(saved.log[2].from, 'reminder', 'where an answer came from is kept');
       assert.deepEqual(saved.lookups.map(l => [l.w, l.mode]), [['liaison', 'siri']]);
       assert.match(await text(pg, '#s-tricky'), /separate/);
       // Settings: both switches, on by default
@@ -555,10 +555,55 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '40.8px');
       await pg.evaluate(() => { window.__ts = 1; document.dispatchEvent(new Event('visibilitychange')); });
       await pg.waitForFunction(() => getComputedStyle(document.documentElement).fontSize === '17px');
-      // Delete everything removes the iCloud copy, so it can't merge everything back
-      await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
+      // a one-time note says the copy exists
+      await pg.click('#o-done');
+      assert.equal(await pg.isVisible('#cloudnote'), true);
+      await pg.click('#cloudnote-ok');
+      assert.equal(await pg.isVisible('#cloudnote'), false);
+      // a failed read never leads to a write
+      const w0 = await pg.evaluate(() => window.__writes);
+      await pg.evaluate(() => { window.__readFails = true; window.__cloud = 'untouched'; });
+      await pg.evaluate(() => cloudSync(true));
+      assert.equal(await pg.evaluate(() => window.__cloud), 'untouched');
+      assert.equal(await pg.evaluate(() => window.__writes), w0);
+      await pg.click('#gear');
+      assert.match(await text(pg, '#o-cloudmsg'), /Couldn't reach iCloud/);
+      await pg.click('#o-done');
+      // a copy from a newer version is left alone
+      const newer = JSON.stringify({ app: 'letterwise', version: 2, log: [], lookups: [], extra: 'future' });
+      await pg.evaluate(n => { window.__readFails = false; window.__cloud = n; }, newer);
+      await pg.evaluate(() => cloudSync(true));
+      assert.equal(await pg.evaluate(() => window.__cloud), newer);
+      // conflicting copies are merged, then resolved in the same write
+      await pg.evaluate(() => { window.__cloud = JSON.stringify({ app: 'letterwise', version: 1, log: [], lookups: [] }); window.__others = [JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766200000000, w: 'weird', typed: 'wierd', ok: false, type: 'ie / ei' }], lookups: [] })]; });
+      await pg.evaluate(() => cloudSync(true));
+      assert.equal(await pg.evaluate(() => window.__resolved), 1);
+      assert.ok(await pg.evaluate(() => JSON.parse(window.__cloud).log.some(r => r.w === 'weird')), 'the conflicting copy was folded in');
+      await pg.evaluate(() => { window.__others = []; });
+      // nothing new either way: no write
+      const w1 = await pg.evaluate(() => window.__writes);
+      await pg.evaluate(() => cloudSync(true));
+      assert.equal(await pg.evaluate(() => window.__writes), w1);
+      // a different iCloud account pauses the copy
+      await pg.evaluate(() => { window.__acct = 'acct-2'; document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.click('#gear');
+      await pg.waitForFunction(() => !document.getElementById('o-cloud').checked);
+      assert.match(await text(pg, '#o-cloudmsg'), /different iCloud account/);
+      // turning it off offers to delete the copy; turning it on again uses this account
+      assert.equal(await pg.isVisible('#o-clouddel'), true);
+      await pg.check('#o-cloud');
+      await pg.waitForFunction(() => (window.__s['sb.opts'] || '').includes('"cloudAccount":"acct-2"'), null, { timeout: 3000 });
+      // Delete everything removes the iCloud copy, so it can't merge everything back; the switch stays as chosen
+      await pg.click('#o-wipe');
+      assert.match(await text(pg, '#o-wipetext'), /and the copy in iCloud.*Other devices/);
+      await pg.click('#o-wipeyes');
       await pg.waitForFunction(() => window.__removed === 1);
       assert.equal(await pg.evaluate(() => window.__cloud), null);
+      assert.equal(await pg.isChecked('#o-cloud'), true, 'Delete everything keeps the iCloud choice');
+      // an empty history is never written
+      const w2 = await pg.evaluate(() => window.__writes);
+      await pg.evaluate(() => cloudSync(true));
+      assert.equal(await pg.evaluate(() => window.__writes), w2);
       await ctx.close();
     });
 

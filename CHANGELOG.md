@@ -4,6 +4,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-24
+
+### Fixed (adversarial review of 0.10–0.11)
+- iCloud copy: Letterwise writes only after a read that worked, so a failed or uncertain read (common on a brand-new iPhone before iCloud has synced) can no longer replace the copy with an empty history. A copy it can't read, or one saved by a newer version, is left alone and Settings says so. It never writes an empty history, writes only when the copy lacks something, and merges conflicting copies before resolving them. A Delete everything during a read no longer brings the history back.
+- Delete everything keeps your iCloud and text-size choices (it used to turn the iCloud copy back on), and says what happens on other devices.
+- A different iCloud account pauses the copy; iCloud being turned on or off is noticed on return; save and read failures show in Settings; turning the copy off offers to delete it; a one-time note says the copy exists.
+- Large text: the end of each page clears the tab bar at 2.4x, tab labels stop growing past 14px, and the save label hides; the text size also follows changes made while the app is open (adapter `onTextScale`).
+- Accessibility: the listening microphone has an amber ring (visible with Reduce Motion); the selected phone tab is a navy pill; every practice-calendar level stands out at least 3:1 from an empty day.
+- Look-ups up to 80 letters survive merging; a look-up typed back later is saved to iCloud too.
+- Privacy page: where the iCloud copy is described, and how to delete it (uninstalling doesn't).
+
 ## [0.11.0] - 2026-12-24
 
 ### Added

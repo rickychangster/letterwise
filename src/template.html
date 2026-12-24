@@ -20,7 +20,7 @@
   --bg:light-dark(#F3F5F6,#0B141B);--surface:light-dark(#FFFFFF,#131F28);--ink:light-dark(#111D27,#E8EFF5);--grey:light-dark(#47576A,#A2B3C2);--line:light-dark(#D5DEE6,#22313D);--soft:light-dark(#E1E9F0,#182733);
   --primary:light-dark(#1F4E6E,#94C2E2);--onprimary:light-dark(#FFFFFF,#0A1B27);--accent:light-dark(#2A7C80,#83CDD0);
   --ok:light-dark(#1B5A5C,#94D9D9);--oksoft:light-dark(#DDEFEE,#12302F);--miss:light-dark(#874614,#F3C38F);--misssoft:light-dark(#FBE9DA,#382717);--tricky:light-dark(#B26F31,#E59C5E);
-  --h0:light-dark(#E1E9F0,#182733);--h1:light-dark(#B7D3E6,#1C4A66);--h2:light-dark(#6FA6C9,#2F6E95);--h3:light-dark(#2F6E95,#6FA6C9);--h4:light-dark(#1F4E6E,#B7D3E6);
+  --h0:light-dark(#E1E9F0,#182733);--h1:light-dark(#5E89AB,#43799E);--h2:light-dark(#3F7097,#5B95BD);--h3:light-dark(#2A5878,#86B8DA);--h4:light-dark(#173D58,#B9DAF0);
   --field:light-dark(#758799,#5E7488);--head:'Lexend Deca',system-ui,sans-serif;--read:'Lexend Deca',system-ui,sans-serif;--ls:.04em;--scale:1;--r:16px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -43,7 +43,7 @@ a{color:inherit}
 header{border-bottom:1px solid var(--line);background:var(--bg);padding-top:env(safe-area-inset-top)}
 .wrap{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
 .bar{display:flex;align-items:center;gap:8px 20px;padding-block:10px}
-.brand{font-family:var(--head);font-weight:800;font-size:1.35rem;letter-spacing:-.01em;margin:0}
+.brand{font-family:var(--head);font-weight:800;font-size:min(1.35rem,34px);letter-spacing:-.01em;margin:0}
 #tabs{display:flex;gap:2px}
 #tabs button{border:0;border-radius:0;background:none;border-bottom:3px solid transparent;padding:0 12px;font-weight:600;color:var(--grey);display:flex;align-items:center;gap:8px}
 #tabs button svg{width:20px;height:20px;display:none}
@@ -126,8 +126,8 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 .hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 0 8px}
 .mic{width:168px;height:168px;border-radius:50%;padding:0;display:grid;place-items:center;border:0;background:var(--primary);color:var(--onprimary)}
 .mic svg{width:64px;height:64px}
-.mic.on{animation:pulse 1.2s infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 16px var(--soft)}}
+.mic.on{box-shadow:0 0 0 5px var(--bg),0 0 0 10px var(--tricky);animation:pulse 1.2s infinite} /* the ring shows listening even with Reduce Motion */
+@keyframes pulse{50%{box-shadow:0 0 0 5px var(--bg),0 0 0 16px var(--tricky)}}
 @media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
 #l-state{font-size:1.05rem;margin:14px 0 2px;min-height:1.6em}
 .typed{max-width:560px;margin:10px auto 0}
@@ -198,14 +198,15 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 /* phones: bottom tab bar */
 @media(max-width:700px){
   #tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--surface);border-top:1px solid var(--line);padding:4px 4px max(4px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-  #tabs button{flex-direction:column;gap:2px;font-size:.72rem;min-height:56px;padding:4px 0;border-bottom:0;border-top:0}
+  #tabs button{flex-direction:column;gap:2px;font-size:min(.72rem,14px);min-height:56px;padding:4px 0;border-bottom:0;border-top:0}
   #tabs button svg{display:block}
   #tabs button[aria-selected=true]{border-top-color:transparent;border-bottom-color:transparent}
   #tabs button svg{box-sizing:content-box;padding:4px 16px;border-radius:14px}
-  #tabs button[aria-selected=true] svg{background:var(--soft)}
-  main.wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+  #tabs button[aria-selected=true] svg{background:var(--primary);color:var(--onprimary)}
+  main.wrap{padding-bottom:calc(6.5rem + 36px + env(safe-area-inset-bottom,0px))}
   .card{border-radius:20px;padding-inline:16px;--fit:calc(100vw - 80px)}
 }
+[data-big] #save-text{display:none}
 @media(max-width:480px){#save-text{display:none}#p-go{flex:1 1 100%;min-height:52px}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #tabs{display:none}}
 @media(max-width:700px){button,input{scroll-margin-bottom:96px}.speak{width:84px;height:84px}}
@@ -229,6 +230,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 </div></header>
 
 <main class="wrap">
+<p class="note" id="cloudnote" hidden>Your history is now also kept in your own iCloud Drive, so it comes back on a new iPhone. <button class="link" id="cloudnote-settings">Change this in Settings</button> <button class="link" id="cloudnote-ok">OK</button></p>
 
 <!-- PRACTICE -->
 <section id="practice" role="tabpanel" aria-labelledby="tab-practice">
@@ -478,7 +480,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     </div>
     <h3>Your data</h3>
     <p class="msg" id="o-datatext">Download a backup of your practice and look-up history, or restore one. Restoring adds to what's here; nothing is deleted.</p>
-    <div id="o-cloudbox" hidden><label class="check"><input type="checkbox" id="o-cloud"> <span id="o-cloudlbl">Keep a copy in the cloud</span></label><p class="msg" id="o-cloudmsg" aria-live="polite"></p></div>
+    <div id="o-cloudbox" hidden><label class="check"><input type="checkbox" id="o-cloud"> <span id="o-cloudlbl">Keep a copy in the cloud</span></label><p class="msg" id="o-cloudmsg" aria-live="polite"></p><button class="quiet" id="o-clouddel" hidden>Delete the copy there</button></div>
     <div class="row"><button class="quiet" id="o-backup">Download a backup</button><button class="quiet" id="o-restorebtn">Restore from a backup</button><input type="file" id="o-restore" class="vh" tabindex="-1" aria-hidden="true" accept=".json,application/json"></div>
     <div class="row"><button class="quiet" id="o-wipe">Delete everything on this device</button></div>
     <div id="o-wipeconfirm" class="note" hidden>
@@ -676,7 +678,9 @@ function applyLook(){
   }
   r.setProperty('--read', FONTS[opts.font] || FONTS.standard);
   r.setProperty('--ls', `${+opts.ls || 0}em`); r.setProperty('--lsn', String(+opts.ls || 0));
-  r.setProperty('--scale', String(Math.min(2.4, Math.max(0.8, (+opts.scale || 1) * (opts.followSystem ? systemScale : 1)))));
+  const scale = Math.min(2.4, Math.max(0.8, (+opts.scale || 1) * (opts.followSystem ? systemScale : 1)));
+  r.setProperty('--scale', String(scale));
+  document.documentElement.toggleAttribute('data-big', scale > 1.5);
 }
 // The device's own text size (iPhone: Settings → Accessibility → Display & Text Size), relative to its default.
 let systemScale = 1;
@@ -1620,22 +1624,23 @@ $('o-about').textContent = PLATFORM?.appVersion
 
 /* ---------- delete everything on this device ---------- */
 $('o-wipe').onclick = () => {
-  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}.${save.mode === 'sheet' ? ' Your Google Sheet is not changed.' : ''} Download a backup first if you might want them.`;
+  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}${cloudOK ? `, and the copy in ${cloudName()}` : ''}.${save.mode === 'sheet' ? ' Your Google Sheet is not changed.' : ''}${cloudOK ? ` Other devices signed in to the same ${cloudName()} account keep their own history, and can save it there again.` : ''} Download a backup first if you might want them.`;
   $('o-wipeconfirm').hidden = false; $('o-wipeno').focus();
 };
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
 $('o-wipeyes').onclick = () => {
   for (const k of KEYS) store.del(k);
-  const wiped = Promise.all([can('wipe') ? safe(() => PLATFORM.wipe()) : null, cloudOK ? safe(() => PLATFORM.cloud.remove()) : null]); // native extras (a scheduled reminder), and the cloud copy, which would otherwise come straight back
-  cloudSaved = ''; cloudReadAt = Date.now();
+  const wiped = Promise.all([can('wipe') ? safe(() => PLATFORM.wipe()) : null, cloudOK ? (cloudBusy = cloudBusy.then(() => safe(() => PLATFORM.cloud.remove()))) : null]); // after any save already under way // native extras (a scheduled reminder), and the cloud copy, which would otherwise come straight back
+  cloudSaved = ''; cloudReadAt = Date.now(); cloudGen++;
   clearTimeout(nextTimer); session = null; current = null;
-  loadState(); opts.intro = 1; saveOpts();
+  const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem};
+  loadState(); Object.assign(opts, keep, {intro: 1}); saveOpts(); cloudReadOK = false;
   if (sheetId) store.set('sheet', sheetId);
   document.body.classList.remove('running');
   $('p-start').hidden = false; $('p-run').hidden = true; $('p-done').hidden = true; $('l-result').hidden = true;
   applyLook(); setLookMode(opts.lookMode); syncSettings(); renderAll();
   $('o-wipeconfirm').hidden = true;
-  $('o-datamsg').textContent = 'Everything on this device was deleted.';
+  $('o-datamsg').textContent = cloudOK ? `Everything on this device and its copy in ${cloudName()} was deleted.` : 'Everything on this device was deleted.';
   $('o-wipe').focus();
   $('o-remindmsg').textContent = '';
   wiped.then(() => { syncSettings(); renderNative(); renderSupport(); renderCloud(); });
@@ -1668,13 +1673,14 @@ $('o-install').onclick = async () => { if (!installEvt) return; installEvt.promp
 /* ---------- backup and restore ---------- */
 const backupJSON = () => JSON.stringify({app: 'letterwise', version: 1, saved: stamp(new Date()), log, lookups}, null, 1);
 // Adds what a backup has that this device doesn't (nothing is removed or changed). Throws on a file that isn't a backup.
+const pKey = r => `${r.t}|${r.w}|${r.typed ?? ''}`, lKey = r => `${r.t}|${r.w}`;
 function mergeBackup(d){
   if (d?.app !== 'letterwise' || !Array.isArray(d.log) || !Array.isArray(d.lookups)) throw new Error('not a Letterwise backup');
-  const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length < 60;
-  const pk = r => `${r.t}|${r.w}|${r.typed ?? ''}`, lk = r => `${r.t}|${r.w}`;
-  const haveP = new Set(log.map(pk)), haveL = new Set(lookups.map(lk));
-  const addP = d.log.filter(valid).filter(r => !haveP.has(pk(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...(r.from === 'reminder' ? {from: 'reminder'} : {})}));
-  const addL = d.lookups.filter(valid).filter(r => !haveL.has(lk(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri', 'shared'].includes(r.mode) ? r.mode : 'learn'}));
+  if (+d.version > 1) throw new Error('saved by a newer version');
+  const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length <= 80;
+  const haveP = new Set(log.map(pKey)), haveL = new Set(lookups.map(lKey));
+  const addP = d.log.filter(valid).filter(r => !haveP.has(pKey(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...(r.from === 'reminder' ? {from: 'reminder'} : {})}));
+  const addL = d.lookups.filter(valid).filter(r => !haveL.has(lKey(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri', 'shared'].includes(r.mode) ? r.mode : 'learn'}));
   log.push(...addP); lookups.push(...addL);
   if (addP.length) { log.sort((a, b) => a.t - b.t); store.set('log', log); }
   if (addL.length) { lookups.sort((a, b) => a.t - b.t); store.set('lookups', lookups); }
@@ -1682,41 +1688,107 @@ function mergeBackup(d){
 }
 
 /* ---------- cloud copy (iPhone: iCloud Drive) ---------- */
-// With the shell's cloud storage on, Letterwise keeps one backup file there: it adds in anything new from it at
-// start-up and on returning to the app (another device may have written it), and saves when leaving the app.
+// With the shell's cloud storage on, Letterwise keeps one backup file there. It adds in anything new from it
+// after start-up and on returning to the app (another device may have written it), and saves when leaving.
+// It only ever writes after a read that worked: a read that failed or couldn't tell never leads to a write,
+// and a copy it can't read (damaged, or from a newer version) is left alone.
 const cloudName = () => (can('cloud') && typeof PLATFORM.cloud.name === 'string' && PLATFORM.cloud.name) || 'the cloud';
-let cloudOK = false, cloudSaved = '', cloudBusy = Promise.resolve(), cloudReadAt = 0;
-const cloudSig = () => `${log.length}|${lookups.length}|${log.at(-1)?.t ?? 0}|${lookups.at(-1)?.t ?? 0}`;
+let cloudOK = false, cloudSaved = '', cloudBusy = Promise.resolve(), cloudReadAt = 0, cloudGen = 0, cloudErr = '', cloudReadOK = false; // cloudGen: bumped by Delete everything
+const cloudSig = () => `${log.length}|${lookups.length}|${lookups.filter(l => l.ok).length}|${log.at(-1)?.t ?? 0}|${lookups.at(-1)?.t ?? 0}`;
+async function cloudCheck(){ // is the cloud there, and is it the same account as before?
+  if (!(can('cloud', 'read') && can('cloud', 'write') && can('cloud', 'remove'))) return;
+  cloudOK = !!(await safe(() => can('cloud', 'available') ? PLATFORM.cloud.available() : true, false));
+  const acct = cloudOK && can('cloud', 'account') ? String(await safe(() => PLATFORM.cloud.account(), '') || '') : '';
+  if (cloudOK && opts.cloud && acct) {
+    if (!opts.cloudAccount) { opts.cloudAccount = acct; saveOpts(); }
+    else if (opts.cloudAccount !== acct) { // signed in to someone else's account: don't put this history there
+      opts.cloud = false; saveOpts(); cloudReadOK = false;
+      cloudErr = `You're signed in to a different ${cloudName()} account, so the copy there is paused. Turn it on again to use this account.`;
+    }
+  }
+  cloudAccountNow = acct;
+  renderCloud();
+}
+let cloudAccountNow = '';
 function cloudSync(force){
   if (!cloudOK || !opts.cloud || (!force && Date.now() - cloudReadAt < 3e5)) return cloudBusy;
   return cloudBusy = cloudBusy.then(async () => {
     cloudReadAt = Date.now();
-    const text = await safe(() => PLATFORM.cloud.read(), null);
-    if (text) {
-      try { const {addP, addL} = mergeBackup(JSON.parse(text)); if (addP.length || addL.length) renderAll(); }
-      catch (e) { console.warn('Letterwise: the cloud copy is not a backup', e); }
+    const gen = cloudGen;
+    let r;
+    try { r = await PLATFORM.cloud.read(); }
+    catch (e) { console.warn('Letterwise: cloud read', e); cloudReadOK = false; cloudErr = `Couldn't reach ${cloudName()} just now; trying again later. Your history is safe on this device.`; renderCloud(); return; }
+    if (gen !== cloudGen) return; // Delete everything happened meanwhile: don't merge the old copy back
+    const texts = [r?.text, ...(Array.isArray(r?.others) ? r.others : [])].filter(s => typeof s === 'string' && s.trim());
+    const remote = new Set();
+    let added = 0;
+    for (const text of texts) {
+      try {
+        const d = JSON.parse(text);
+        const {addP, addL} = mergeBackup(d);
+        added += addP.length + addL.length;
+        for (const x of d.log) remote.add('p' + pKey(x));
+        for (const x of d.lookups) remote.add('l' + lKey(x) + (x.ok ? '+' : ''));
+      } catch (e) {
+        console.warn('Letterwise: the cloud copy could not be used', e);
+        cloudReadOK = false;
+        cloudErr = `The copy in ${cloudName()} couldn't be read${/newer/.test(e?.message) ? ' (it was saved by a newer version of Letterwise)' : ''}, so it was left as it is. Update Letterwise, or turn this off.`;
+        if (added) renderAll();
+        renderCloud();
+        return;
+      }
     }
-    await cloudSave(true, true);
+    cloudReadOK = true; cloudErr = '';
+    if (added) renderAll();
+    // Write only if the cloud lacks something this device has, or there were conflicting copies to fold together.
+    const lacking = log.some(x => !remote.has('p' + pKey(x))) || lookups.some(x => !remote.has('l' + lKey(x) + (x.ok ? '+' : '')));
+    if (lacking || texts.length > 1) await cloudSave(true, true, texts.length > 1);
+    else { cloudSaved = cloudSig(); renderCloud(); }
   });
 }
-async function cloudSave(force, chained){
+async function cloudSave(force, chained, resolveConflicts){
   if (!cloudOK || !opts.cloud) return;
   const go = async () => {
+    if (!cloudReadOK) return cloudSync(true); // never write before a read that worked
     const sig = cloudSig();
     if (!force && sig === cloudSaved) return;
-    const ok = await safe(() => PLATFORM.cloud.write(backupJSON()).then(() => true), false);
-    if (ok) { cloudSaved = sig; opts.cloudAt = Date.now(); saveOpts(); }
+    if (!log.length && !lookups.length) return; // nothing to keep; never replace a copy with an empty history
+    const gen = cloudGen;
+    const text = backupJSON();
+    const ok = await safe(() => PLATFORM.cloud.write(text, {resolveConflicts: !!resolveConflicts}).then(() => true), false);
+    if (gen !== cloudGen) return;
+    if (ok) {
+      cloudSaved = sig; cloudErr = ''; opts.cloudAt = Date.now();
+      if (!opts.cloudNoticed) $('cloudnote').hidden = false;
+      saveOpts();
+    } else cloudErr = `Couldn't save to ${cloudName()} just now; trying again later.`;
     renderCloud();
   };
   return chained ? go() : (cloudBusy = cloudBusy.then(go));
 }
 function renderCloud(){
-  $('o-cloudbox').hidden = !cloudOK;
+  $('o-cloudbox').hidden = !cloudOK && !cloudErr;
   $('o-cloud').checked = !!opts.cloud;
+  $('o-cloud').disabled = !cloudOK;
   $('o-cloudlbl').textContent = `Keep a copy in ${cloudName()}, so your history comes back on a new device`;
-  $('o-cloudmsg').textContent = !opts.cloud ? '' : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`;
+  $('o-cloudmsg').textContent = cloudErr || (!opts.cloud ? '' : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
+  $('o-clouddel').hidden = !!opts.cloud || !cloudOK;
 }
-$('o-cloud').onchange = () => { opts.cloud = $('o-cloud').checked; saveOpts(); renderCloud(); if (opts.cloud) cloudSync(true); };
+$('o-cloud').onchange = () => {
+  opts.cloud = $('o-cloud').checked; cloudErr = '';
+  if (opts.cloud) { opts.cloudAccount = cloudAccountNow || opts.cloudAccount || ''; cloudReadOK = false; }
+  saveOpts(); renderCloud();
+  if (opts.cloud) cloudSync(true);
+};
+$('o-clouddel').onclick = async () => {
+  cloudGen++; cloudSaved = ''; cloudReadOK = false;
+  const ok = await (cloudBusy = cloudBusy.then(() => safe(() => PLATFORM.cloud.remove().then(() => true), false)));
+  opts.cloudAt = 0; saveOpts();
+  cloudErr = ok ? `The copy in ${cloudName()} was deleted. Your history on this device is kept.` : `Couldn't delete the copy in ${cloudName()} just now. You can also delete it in the Files app.`;
+  renderCloud();
+};
+$('cloudnote-ok').onclick = () => { opts.cloudNoticed = true; saveOpts(); $('cloudnote').hidden = true; };
+$('cloudnote-settings').onclick = () => { opts.cloudNoticed = true; saveOpts(); $('cloudnote').hidden = true; $('gear').click(); };
 
 $('o-backup').onclick = async () => {
   const d = new Date(), name = `Letterwise backup ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
@@ -1948,6 +2020,7 @@ function runAction(a){
     if (!word) return;
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
     const mode = a.type === 'shared' ? 'shared' : 'siri';
+    if (lookups.some(l => l.t === t && l.w === word)) return; // handed over twice (the share extension and the app are separate processes)
     lookups.push({t, w: word, ok: false, mode}); store.set('lookups', lookups);
     queue('Lookups', [txt(stamp(new Date(t))), txt(word), mode === 'shared' ? 'Shared' : 'Siri'], t);
     renderRecent(); renderSide();
@@ -1997,13 +2070,16 @@ async function start(){
   // Device text size, now and whenever the app comes back to the front (it may have been changed meanwhile).
   readSystemScale();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readSystemScale(); });
+  if (can('onTextScale')) safe(() => PLATFORM.onTextScale(() => { readSystemScale(); }));
   // Cloud copy: add in what another device saved, then keep it up to date.
   if (can('cloud', 'read') && can('cloud', 'write') && can('cloud', 'remove')) {
-    cloudOK = !!(await safe(() => can('cloud', 'available') ? PLATFORM.cloud.available() : true, false));
-    if (cloudOK) {
-      actionChain.then(() => cloudSync(true));
-      document.addEventListener('visibilitychange', () => { if (document.hidden) cloudSave(false); else cloudSync(false); });
-    }
+    await cloudCheck();
+    actionChain.then(() => cloudSync(true));
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden) { cloudSave(false); return; }
+      await cloudCheck(); // iCloud may have been turned on or off, or the account changed, meanwhile
+      cloudSync(false);
+    });
   }
   // Keep the reminder's questions fresh: after start-up (once waiting answers are recorded),
   // and when leaving the app, at most every 10 minutes.

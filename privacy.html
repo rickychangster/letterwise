@@ -30,7 +30,7 @@ pre{background:var(--soft);padding:14px;overflow-x:auto;white-space:pre-wrap;fon
 <main class="wrap">
 <h1>Privacy</h1>
 <p class="lead">Letterwise has no accounts, no ads, no analytics and no tracking. Your history stays with you: the developer never receives it.</p>
-<p class="updated">Last updated December 23, 2026.</p>
+<p class="updated">Last updated December 24, 2026.</p>
 
 <h2>What Letterwise keeps</h2>
 <ul>
@@ -43,6 +43,7 @@ pre{background:var(--soft);padding:14px;overflow-x:auto;white-space:pre-wrap;fon
 <ul>
   <li><b>Web app</b> (in a browser or installed from the browser): in your browser's storage on your device.</li>
   <li><b>iPhone app:</b> in the app's storage on your device. It's included in your device backups (iCloud or your computer) according to your own settings.</li>
+  <li><b>Android app:</b> in the app's storage on your device. Android's own backup (to your Google account, and when you move to a new phone) includes it, according to your phone's backup settings. The Android app has no iCloud copy.</li>
   <li><b>iCloud (iPhone app, from version 1.2):</b> if iCloud Drive is on, Letterwise also keeps one copy of your history in your own iCloud Drive (a Letterwise folder in the Files app), so it comes back on a new iPhone. Apple stores it in your iCloud account; it isn't sent to the developer. You can turn this off in Settings, and delete the copy there. Other iPhones signed in to the same iCloud account share it: each adds in what the others saved.</li>
   <li><b>Claude version:</b> in a Google Sheet you choose, written through your own Google Sheets connection in Claude, with a copy in your browser. That connection is covered by Anthropic's and Google's own privacy terms.</li>
 </ul>
@@ -50,21 +51,23 @@ pre{background:var(--soft);padding:14px;overflow-x:auto;white-space:pre-wrap;fon
 
 <h2>Voice and speech</h2>
 <ul>
-  <li><b>Saying a word:</b> voice input uses your platform's speech recognition. In Chrome that is Google's speech service, which receives the audio. On iPhone it is Apple's speech recognition, which may process audio on your device or send it to Apple. From Letterwise for iOS 1.1, the app asks for recognition on the iPhone itself whenever your iPhone supports it, so the audio stays on your phone. In the Claude version it is Claude's dictation. Letterwise receives only the text.</li>
-  <li><b>Daily reminder (iPhone app, from version 1.1):</b> the reminder asks a spelling question, such as one of your past misspellings to fix. Like any notification, it can show on your lock screen, depending on your iPhone's notification settings, and you can type the answer there. The answer is checked on your iPhone and kept in your history there.</li>
+  <li><b>Saying a word:</b> voice input uses your platform's speech recognition. In Chrome that is Google's speech service, which receives the audio. On iPhone it is Apple's speech recognition, which may process audio on your device or send it to Apple. From Letterwise for iOS 1.1, the app asks for recognition on the iPhone itself whenever your iPhone supports it, so the audio stays on your phone. On Android it is your phone's speech recognition service (usually Google's): the app asks for recognition on the phone itself whenever your phone supports it, so the audio stays on your phone; otherwise that service may send the audio to its provider, under the provider's privacy terms. In the Claude version it is Claude's dictation. Letterwise receives only the text.</li>
+  <li><b>Daily reminder (iPhone app from version 1.1, and the Android app):</b> the reminder asks a spelling question, such as one of your past misspellings to fix. Like any notification, it can show on your lock screen, depending on your phone's notification settings, and you can type the answer there. The answer is checked on your phone and kept in your history there.</li>
+  <li><b>Sharing to Letterwise (iPhone app from version 1.2, and the Android app):</b> words you share to Letterwise from another app are added to your look-ups on your phone.</li>
   <li><b>Siri (iPhone app):</b> if you ask Siri to spell a word with Letterwise, Siri hears your request, as it does for any app. Apple handles that under its own privacy policy. Letterwise receives only the word and keeps it in your look-ups on your iPhone.</li>
-  <li><b>Hearing a word:</b> words are spoken by your device's built-in voice, or by a Claude voice in the Claude version.</li>
+  <li><b>Hearing a word:</b> words are spoken by your device's built-in voice, or by a Claude voice in the Claude version. The Android app offers only voices installed on your phone, so words are spoken without the internet.</li>
 </ul>
 
 <h2>Other services</h2>
 <ul>
   <li>The web app is hosted on GitHub Pages. Like any web host, GitHub may keep standard server logs, such as your IP address, under GitHub's privacy terms. The developer doesn't receive them.</li>
-  <li>The web app loads its fonts from Google Fonts, which, like any website you visit, sees your device's IP address. The iPhone app includes its fonts and doesn't contact Google.</li>
+  <li>The web app loads its fonts from Google Fonts, which, like any website you visit, sees your device's IP address. The iPhone and Android apps include their fonts and don't contact Google.</li>
+  <li>In the iPhone and Android apps, Help, Privacy and Licenses open in your phone's browser, which loads them from GitHub Pages.</li>
   <li>On iPhone, tips are handled entirely by Apple. The developer never sees payment details, and tips don't change what the app does.</li>
 </ul>
 
 <h2>Deleting your data</h2>
-<p>In Letterwise, open <b>Settings → Your data → Delete everything on this device</b>. On iPhone this also deletes the iCloud copy; another iPhone signed in to the same iCloud account keeps its own history and can save it there again, so delete it there too. Uninstalling the app or clearing your browser's data for this site deletes what's on that device, but not the iCloud copy: turn the copy off in Settings and delete it there, or delete the Letterwise folder in the Files app. A Google Sheet you connected stays yours to keep or delete.</p>
+<p>In Letterwise, open <b>Settings → Your data → Delete everything on this device</b>. On iPhone this also deletes the iCloud copy; another iPhone signed in to the same iCloud account keeps its own history and can save it there again, so delete it there too. Uninstalling the app or clearing your browser's data for this site deletes what's on that device, but not the iCloud copy: turn the copy off in Settings and delete it there, or delete the Letterwise folder in the Files app. On Android, a copy in your Google account's device backup stays until Android replaces it or you delete that backup in your Google account. A Google Sheet you connected stays yours to keep or delete.</p>
 
 <h2>Children</h2>
 <p>Letterwise collects no personal information from anyone, including children.</p>

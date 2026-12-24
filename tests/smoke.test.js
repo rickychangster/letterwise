@@ -1003,6 +1003,13 @@ const visible = (page, sel) => page.isVisible(sel);
       }
     });
 
+    await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
+      const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
+      for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);
+      assert.match(t, /On Android it is your phone's speech recognition service/);
+      assert.match(t, /Android's own backup/);
+    });
+
     assert.deepEqual(errors, [], 'page errors');
     console.log(`\n${passed} checks passed`);
   } catch (e) {

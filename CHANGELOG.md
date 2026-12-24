@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.8] - 2026-12-24
+
+### Changed
+- Privacy page: covers the Android app (storage and Android's own backup, speech recognition on the phone where supported, on-device voices, the reminder, sharing words to Letterwise, help pages in the browser, and deleting a Google backup). The app's behaviour is unchanged.
+
 ## [0.11.7] - 2026-12-24
 
 ### Fixed (adversarial review round 7: minor)

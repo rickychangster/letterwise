@@ -97,7 +97,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 .answer:focus-visible{outline:3px solid var(--primary);outline-offset:0}
 #p-askbox .lbl{text-align:center}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:12px 0}
-.tile{min-width:1.6em;height:2em;display:grid;place-items:center;border:2px solid var(--line);border-radius:8px;font-weight:800;font-size:clamp(1rem,calc((var(--fit,680px) - 5px * var(--n,8)) / (var(--n,8) * 1.75)),1.9rem);padding:0 .15em;background:var(--bg)}
+.tile{min-width:1.6em;height:2em;display:grid;place-items:center;border:2px solid var(--line);border-radius:8px;font-weight:800;font-size:clamp(.8rem,calc((var(--fit,680px) - 5px * var(--n,8)) / (var(--n,8) * 1.7)),1.9rem);padding:0 .15em;background:var(--bg)}
 .tiles.ok .tile{border-color:var(--ok);color:var(--ok);background:var(--oksoft)}
 .tile.miss{border:2px dashed var(--miss);color:var(--miss);background:var(--misssoft)}
 .tile.extra{color:var(--miss);text-decoration:line-through;text-decoration-thickness:3px;border-color:var(--miss)}
@@ -203,7 +203,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   #tabs button svg{box-sizing:content-box;padding:4px 16px;border-radius:14px}
   #tabs button[aria-selected=true] svg{background:var(--soft)}
   main.wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
-  .card{border-radius:20px;padding-inline:16px}
+  .card{border-radius:20px;padding-inline:16px;--fit:calc(100vw - 80px)}
 }
 @media(max-width:480px){#save-text{display:none}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #tabs{display:none}}
@@ -539,7 +539,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.10.1";
+const VERSION = "0.10.2";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 

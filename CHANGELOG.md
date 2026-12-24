@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-24
+
+### Fixed
+- After a miss, the letter tiles for a long word ("accommodate") stay on one line on a 6.3-inch iPhone; with the larger text and the card's new padding, the last tile wrapped. Found in the iPhone Simulator.
+
 ## [0.10.1] - 2026-12-24
 
 ### Changed

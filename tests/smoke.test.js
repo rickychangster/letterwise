@@ -241,6 +241,23 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.deepEqual((await appends(page, 'Lookups')).at(-1).slice(1), ["'rhythm", 'Quick']);
     });
 
+    await check('letter tiles for a long word stay on one line on a 6.3-inch phone', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 402, height: 874 } });
+      const pg = await ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      const tops = await pg.evaluate(() => {
+        const box = document.createElement('div'); box.className = 'tiles'; box.style.setProperty('--n', '11');
+        box.innerHTML = tilesHTML('acomodate', 'accommodate');
+        document.getElementById('p-fb').append(box);
+        document.getElementById('p-start').hidden = true; document.getElementById('p-run').hidden = false;
+        return [...box.children].map(c => Math.round(c.getBoundingClientRect().top));
+      });
+      assert.equal(new Set(tops).size, 1, `tiles wrapped: ${tops}`);
+      await ctx.close();
+    });
+
     await check('big words fit on one line, even long ones on a small phone', async () => {
       await page.setViewportSize({ width: 360, height: 780 });
       for (const [guess, want] of [['acomodate', 'accommodate'], ['consienshus', 'conscientious'], ['mischevous', 'mischievous']]) {

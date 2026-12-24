@@ -6,6 +6,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [0.11.8] - 2026-12-24
 
+### Fixed
+- After the microphone was refused, the microphone button stayed off until Letterwise restarted, even once it was allowed in the phone's settings. It now stays usable: the next tap asks again.
+
 ### Changed
 - Privacy page: covers the Android app (storage and Android's own backup, speech recognition on the phone where supported, on-device voices, the reminder, sharing words to Letterwise, help pages in the browser, and deleting a Google backup). The app's behaviour is unchanged.
 

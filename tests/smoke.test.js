@@ -429,7 +429,7 @@ const visible = (page, sel) => page.isVisible(sel);
         window.LetterwisePlatform = {
           api: 1, name: 'ios',
           storage: { get: async k => calls.store[k] ?? null, set: async (k, v) => { calls.store[k] = v; }, remove: async k => { delete calls.store[k]; } },
-          listen: { available: async () => true, start: async c => { cb = c; window.__hints = c.hints; c.onState('listening'); setTimeout(() => { c.onFinal(window.__say || ''); c.onState('idle'); }, 20); }, stop: async () => {} },
+          listen: { available: async () => true, start: async c => { if (window.__denyMic) throw Object.assign(new Error('Speech recognition not allowed'), { code: 'not_granted' }); cb = c; window.__hints = c.hints; c.onState('listening'); setTimeout(() => { c.onFinal(window.__say || ''); c.onState('idle'); }, 20); }, stop: async () => {} },
           speak: async (text) => { calls.said.push(text); },
           saveFile: async (name, text, type) => { calls.files.push({ name, type, size: text.length }); return true; },
           copy: async text => { calls.copied.push(text); return true; },
@@ -463,6 +463,15 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => { window.__say = ''; });
       await pg.click('#l-mic');
       await pg.waitForFunction(() => /Didn't catch that/.test(document.getElementById('l-state').textContent));
+      // microphone refused, then allowed in the phone's settings: no restart needed
+      await pg.evaluate(() => { window.__denyMic = true; });
+      await pg.click('#l-mic');
+      await pg.waitForFunction(() => /Microphone not allowed/.test(document.getElementById('l-state').textContent));
+      assert.equal(await pg.isDisabled('#l-mic'), false, 'the microphone button stays usable after a refusal');
+      await pg.evaluate(() => { window.__denyMic = false; window.__say = 'rhythm'; document.getElementById('l-word').textContent = ''; });
+      await pg.click('#l-mic');
+      await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'rhythm');
+      await pg.evaluate(() => { window.__say = ''; });
       const hints = await pg.evaluate(() => window.__hints);
       assert.equal(hints[0], 'how do you spell');
       assert.ok(hints.includes('necessary') && hints.length <= 100, 'recent misses passed as speech hints');

@@ -1331,7 +1331,8 @@ function micClick(){
     heard = '';
     dict.start().then(() => micState(true, 'Listening… say the word.')).catch(e => {
       micState(false, e?.code === 'not_granted' ? 'Microphone not allowed. Type the word how it sounds instead.' : 'Could not start. Tap to try again.');
-      if (e?.code === 'not_granted') $('l-mic').disabled = true;
+      // Not disabled: the next tap asks again, so allowing the microphone in the phone's settings (or answering
+      // the shell's own question differently) works without restarting Letterwise.
     });
     return;
   }

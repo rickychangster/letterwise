@@ -4,6 +4,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.4] - 2026-12-24
+
+### Fixed (adversarial review round 4)
+- iCloud: the quick save on leaving the app only writes if the copy is still the one read (adapter `stamp` / `ifStamp`); if another device or a newer version changed it, Letterwise reads and merges first, so nothing of theirs is replaced. A failed read always means the next save reads first.
+- Delete everything never deletes another iCloud account's copy: if iCloud is paused for a different account, the delete waits for the original one. A delete left over for an account Letterwise can't match (another account, or the same one under a new id) waits for you to confirm with "Continue".
+- Accessibility text sizes: the word history and weekly accuracy tables stack; statistics, the Settings title, the spacing sample, long buttons and word chips wrap instead of overflowing.
+
 ## [0.11.3] - 2026-12-24
 
 ### Fixed (adversarial review round 3, and the 1.2 Simulator pass)

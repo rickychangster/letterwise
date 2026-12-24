@@ -528,7 +528,7 @@ const visible = (page, sel) => page.isVisible(sel);
           api: 1, name: 'ios',
           storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
           textScale: () => window.__ts,
-          cloud: { name: 'iCloud', available: async () => window.__cloudOn !== false, account: async () => window.__acct || 'acct-1', read: async () => { if (window.__readFails) throw new Error('offline'); return { text: window.__cloud, others: window.__others || [] }; }, write: async (text, o) => { window.__cloud = text; window.__writes++; window.__resolved = (window.__resolved || 0) + (o?.resolveConflicts?.length || 0); }, remove: async () => { window.__removeTries = (window.__removeTries || 0) + 1; if (window.__removeFails) throw new Error('unreachable'); window.__cloud = null; window.__removed++; } }
+          cloud: { name: 'iCloud', available: async () => window.__cloudOn !== false, account: async () => window.__acct || 'acct-1', read: async () => { window.__reads = (window.__reads || 0) + 1; if (window.__readFails) throw new Error('offline'); return { text: window.__cloud, others: window.__others || [], stamp: window.__cloud ?? '' }; }, write: async (text, o) => { if (o?.ifStamp != null && o.ifStamp !== (window.__cloud ?? '')) throw Object.assign(new Error('changed since read'), { code: 'CHANGED' }); window.__cloud = text; window.__writes++; window.__resolved = (window.__resolved || 0) + (o?.resolveConflicts?.length || 0); return { stamp: text }; }, remove: async () => { window.__removeTries = (window.__removeTries || 0) + 1; if (window.__removeFails) throw new Error('unreachable'); window.__cloud = null; window.__removed++; } }
         };
       });
       await pg.goto(url);
@@ -589,6 +589,25 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => cloudSync(true));
       await pg.waitForFunction(() => JSON.parse(window.__s['sb.lookups'] || '[]')[0]?.ok === true);
       assert.equal(await pg.evaluate(() => window.__writes), w1, 'nothing to write back');
+      // leaving the app soon after a read writes straight away (no second read) ...
+      await pg.evaluate(() => cloudSync(true));
+      await pg.click('#tab-lookup');
+      await pg.fill('#l-guess', 'liaison'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="liaison"]'); await pg.fill('#l-guess', 'rhythm'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="rhythm"]'); // showing the next records it
+      await pg.waitForFunction(() => (window.__s['sb.lookups'] || '').includes('liaison'));
+      let reads = await pg.evaluate(() => window.__reads);
+      await pg.evaluate(() => cloudSave(false));
+      assert.equal(await pg.evaluate(() => window.__reads), reads, 'no read needed');
+      assert.ok(await pg.evaluate(() => window.__cloud.includes('liaison')));
+      // ... but only if the copy hasn't changed since; otherwise it reads and merges first (round 4: findings 1, 2)
+      await pg.fill('#l-guess', 'privilege'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="privilege"]'); await pg.fill('#l-guess', 'separate'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="separate"]'); // showing the next records it
+      await pg.waitForFunction(() => (window.__s['sb.lookups'] || '').includes('privilege'));
+      await pg.evaluate(() => { const d = JSON.parse(window.__cloud); d.log.push({ t: 1766250000000, w: 'other', typed: 'othr', ok: false, type: 'Silent / missing letter' }); window.__cloud = JSON.stringify(d); });
+      reads = await pg.evaluate(() => window.__reads);
+      await pg.evaluate(() => cloudSave(false));
+      assert.equal(await pg.evaluate(() => window.__reads), reads + 1, 'read again because the copy changed');
+      const merged = await pg.evaluate(() => JSON.parse(window.__cloud));
+      assert.ok(merged.log.some(r => r.w === 'other') && merged.lookups.some(l => l.w === 'privilege'), "another device's answer is kept");
+      await pg.click('#tab-practice');
       // a save on leaving reads first: what another device added meanwhile is kept
       await pg.evaluate(() => { const d = JSON.parse(window.__cloud); d.log.push({ t: 1766300000000, w: 'receive', typed: 'recieve', ok: false, type: 'ie / ei' }); window.__cloud = JSON.stringify(d); });
       await pg.click('#gear'); await pg.click('#o-done'); // (any local change works; add one through the page)
@@ -645,7 +664,24 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => cloudSync(true));
       assert.equal(await pg.evaluate(() => window.__removeTries), tries, 'no delete attempted in the other account');
       assert.equal(await pg.evaluate(() => window.__cloud), other, "the other account's copy is kept");
-      await pg.waitForFunction(() => (window.__s['sb.log'] || '').includes('wierd'), null, { timeout: 3000 }); // and used as normal
+      // it can't tell another account from the same one under a new id, so it waits for the person (round 4: 4b)
+      assert.equal(await pg.evaluate(() => JSON.parse(window.__s['sb.log'] || '[]').length), 0, 'not merged while unconfirmed');
+      assert.match(await text(pg, '#o-cloudmsg'), /couldn't finish deleting your earlier iCloud copy/);
+      assert.equal(await text(pg, '#o-cloudforget'), 'Continue');
+      await pg.click('#o-cloudforget');
+      await pg.waitForFunction(() => (window.__s['sb.log'] || '').includes('wierd'), null, { timeout: 3000 }); // then used as normal
+      assert.equal(await pg.evaluate(() => window.__removeTries), tries, 'still no delete in this account');
+      // Delete everything while paused for another account deletes nothing there (round 4: finding 3)
+      await pg.evaluate(() => { window.__removeFails = false; window.__acct = 'acct-4'; document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.waitForFunction(() => !document.getElementById('o-cloud').checked);
+      const before = await pg.evaluate(() => window.__removeTries);
+      await pg.click('#o-wipe');
+      assert.doesNotMatch(await text(pg, '#o-wipetext'), /and the copy in iCloud/);
+      await pg.click('#o-wipeyes');
+      assert.match(await text(pg, '#o-datamsg'), /account you used before/);
+      await pg.waitForTimeout(300);
+      assert.equal(await pg.evaluate(() => window.__removeTries), before, "the signed-in account's copy isn't touched");
+      assert.equal(await pg.evaluate(() => window.__cloud), other);
       await ctx.close();
     });
 

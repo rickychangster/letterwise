@@ -136,6 +136,13 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(await page.evaluate(() => document.activeElement.id), 'p-in', 'empty Check focuses the answer box');
       assert.equal(await page.$eval('#p-fb', e => e.textContent), '', 'empty Check gives no verdict');
       assert.equal((await appends(page, 'Practice')).length, 0, 'empty Check logs nothing');
+      // Focused but no keyboard (Android back key, iPhone's automatic focus): Check blurs and refocuses so one comes up.
+      await page.evaluate(() => { window.__fx = []; const b = document.getElementById('p-in'); b.addEventListener('focusout', () => window.__fx.push('out')); b.addEventListener('focusin', () => window.__fx.push('in')); });
+      await page.click('#p-check');
+      assert.deepEqual(await page.evaluate(() => window.__fx), ['out', 'in'], 'empty Check on a focused box refocuses it');
+      await page.evaluate(() => { window.__fx = []; });
+      await page.press('#p-in', 'Enter'); // Enter or Go with nothing typed: the keyboard is up, leave it alone
+      assert.deepEqual(await page.evaluate(() => window.__fx), [], 'empty Enter does not bounce the keyboard');
       await page.fill('#p-in', 'neccesary');
       await page.click('#p-check');
       assert.equal(await text(page, '#p-fb .verdict'), 'Not quite');
@@ -238,6 +245,9 @@ const visible = (page, sel) => page.isVisible(sel);
       await page.click('#l-check');
       assert.equal(await text(page, '#l-verdict'), "Yes, that's it.");
       assert.equal(await visible(page, '#l-check'), false, 'Check gives way to Copy once unlocked');
+      await page.fill('#l-in', 'principal'); await page.press('#l-in', 'Enter');
+      assert.equal(await text(page, '#l-verdict'), "Yes, that's it.", 'once right, later submits change nothing');
+      assert.equal(await page.isDisabled('#l-copy'), false);
       await page.click('#l-copy');
       await page.waitForFunction(() => document.getElementById('l-copy').textContent === 'Copied', null, { timeout: 3000 });
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'principle');

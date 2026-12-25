@@ -2092,9 +2092,12 @@ $('l-form').onsubmit = e => {
 // doesn't switch off and on, and the tab bar doesn't flash back above the keyboard).
 for (const [id, box] of [['p-check', 'p-in'], ['l-check', 'l-in']]) {
   $(id).addEventListener('mousedown', e => e.preventDefault());
-  // Android's back key hides the keyboard but leaves the box focused, so focus() alone wouldn't
-  // reopen it: a real tap with nothing typed blurs first (detail 0: Enter or Go, keyboard still open).
-  $(id).addEventListener('click', e => { if (e.detail > 0 && !$(box).value.trim() && document.activeElement === $(box)) $(box).blur(); });
+  // The box can be focused with no keyboard showing (Android's back key; on iPhone, the next word's
+  // automatic focus), so focus() alone wouldn't bring one up: Check with nothing typed blurs first.
+  // Not for Enter or Go in the box (the keyboard is up), which also arrives here as a click.
+  let fromKey = false;
+  $(box).addEventListener('keydown', e => { if (e.key === 'Enter') { fromKey = true; setTimeout(() => { fromKey = false; }); } });
+  $(id).addEventListener('click', () => { if (!fromKey && !$(box).value.trim() && document.activeElement === $(box)) $(box).blur(); fromKey = false; });
 }
 $('l-copy').onclick = () => { if (opts.lookMode === 'quick') logLookup('Quick'); copyWord(); };
 $('l-justcopy').onclick = () => { logLookup('No'); copyWord(); };

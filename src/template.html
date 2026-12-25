@@ -2082,7 +2082,7 @@ $('l-gform').onsubmit = e => {
   findSpelling(qs);
 };
 $('l-form').onsubmit = e => {
-  e.preventDefault(); if (!current) return;
+  e.preventDefault(); if (!current || current.ok) return; // already right: Copy is unlocked
   if (!$('l-in').value.trim()) return $('l-in').focus(); // Check tapped with nothing typed: bring the keyboard back
   const ok = norm($('l-in').value) === norm(current.w);
   if (ok) { $('l-verdict').textContent = 'Yes, that\'s it.'; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); $('l-copy').focus(); }
@@ -2090,7 +2090,12 @@ $('l-form').onsubmit = e => {
 };
 // Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode
 // doesn't switch off and on, and the tab bar doesn't flash back above the keyboard).
-for (const id of ['p-check', 'l-check']) $(id).addEventListener('mousedown', e => e.preventDefault());
+for (const [id, box] of [['p-check', 'p-in'], ['l-check', 'l-in']]) {
+  $(id).addEventListener('mousedown', e => e.preventDefault());
+  // Android's back key hides the keyboard but leaves the box focused, so focus() alone wouldn't
+  // reopen it: a real tap with nothing typed blurs first (detail 0: Enter or Go, keyboard still open).
+  $(id).addEventListener('click', e => { if (e.detail > 0 && !$(box).value.trim() && document.activeElement === $(box)) $(box).blur(); });
+}
 $('l-copy').onclick = () => { if (opts.lookMode === 'quick') logLookup('Quick'); copyWord(); };
 $('l-justcopy').onclick = () => { logLookup('No'); copyWord(); };
 $('l-hear').onclick = () => current && sayText(current.w);

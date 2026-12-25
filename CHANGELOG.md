@@ -7,8 +7,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [0.11.11] - 2026-12-25
 
 ### Fixed (from App Store user feedback)
-- **Check** buttons under the answer boxes in Practice and in Look up's "Type it yourself to unlock Copy". On a phone the only way to check an answer was the keyboard's Go key, so closing the keyboard with the ✓ Done on the bar above it left no way to go on. Check does the same as Enter; with nothing typed it brings the keyboard back. In Practice it shows while you type a word you heard or type it from memory, not while studying or after a right answer; in Look up it gives way to Copy once the word is right. Tapping it keeps the keyboard's settings (no suggestions on Android) without a flicker.
-- The Practice introduction says "tap Check (or press Enter)" instead of only "press Enter".
+- **Check** buttons under the answer boxes in Practice and in Look up's "Type it yourself to unlock Copy". On a phone the only way to check an answer was the keyboard's own return key, so closing the keyboard another way (on iPhone, the ✓ Done on the bar above it) left no way to go on. Check does the same as the return key; with nothing typed it puts you back in the answer box and brings the keyboard back. In Practice it shows while you type a word you heard or type it from memory, not while studying or after a right answer; in Look up it gives way to Copy once the word is right.
+- The text on the Practice start screen says "tap Check (or press Enter)" instead of only "press Enter".
 
 ### Changed
 - README and the support page link Letterwise on the App Store (iPhone, live 25 Dec 2026) and the Android beta.

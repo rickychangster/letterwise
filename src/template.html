@@ -1609,6 +1609,9 @@ async function renderNative(){
   if (!hasRemind) return;
   const r = await safe(() => PLATFORM.reminders.get(), null);
   $('o-remind').checked = !!r?.enabled;
+  // Chosen, but notifications are off (turned off since, or a restore onto a new phone, which brings the setting but
+  // not the permission): say so, instead of a switch that's just quietly off. Turning it on asks again.
+  if (r?.blocked === 'not_granted') $('o-remindmsg').textContent = 'Your daily reminder is paused because notifications are off for Letterwise. Turn it on to allow them again.';
   if (r && Number.isInteger(r.hour) && Number.isInteger(r.minute)) $('o-remindtime').value = `${pad(r.hour)}:${pad(r.minute)}`;
   $('o-remindtime').disabled = !$('o-remind').checked;
 }

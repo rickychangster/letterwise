@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- A daily reminder that's off only because notifications are off (turned off since, or a restore onto a new phone, which brings the setting but not the permission) is no longer just a switch that's quietly off: Settings says it's paused, and turning it on asks again (adapter `reminders.get` → `blocked: 'not_granted'`).
+
 ## [0.11.9] - 2026-12-25
 
 ### Fixed (from iPhone and Android device testing)

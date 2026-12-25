@@ -257,7 +257,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <div>
       <div id="p-start">
         <h2>Listen, then spell it</h2>
-        <p class="sub">Letterwise says a word from the 500 most commonly misspelled words, plus any you've looked up. Type it and press Enter. Words you miss come back later in the round and on later days.</p>
+        <p class="sub">Letterwise says a word from the 500 most commonly misspelled words, plus any you've looked up. Type it and tap Check (or press Enter). Words you miss come back later in the round and on later days.</p>
         <div class="row">
           <label for="p-size" class="count">Words this round</label>
           <select id="p-size"><option>10</option><option selected>20</option><option>30</option><option>50</option></select>
@@ -279,7 +279,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <form id="p-askbox" autocomplete="off">
           <label class="lbl" for="p-in" id="p-inlbl">Type the word you heard</label>
           <input class="answer" id="p-in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-          <div class="row center" style="margin-top:10px"><button class="primary" type="submit" id="p-check">Check</button><button class="quiet" type="button" id="p-showagain" hidden>Show it again</button></div>
+          <div class="row center" style="margin-top:10px"><button class="primary" type="submit" id="p-check" aria-label="Check spelling">Check</button><button class="quiet" type="button" id="p-showagain" hidden>Show it again</button></div>
         </form>
         <div id="p-fb" aria-live="polite"></div>
         <div class="study" id="p-study" hidden>
@@ -351,6 +351,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <form id="l-form" autocomplete="off">
           <label class="lbl" for="l-in" style="text-align:center">Type it yourself to unlock Copy</label>
           <input class="answer" id="l-in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+          <div class="row center" style="margin-top:10px"><button class="primary" type="submit" id="l-check" aria-label="Check spelling">Check</button></div>
         </form>
         <p class="verdict" id="l-verdict" aria-live="polite"></p>
         <button class="primary copy" id="l-copy" disabled>Copy</button>
@@ -1315,7 +1316,7 @@ function showLookup(words, refine){
   const prev = log.filter(r => r.w.toLowerCase() === w.toLowerCase() && !r.ok && r.typed).map(r => r.typed);
   const times = lookups.filter(l => l.w.toLowerCase() === w.toLowerCase()).length;
   $('l-tricky').textContent = [/class="t"/.test($('l-word').innerHTML) ? 'Underlined: the parts people most often get wrong.' : '', times ? `You've looked this up ${plural(times, 'time')} before.` : '', prev.length ? `You once typed: ${[...new Set(prev)].slice(-3).join(', ')}.` : ''].filter(Boolean).join(' ');
-  $('l-in').value = ''; $('l-verdict').textContent = ''; $('l-verdict').className = 'verdict';
+  $('l-in').value = ''; $('l-verdict').textContent = ''; $('l-verdict').className = 'verdict'; $('l-check').hidden = false;
   $('l-copy').textContent = `Copy ${w}`; $('l-copy').classList.remove('done');
   applyLookMode();
   (opts.lookMode === 'learn' ? $('l-in') : $('l-copy')).focus();
@@ -2082,10 +2083,14 @@ $('l-gform').onsubmit = e => {
 };
 $('l-form').onsubmit = e => {
   e.preventDefault(); if (!current) return;
+  if (!$('l-in').value.trim()) return $('l-in').focus(); // Check tapped with nothing typed: bring the keyboard back
   const ok = norm($('l-in').value) === norm(current.w);
-  if (ok) { $('l-verdict').textContent = 'Yes, that\'s it.'; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; logLookup('Yes'); beep(true); $('l-copy').focus(); }
+  if (ok) { $('l-verdict').textContent = 'Yes, that\'s it.'; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); $('l-copy').focus(); }
   else { $('l-verdict').textContent = 'Not quite. Look again and retype it.'; $('l-verdict').className = 'verdict bad'; beep(false); $('l-in').select(); }
 };
+// Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode
+// doesn't switch off and on, and the tab bar doesn't flash back above the keyboard).
+for (const id of ['p-check', 'l-check']) $(id).addEventListener('mousedown', e => e.preventDefault());
 $('l-copy').onclick = () => { if (opts.lookMode === 'quick') logLookup('Quick'); copyWord(); };
 $('l-justcopy').onclick = () => { logLookup('No'); copyWord(); };
 $('l-hear').onclick = () => current && sayText(current.w);

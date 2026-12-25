@@ -129,26 +129,36 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.match(await text(page, '#wd-parts'), /nec · es · sary/);
       await page.click('#wd-practice'); // a one-word round
       assert.equal(await text(page, '#p-count'), '1 of 1');
+      // A phone keyboard's Done key closes the keyboard without checking: the page needs its own button.
+      assert.ok(await visible(page, '#p-check'), 'Check button while asking');
+      await page.$eval('#p-in', e => e.blur());
+      await page.click('#p-check'); // nothing typed: brings the keyboard back instead of checking
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'p-in', 'empty Check focuses the answer box');
+      assert.equal(await page.$eval('#p-fb', e => e.textContent), '', 'empty Check gives no verdict');
+      assert.equal((await appends(page, 'Practice')).length, 0, 'empty Check logs nothing');
       await page.fill('#p-in', 'neccesary');
-      await page.press('#p-in', 'Enter');
+      await page.click('#p-check');
       assert.equal(await text(page, '#p-fb .verdict'), 'Not quite');
       assert.equal(await text(page, '#p-fb .explain'), 'necessary has only one c and double s.');
       assert.equal(await page.$$eval('#p-fb .tiles .tile.extra', t => t.length), 1);
       assert.ok(await visible(page, '#p-study'));
       assert.equal(await page.isVisible('#p-in'), false, 'answer box hidden while studying');
+      assert.equal(await visible(page, '#p-check'), false, 'no Check button while studying');
       const row = (await appends(page, 'Practice')).at(-1);
       assert.deepEqual(row.slice(1, 5), ["'necessary", "'neccesary", 'Wrong', 'Double letters']);
       await page.keyboard.type('n'); // typing while studying hides the word and keeps the letter
       assert.equal(await text(page, '#p-inlbl'), 'Now type it from memory');
       assert.equal(await page.inputValue('#p-in'), 'n');
       assert.equal(await page.$('#p-sword').then(e => e.isVisible()), false, 'word hidden while recalling');
+      assert.ok(await visible(page, '#p-check'), 'Check button while typing from memory');
       await page.fill('#p-in', 'necesary');
-      await page.press('#p-in', 'Enter');
+      await page.click('#p-check');
       assert.match(await text(page, '#p-fb .verdict'), /Not yet/);
       await page.click('#p-hide');
       await page.fill('#p-in', 'necessary');
       await page.press('#p-in', 'Enter');
       assert.equal(await text(page, '#p-fb .verdict'), 'Got it');
+      assert.equal(await visible(page, '#p-check'), false, 'no Check button after a right answer');
       assert.equal((await appends(page, 'Practice')).length, 1, 'only the first attempt is logged');
       await page.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 2');
       assert.equal(await page.$$eval('#p-dots i.bad', d => d.length), 1);

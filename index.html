@@ -279,7 +279,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <form id="p-askbox" autocomplete="off">
           <label class="lbl" for="p-in" id="p-inlbl">Type the word you heard</label>
           <input class="answer" id="p-in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-          <div class="row center" style="margin-top:10px"><button class="quiet" type="button" id="p-showagain" hidden>Show it again</button></div>
+          <div class="row center" style="margin-top:10px"><button class="primary" type="submit" id="p-check">Check</button><button class="quiet" type="button" id="p-showagain" hidden>Show it again</button></div>
         </form>
         <div id="p-fb" aria-live="polite"></div>
         <div class="study" id="p-study" hidden>
@@ -564,7 +564,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.11.10";
+const VERSION = "0.11.11";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 
@@ -1155,6 +1155,7 @@ function setMode(m){
   $('p-tools').hidden = m !== 'ask';
   $('p-hintview').hidden = m !== 'ask';
   $('p-showagain').hidden = m !== 'recall';
+  $('p-check').hidden = m !== 'ask' && m !== 'recall';
   $('p-inlbl').textContent = m === 'recall' ? 'Now type it from memory' : 'Type the word you heard';
   $('p-in').disabled = m === 'right';
   $('p-keys').innerHTML = m === 'study' ? '<kbd>Enter</kbd> hide it and type' : m === 'recall' ? '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>Esc</kbd> show it again' : '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>?</kbd> hint &nbsp; <kbd>Esc</kbd> show me';
@@ -1199,7 +1200,8 @@ function requeue(w){
 function check(){
   if (!session) return;
   const w = cur(), typed = $('p-in').value.trim();
-  if (!typed) return;
+  // Nothing typed (the Check button tapped with the keyboard closed): bring the keyboard back.
+  if (!typed) { if (session.phase === 'ask' || session.phase === 'recall') $('p-in').focus(); return; }
   if (session.phase === 'recall') {
     if (norm(typed) === norm(w)) return right(w, true);
     beep(false);

@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.11] - 2026-12-25
+
+### Fixed (from App Store user feedback)
+- Practice has a **Check** button under the answer box. On a phone, the only way to check an answer was the keyboard's Go key: closing the keyboard with its Done key left no way to go on. Check does the same as Enter; with nothing typed it brings the keyboard back. It shows while you type a word you heard and while you type it from memory, not while studying or after a right answer.
+
 ### Changed
 - README and the support page link Letterwise on the App Store (iPhone, live 25 Dec 2026) and the Android beta.
 

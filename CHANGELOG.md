@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.11.9] - 2026-12-25
+
+### Fixed (from iPhone and Android device testing)
+- Voice names say their quality and region once: no more "Zoe (Premium) (Premium, United States)". Android's coded voice names ("English (United States) IOB") show as "voice 1, voice 2…".
+- "Microphone not allowed" offers a button to open the phone's Settings, where the shell supports it (adapter `openSettings`).
+- A reinstall or new phone whose history comes back from iCloud skips the introduction and says "Welcome back".
+- Screen readers hear the letter-spacing slider as words ("Slight", "Wide"…) instead of "0.04".
+- The font menu's names are short enough for the largest text sizes; the explanation is underneath.
+
 ## [0.11.8] - 2026-12-24
 
 ### Fixed

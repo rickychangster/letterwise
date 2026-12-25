@@ -437,6 +437,7 @@ const visible = (page, sel) => page.isVisible(sel);
           reminders: { get: async () => ({ enabled: false, hour: 19, minute: 0 }), set: async r => { calls.reminder = r; return window.__deny ? { ok: false, reason: 'not_granted' } : { ok: true }; } },
           support: { products: async () => [{ id: 'tip.small', title: 'Small tip <img src=x onerror="window.__xss=1">', price: '$0.99' }, { id: 'tip.large', title: 'Large tip', price: '$4.99' }], tip: async id => { calls.tips.push(id); return { ok: true }; } },
           openURL: url => { calls.opened.push(url); },
+          openSettings: () => { calls.settings = (calls.settings || 0) + 1; },
           wipe: () => { calls.wiped = (calls.wiped || 0) + 1; },
           appVersion: '1.0.0'
         };
@@ -468,9 +469,14 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.click('#l-mic');
       await pg.waitForFunction(() => /Microphone not allowed/.test(document.getElementById('l-state').textContent));
       assert.equal(await pg.isDisabled('#l-mic'), false, 'the microphone button stays usable after a refusal');
+      // and offers the phone's Settings, where the microphone is allowed
+      assert.equal(await pg.isVisible('#l-micsettings'), true);
+      await pg.click('#l-micsettings');
+      assert.equal(await pg.evaluate(() => window.__native.settings), 1);
       await pg.evaluate(() => { window.__denyMic = false; window.__say = 'rhythm'; document.getElementById('l-word').textContent = ''; });
       await pg.click('#l-mic');
       await pg.waitForFunction(() => document.getElementById('l-word').textContent === 'rhythm');
+      assert.equal(await pg.isVisible('#l-micsettings'), false, 'gone once listening works');
       await pg.evaluate(() => { window.__say = ''; });
       const hints = await pg.evaluate(() => window.__hints);
       assert.equal(hints[0], 'how do you spell');
@@ -519,6 +525,28 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.match(await text(pg, '#o-datamsg'), /deleted/);
       assert.equal((await n()).wiped, 1, 'shell told to remove its own data');
       assert.equal(await pg.evaluate(() => navigator.serviceWorker.getRegistrations().then(r => r.length)), 0, 'no service worker in the native app');
+      await ctx.close();
+    });
+
+    await check('a reinstall whose history comes back from iCloud skips the introduction', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(e.message));
+      await pg.addInitScript(() => {
+        const s = {};
+        const copy = JSON.stringify({ app: 'letterwise', version: 1, log: [{ t: 1766000000000, w: 'rhythm', typed: 'rythm', ok: false, type: 'Silent / missing letter' }], lookups: [] });
+        window.LetterwisePlatform = {
+          api: 1, name: 'ios',
+          storage: { get: async k => s[k] ?? null, set: async (k, v) => { s[k] = v; } },
+          // a slow read, so the introduction is already open when the history arrives
+          cloud: { name: 'iCloud', available: async () => true, account: async () => 'acct-1', read: () => new Promise(r => setTimeout(() => r({ text: copy, others: [], stamp: copy }), 400)), write: async t => ({ stamp: t }), remove: async () => {} }
+        };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => document.getElementById('intro').open);
+      await pg.waitForFunction(() => !document.getElementById('intro').open, null, { timeout: 5000 });
+      assert.equal(await pg.isVisible('#cloudnote'), true);
+      assert.match(await text(pg, '#cloudnote-msg'), /Welcome back\. Your history came back from iCloud\./);
       await ctx.close();
     });
 
@@ -791,6 +819,19 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(names.length, 4, 'non-English and malformed voices left out');
       assert.match(names[2], /^Daniel <b> \(Enhanced, United Kingdom\)$/, 'names are text');
       assert.equal(await pg.isVisible('#o-voicehelp'), false, 'no download hint when a Premium voice exists');
+      // quality and region said once: iPhone's own "(Premium)" in the name; Android's region names and codes
+      assert.deepEqual(await pg.evaluate(() => [...voiceLabels([
+        { id: 'a', name: 'Zoe (Premium)', lang: 'en-US', quality: 'premium' },
+        { id: 'b', name: 'English (United States) IOB', lang: 'en-US', quality: 'premium' },
+        { id: 'c', name: 'English (United States) SFG', lang: 'en-US', quality: 'enhanced' },
+        { id: 'd', name: 'English (United Kingdom) GBD', lang: 'en-GB', quality: 'default' }
+      ]).values()]), ['Zoe (Premium, United States)', 'English (United States), voice 1 (Premium)', 'English (United States), voice 2 (Enhanced)', 'English (United Kingdom)']);
+      // the letter-spacing slider speaks words, and the font menu's names are short
+      assert.equal(await pg.getAttribute('#o-ls', 'aria-valuetext'), 'Slight');
+      await pg.fill('#o-ls', '0.16');
+      assert.equal(await pg.getAttribute('#o-ls', 'aria-valuetext'), 'Wide');
+      await pg.fill('#o-ls', '0.04');
+      assert.deepEqual(await pg.$$eval('#o-font option', o => o.map(x => x.textContent)), ['Lexend Deca', 'Atkinson Hyperlegible']);
       await pg.selectOption('#o-which', 'enhanced.daniel');
       await pg.waitForFunction(() => window.__said.length === 1);
       assert.deepEqual(await pg.evaluate(() => window.__said[0]), { text: 'necessary', voice: 'enhanced.daniel' }, 'sample in the chosen voice');

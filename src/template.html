@@ -249,7 +249,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 </div></header>
 
 <main class="wrap">
-<p class="note" id="cloudnote" hidden>Your history is now also kept in your own iCloud Drive, so it comes back on a new iPhone. <button class="link" id="cloudnote-settings">Change this in Settings</button> <button class="link" id="cloudnote-ok">OK</button></p>
+<p class="note" id="cloudnote" hidden><span id="cloudnote-msg">Your history is now also kept in your own iCloud Drive, so it comes back on a new iPhone.</span> <button class="link" id="cloudnote-settings">Change this in Settings</button> <button class="link" id="cloudnote-ok">OK</button></p>
 
 <!-- PRACTICE -->
 <section id="practice" role="tabpanel" aria-labelledby="tab-practice">
@@ -327,6 +327,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
       <div class="hero">
         <button class="mic" id="l-mic" aria-label="Start speaking"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <p id="l-state" aria-live="polite">Getting the microphone ready…</p>
+        <p><button class="quiet" id="l-micsettings" hidden>Open Settings to allow the microphone</button></p>
         <p class="keys" style="margin:0">Shortcut: press <kbd>M</kbd></p>
       </div>
       <form id="l-gform" class="row typed" autocomplete="off">
@@ -474,8 +475,8 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <label>Speaking speed<select id="o-rate"><option value="0.8">Slower</option><option value="1">Normal</option><option value="1.15">Faster</option></select></label>
     <div class="row"><button class="quiet" id="o-test">Play a sample</button></div>
     <h3>Reading</h3>
-    <label>Font<select id="o-font"><option value="standard">Standard (Lexend Deca)</option><option value="atkinson">Atkinson Hyperlegible (letters easy to tell apart)</option></select></label>
-    <label>Letter spacing for words<span class="range"><input type="range" id="o-ls" min="0" max="0.24" step="0.04"><span class="sample" id="o-sample">necessary</span></span></label>
+    <label>Font<select id="o-font" aria-describedby="o-fonthelp"><option value="standard">Lexend Deca</option><option value="atkinson">Atkinson Hyperlegible</option></select><span class="msg" id="o-fonthelp">Lexend Deca is the standard. Atkinson Hyperlegible makes similar letters easy to tell apart.</span></label>
+    <label>Letter spacing for words<span class="range"><input type="range" id="o-ls" min="0" max="0.24" step="0.04" aria-valuetext="Slight"><span class="sample" id="o-sample">necessary</span></span></label>
     <label class="check" id="o-sysbox" hidden><input type="checkbox" id="o-system"> Follow my device's text size too</label>
     <label>Text size<select id="o-scale"><option value="1">Normal</option><option value="1.15">Larger</option><option value="1.3">Largest</option></select></label>
     <h3>Sounds</h3>
@@ -945,9 +946,26 @@ function regionName(lang){
   if (!r) return '';
   try { return new Intl.DisplayNames(['en'], {type: 'region'}).of(r.toUpperCase()) || r; } catch { return r; }
 }
-function renderVoices(){
+// "Zoe (Premium)" on iPhone already says its quality, and Android's "English (United States) IOB" its region:
+// say each once. Android's voice codes (IOB, SFG…) mean nothing to people, so they become "voice 1, 2…".
+function voiceLabels(list){
   const label = {premium: 'Premium', enhanced: 'Enhanced', default: ''};
-  $('o-which').innerHTML = '<option value="">Best available</option>' + voiceList.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${esc([label[v.quality], regionName(v.lang)].filter(Boolean).join(', ') || v.lang)})</option>`).join('');
+  const base = v => String(v.name).replace(/\s*\((premium|enhanced|compact|default)\)\s*$/i, '').trim();
+  const coded = v => base(v).match(/^(.*\S)\s+([A-Z0-9]{2,8})$/);
+  const groups = {};
+  for (const v of list) { const m = coded(v); if (m) (groups[m[1]] ||= []).push(v.id); }
+  return new Map(list.map(v => {
+    const m = coded(v), g = m && groups[m[1]];
+    let name = base(v);
+    if (g) name = g.length > 1 ? `${m[1]}, voice ${g.indexOf(v.id) + 1}` : m[1];
+    const region = regionName(v.lang);
+    const extras = [label[v.quality], region && !name.includes(region) ? region : ''].filter(Boolean);
+    return [v.id, extras.length ? `${name} (${extras.join(', ')})` : name || v.lang];
+  }));
+}
+function renderVoices(){
+  const names = voiceLabels(voiceList);
+  $('o-which').innerHTML = '<option value="">Best available</option>' + voiceList.map(v => `<option value="${esc(v.id)}">${esc(names.get(v.id))}</option>`).join('');
   $('o-which').value = voiceList.some(v => v.id === opts.voiceId) ? opts.voiceId : ''; // a removed voice falls back to the best one
   $('o-whichbox').hidden = voiceList.length < 2 || (!!tts && opts.voice === 'claude');
   // Only basic voices (no Premium or Enhanced one): say where better ones come from (the shell knows its own settings path).
@@ -1324,13 +1342,14 @@ async function copyWord(){
     setTimeout(() => { if (current) { b.textContent = `Copy ${current.w}`; b.classList.remove('done'); } }, 2000);
   } catch { $('l-verdict').textContent = 'Copy was blocked here. Select the word above and copy it.'; $('l-verdict').className = 'verdict'; }
 }
-function micState(on, text){ listening = on; $('l-mic').classList.toggle('on', on); $('l-mic').setAttribute('aria-label', on ? 'Stop listening' : 'Start speaking'); if (text) $('l-state').textContent = text; }
+function micState(on, text){ listening = on; if (on) $('l-micsettings').hidden = true; $('l-mic').classList.toggle('on', on); $('l-mic').setAttribute('aria-label', on ? 'Stop listening' : 'Start speaking'); if (text) $('l-state').textContent = text; }
 function micClick(){
   if (dict) {
     if (listening) { dict.stop().catch(() => {}); return; }
     heard = '';
     dict.start().then(() => micState(true, 'Listening… say the word.')).catch(e => {
       micState(false, e?.code === 'not_granted' ? 'Microphone not allowed. Type the word how it sounds instead.' : 'Could not start. Tap to try again.');
+      $('l-micsettings').hidden = !(e?.code === 'not_granted' && can('openSettings'));
       // Not disabled: the next tap asks again, so allowing the microphone in the phone's settings (or answering
       // the shell's own question differently) works without restarting Letterwise.
     });
@@ -1576,7 +1595,7 @@ $('tabs').addEventListener('keydown', e => {
 function syncSettings(){
   $('o-voice').closest('label').hidden = !tts;
   $('o-voice').value = opts.voice; $('o-rate').value = String(opts.rate); $('o-font').value = opts.font;
-  $('o-ls').value = String(opts.ls); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
+  $('o-ls').value = String(opts.ls); lsWords(); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
 }
 $('o-sheetbox').hidden = !CAN_SHEET;
 $('gear').onclick = () => { settleLookup(); loadVoices(); renderCloud(); $('o-sysbox').hidden = !can('textScale'); $('o-system').checked = !!opts.followSystem; syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
@@ -1802,6 +1821,12 @@ async function cloudReadMerge(){
   }
   cloudErr = ''; cloudGoodAt = Date.now(); cloudStamp = typeof r?.stamp === 'string' ? r.stamp : null;
   if (changed) renderAll();
+  // A reinstall or a new phone: the history came back, so this person isn't new; skip the introduction.
+  if (changed && $('intro').open && log.length + lookups.length > 0) {
+    closeIntro();
+    $('cloudnote-msg').textContent = `Welcome back. Your history came back from ${cloudName()}.`;
+    $('cloudnote').hidden = false;
+  }
   if (texts.length && !opts.cloudNoticed) $('cloudnote').hidden = false;
   const lacking = log.some(x => !remote.has('p' + pKey(x))) || lookups.some(x => !remote.has('l' + lKey(x) + (x.ok ? '+' : '')));
   return {ok: true, lacking, resolve: others.length ? others.map(o => o.id).filter(id => id != null) : [], conflicts: others.length};
@@ -1969,9 +1994,13 @@ $('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); ren
 $('o-which').onchange = () => { opts.voiceId = $('o-which').value; saveOpts(); pickVoice(); sayText('necessary'); };
 $('o-rate').onchange = () => { opts.rate = +$('o-rate').value; saveOpts(); };
 $('o-test').onclick = () => sayText('necessary');
+$('l-micsettings').onclick = () => safe(() => PLATFORM.openSettings());
 $('o-font').onchange = () => { opts.font = $('o-font').value; saveOpts(); applyLook(); };
 $('o-system').onchange = () => { opts.followSystem = $('o-system').checked; saveOpts(); applyLook(); };
-$('o-ls').oninput = () => { opts.ls = +$('o-ls').value; saveOpts(); applyLook(); };
+function lsWords(){ // what screen readers say, not "0.04"
+  $('o-ls').setAttribute('aria-valuetext', ['None', 'Slight', 'Some', 'Medium', 'Wide', 'Wider', 'Widest'][Math.round(+$('o-ls').value / 0.04)] || '');
+}
+$('o-ls').oninput = () => { opts.ls = +$('o-ls').value; lsWords(); saveOpts(); applyLook(); };
 $('o-scale').onchange = () => { opts.scale = +$('o-scale').value; saveOpts(); applyLook(); };
 $('o-sounds').onchange = () => { opts.sounds = $('o-sounds').checked; saveOpts(); beep(true); };
 $('o-save').onclick = () => { const v = $('o-sheet').value.trim().replace(/.*\/d\/([\w-]+).*/, '$1'); if (v) { sheetId = v; store.set('sheet', v); $('o-sheet').value = v; loadSheet(); } };

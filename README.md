@@ -7,7 +7,12 @@ Letterwise is a spelling recall trainer for people who know a word and can say i
 - **Track:** every answer, miss and look-up is logged, to your own Google Sheet or to your browser.
 - **Anki:** export spoken "listen and spell" flashcards for Anki in one file.
 
-**Try it:** https://rickychangster.github.io/letterwise/ (plain web page mode: results are saved in your browser).
+**Get it:**
+- **iPhone:** [Letterwise: Spelling Recall on the App Store](https://apps.apple.com/app/letterwise-spelling-recall/id6851325331), free.
+- **Android:** a closed beta on Google Play; see https://letterwise.rickychang.com/#android-test.
+- **Web:** https://rickychangster.github.io/letterwise/ (plain web page mode: results are saved in your browser).
+
+More at https://letterwise.rickychang.com/.
 
 ![Practice card after a wrong answer: tiles show the two missing letters of "accommodate", the explanation says it has double c and double m, and the word is shown large, split into parts, with a button to hide it and type it from memory](docs/practice.png)
 

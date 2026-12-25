@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+- README and the support page link Letterwise on the App Store (iPhone, live 25 Dec 2026) and the Android beta.
+
 ## [0.11.10] - 2026-12-25
 
 ### Fixed (from Android phone testing)

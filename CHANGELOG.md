@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+- Privacy page: drops a line about iPhone tips (Letterwise has no tips, purchases or payments) and says the home page, letterwise.rickychang.com, has no analytics. Support page: the phone apps' voice look-up works offline where the phone recognises speech on the phone itself, and the Android app turns keyboard suggestions off by itself.
+
 ## [0.11.11] - 2026-12-25
 
 ### Fixed (from App Store user feedback)

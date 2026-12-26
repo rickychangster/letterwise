@@ -14,7 +14,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - A word's history says its rings and when it comes back: "Practiced 7 times · missed 3 · 2 of 5 rings, getting there. Comes back Thursday."
 
 ### Fixed
-- Answers typed into a reminder kept that source only on the device: after a Google Sheet reload they counted as practice. The Sheet's source column is now read back.
+- Restoring a backup in the Claude version wrote every answer to the Google Sheet as practice, so answers first typed into an iPhone reminder counted as practice after the next Sheet reload. The Sheet now gets each answer's real source and reads it back. A sheet trimmed to columns A–F keeps working.
 
 ### Changed
 - Privacy page: drops a line about iPhone tips (Letterwise has no tips, purchases or payments) and says the home page, letterwise.rickychang.com, has no analytics. Support page: the phone apps' voice look-up works offline where the phone recognises speech on the phone itself, and the Android app turns keyboard suggestions off by itself.

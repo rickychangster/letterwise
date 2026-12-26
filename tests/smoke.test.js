@@ -1157,6 +1157,29 @@ const visible = (page, sel) => page.isVisible(sel);
       await ctx.close();
     });
 
+    await check('history fields: a sheet trimmed to columns A–F still reads, and gets six-column rows', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`trimmed: ${e.message}`));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.sheet', JSON.stringify('TRIMMED'));
+        window.__appended = [];
+        window.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, input) => {
+          if (tool === 'append_values') { window.__appended.push(...input.values); return { payload: {} }; }
+          if (/!A2:H$/.test(input.range)) throw { code: 'tool_error' }; // past the grid
+          const rows = { Practice: [['2026-12-20 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'practice']] }[input.range.split('!')[0]];
+          return { payload: rows ? { range: input.range, values: rows } : { range: input.range } };
+        } } : null };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
+      await pg.evaluate(() => startRound(['necessary']));
+      await pg.fill('#p-in', 'necessary'); await pg.click('#p-check');
+      await pg.waitForFunction(() => window.__appended.length >= 1);
+      assert.equal(await pg.evaluate(() => window.__appended[0].length), 6);
+      await ctx.close();
+    });
+
     await check('history fields: backups and merges keep valid fields and drop bad ones', async () => {
       const { ctx, pg } = await freshPage();
       const t = Date.now() - 5000;
@@ -1185,6 +1208,7 @@ const visible = (page, sel) => page.isVisible(sel);
         ['2026-12-20 9:02:00', 'necessary', 'necessary', 'Correct', '', 'reminder', '', ''],
         ['2026-12-20 9:03:00', 'separate', 'seperate', 'Wrong', 'Vowel sounds', 'practice, round of 20, 2 hints', "'1798200100000", ''],
         ['2026-12-20 9:04:00', 'library', 'library', 'Correct', '', 'practice'],
+        ['2026-12-20 9:05:00', 'calendar', 'calendar', 'Correct', '', 'sprint 60s', '1798200200000', 5100],
       ], Lookups: [] };
       const { ctx, pg } = await freshPage({ 'sb.sheet': 'READ_SHEET' }, sheet);
       await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
@@ -1195,9 +1219,10 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(by.necessary.from, 'reminder', 'reminder answers keep their source after a Sheet reload');
       assert.deepEqual([by.separate.from, by.separate.rn, by.separate.hints, by.separate.r], [undefined, 20, 2, 1798200100000]);
       assert.deepEqual([by.library.from, by.library.r], [undefined, undefined], 'a six-column row from an older sheet still reads');
+      assert.deepEqual([by.calendar.r, by.calendar.sc, by.calendar.sl], [1798200200000, 5100, 60], 'G and H read as plain digits or numbers too');
       // Sprint answers and the row that ends a Sprint never count towards learning.
-      const counts = await pg.evaluate(() => ({ all: JSON.parse(localStorage.getItem('sb.log')).length, learning: learningLog().length, receive: stats().receive }));
-      assert.deepEqual([counts.all, counts.learning, counts.receive], [5, 4, undefined]);
+      const counts = await pg.evaluate(() => ({ all: JSON.parse(localStorage.getItem('sb.log')).length, learning: learningLog().length, receive: stats().receive, calendar: stats().calendar }));
+      assert.deepEqual([counts.all, counts.learning, counts.receive, counts.calendar], [6, 4, undefined, undefined]);
       await ctx.close();
     });
 
@@ -1240,6 +1265,28 @@ const visible = (page, sel) => page.isVisible(sel);
       // new word: 1; 2 h later: still 1; 21 h after the first ring: 2; a miss: 0; 1.5 h after the miss: 1 (first move
       // after a miss only waits an hour); 6.5 h later: still 1
       assert.deepEqual(boxes, [1, 1, 2, 0, 1, 1]);
+      // An older ring (no r) still counts as the last ring for a 1.3 answer.
+      const mixed = await pg.evaluate(t0 => {
+        const h = 36e5, row = (dt, r) => ({ t: t0 + dt * h, w: 'receive', typed: 'receive', ok: true, type: '', hints: 0, ...(r ? { r: t0 + dt * h } : {}) });
+        const out = [];
+        for (const r of [row(0, false), row(5, true), row(21, true)]) { mergeBackup({ app: 'letterwise', version: 1, log: [r], lookups: [] }); out.push(stats().receive.box); }
+        return out;
+      }, t0);
+      assert.deepEqual(mixed, [1, 1, 2]);
+      await ctx.close();
+    });
+
+    await check('levels: when a word comes back, including across a daylight-saving change', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles' });
+      const pg = await ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await pg.goto(url);
+      const said = await pg.evaluate(() => {
+        const now = new Date(2027, 2, 14, 9, 0).getTime(); // the morning clocks go forward
+        const o = (box, miss, last = now) => ({ box, miss, last, peak: box });
+        return [comesBack(o(1, 1), now), comesBack(o(2, 1), now), comesBack(o(3, 1), now), comesBack(o(0, 1), now), comesBack(o(3, 0), now), comesBack(o(5, 2), now), comesBack(o(1, 0), now)];
+      });
+      assert.deepEqual(said, ['Comes back tomorrow.', 'Comes back Wednesday.', 'Comes back on Mar 21.', 'Ready for review.', 'Mastered: no review needed.', 'Mastered: no review needed.', 'Comes back tomorrow.']);
       await ctx.close();
     });
 
@@ -1247,24 +1294,23 @@ const visible = (page, sel) => page.isVisible(sel);
       const { ctx, pg } = await freshPage();
       const day = 864e5, base = Date.now() - 2 * day;
       const out = await pg.evaluate(([base, day]) => {
-        // 400 words each right the first time, two days ago (1 ring, never missed)
-        const first = pool().slice(0, 400).map((w, i) => ({ t: base + i, w, typed: w, ok: true, type: '', hints: 0 }));
+        // 300 words (so new words last the whole week and no round is filled with seen ones) each right the first time, two days ago (1 ring, never missed)
+        const first = pool().slice(0, 300).map((w, i) => ({ t: base + i, w, typed: w, ok: true, type: '', hints: 0 }));
         mergeBackup({ app: 'letterwise', version: 1, log: first, lookups: [] });
         const perRound = [], start = base + 2 * day;
         let masteredBy = -1;
         for (let d = 0; d < 7; d++) {
           const now = start + d * day, st = stats();
           const rd = buildRound(20, now);
-          perRound.push(rd.known);
-          if (rd.words.filter(w => st[w] && st[w].miss === 0 && st[w].box >= 1 && st[w].box < 3).length > rd.counts.right) throw new Error('known words outside the review and fill counts');
-          mergeBackup({ app: 'letterwise', version: 1, log: rd.words.map((w, i) => ({ t: now + i * 1000, w, typed: w, ok: true, type: '', hints: 0, r: now })), lookups: [] });
+          perRound.push(rd.words.filter(w => st[w] && st[w].miss === 0 && st[w].box >= 1 && st[w].box < 3).length);
+          mergeBackup({ app: 'letterwise', version: 1, log: rd.words.map((w, i) => ({ t: now - (rd.words.length - i) * 1000, w, typed: w, ok: true, type: '', hints: 0, r: now - 30000 })), lookups: [] }); // answered just before now
           if (masteredBy < 0 && Object.values(stats()).some(o => o.box >= 3)) masteredBy = d;
         }
         return { perRound, masteredBy, highs: replay().highs.length, mastered: Object.values(stats()).filter(o => o.box >= 3).length };
       }, [base, day]);
       assert.ok(out.perRound.every(k => k <= 2), `at most 2 known reviews a round: ${out.perRound}`);
       assert.ok(out.perRound.some(k => k === 2), 'known words do come back');
-      assert.ok(out.masteredBy >= 0 && out.masteredBy <= 5, `first known word mastered by day ${out.masteredBy}`);
+      assert.equal(out.masteredBy, 3, 'right on day 0 (2 rings), due 3 days later, then mastered');
       assert.equal(out.highs, out.mastered, 'the replay records each new high in mastered words');
       await ctx.close();
     });
@@ -1278,7 +1324,7 @@ const visible = (page, sel) => page.isVisible(sel);
       }));
       assert.equal(out.all, 'This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new.');
       assert.equal(out.fresh, 'This round: 20 new words.');
-      assert.equal(out.one, 'This round: 1 word you missed before, and 9 new.');
+      assert.equal(out.one, 'This round: 1 word you missed before and 9 new.');
       // Six days away with mastered words: the round opens with a warm-up, within the round size.
       const day = 864e5, t = Date.now() - 30 * day;
       const rows = [];
@@ -1287,13 +1333,15 @@ const visible = (page, sel) => page.isVisible(sel);
       const warm = await pg.evaluate(b => {
         mergeBackup(b);
         const st = stats(), a = buildRound(5), c = buildRound(20);
-        return { five: a.words.length, fiveWarm: a.warm, firstMastered: st[a.words[0]]?.box >= 3, twenty: c.words.length, twentyWarm: c.warm, firstThree: c.words.slice(0, c.warm).every(w => st[w].box >= 3) };
+        const front = rd => rd.words.map(w => (st[w]?.box ?? 0) >= 3).join('') === '1'.repeat(rd.warm).padEnd(rd.words.length, '0').replace(/1/g, 'true').replace(/0/g, 'false');
+        const at = rd => rd.words.map((w, i) => (st[w]?.box ?? 0) >= 3 ? i : -1).filter(i => i >= 0).join(',');
+        return { five: a.words.length, fiveWarm: a.warm, fiveAt: at(a), twenty: c.words.length, twentyWarm: c.warm, twentyAt: at(c) };
       }, backup(rows));
-      assert.deepEqual(warm, { five: 5, fiveWarm: 1, firstMastered: true, twenty: 20, twentyWarm: 3, firstThree: true });
+      assert.deepEqual(warm, { five: 5, fiveWarm: 1, fiveAt: '0', twenty: 20, twentyWarm: 3, twentyAt: '0,1,2' }, 'mastered words only as the warm-up, at the front');
       await pg.evaluate(() => openWord('library'));
-      assert.match(await text(pg, '#wd-sum'), /^Practiced 1 time · missed 1 · 0 of 5 rings, learning\. Comes back in your next round\./);
+      assert.match(await text(pg, '#wd-sum'), /^Practiced 1 time · missed 1 · 0 of 5 rings, learning\. Ready for review\./);
       await pg.evaluate(() => { document.getElementById('wordDlg').close(); openWord('necessary'); });
-      assert.match(await text(pg, '#wd-sum'), /^Practiced 3 times · missed 0 · 3 of 5 rings, mastered\. Mastered: no review needed\./);
+      assert.match(await text(pg, '#wd-sum'), /^Practiced 3 times · 3 of 5 rings, mastered\. Mastered: no review needed\./);
       await ctx.close();
     });
 

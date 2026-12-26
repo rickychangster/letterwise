@@ -669,7 +669,7 @@ let sheetId = DEFAULT_SHEET;
 let log = [];      // {t,w,typed,ok,type,hints, from?, r?, rn?, d?, sl?, sc?}
 let lookups = [];  // {t,w,ok,mode}
 let pending = [];  // {tab,row,t}
-let mcp = null, sheetOK = false;
+let mcp = null, sheetOK = false, sheetCols = 8; // 6 for a sheet trimmed to columns A–F
 let opts = {...DEFAULT_OPTS};
 const saveOpts = () => store.set('opts', opts);
 let session = null;
@@ -989,9 +989,9 @@ const ringsText = o => `${o?.box ?? 0} of 5 rings, ${level(o)}`;
 function comesBack(o, now = Date.now()){
   const t = dueAt(o);
   if (!t) return (o?.box ?? 0) >= MASTERED ? 'Mastered: no review needed.' : '';
-  if (t <= now) return 'Comes back in your next round.';
+  if (t <= now) return 'Ready for review.'; // not every due word fits in the next round (the review caps)
   const d = new Date(t), today = new Date(now); today.setHours(0, 0, 0, 0);
-  const days = Math.floor((new Date(d).setHours(0, 0, 0, 0) - today) / DAY);
+  const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - today) / DAY); // round: a day can be 23 or 25 hours long
   const when = days <= 0 ? 'later today' : days === 1 ? 'tomorrow' : days < 7 ? d.toLocaleDateString('en-US', {weekday: 'long'}) : `on ${fmtDay(t)}`;
   return `Comes back ${when}.`;
 }
@@ -1024,7 +1024,7 @@ function buildRound(n, now = Date.now()){
   return {
     words: [...warm, ...shuffle([...missed, ...known, ...looked, ...fresh, ...fill])],
     reviews: missed.length,
-    counts: {missed: missed.length, right: known.length + warm.length + fill.length, looked: looked.length, fresh: fresh.length},
+    counts: {missed: missed.length + fill.filter(w => st[w]?.miss > 0).length, right: known.length + warm.length + fill.filter(w => !(st[w]?.miss > 0)).length, looked: looked.length, fresh: fresh.length},
     warm: warm.length, known: known.length
   };
 }
@@ -1033,7 +1033,8 @@ function planLine(c){
   const parts = [[c.missed, 'you missed before'], [c.right, 'you got right before'], [c.looked, 'you looked up'], [c.fresh, 'new']].filter(([k]) => k > 0);
   if (!parts.length) return '';
   const said = parts.map(([k, what], i) => i === 0 ? (what === 'new' ? plural(k, 'new word') : `${plural(k, 'word')} ${what}`) : `${k} ${what}`);
-  return `This round: ${said.length > 1 ? said.slice(0, -1).join(', ') + ', and ' + said.at(-1) : said[0]}.`;
+  const list = said.length === 1 ? said[0] : said.length === 2 ? said.join(' and ') : said.slice(0, -1).join(', ') + ', and ' + said.at(-1);
+  return `This round: ${list}.`;
 }
 
 /* ---------- voice ---------- */
@@ -1198,7 +1199,9 @@ async function loadSheet(){
   if (!sheetId) { sheetOK = false; save.mode = 'local'; setStatus('', 'Add your Google Sheet ID in Settings (the gear) to save there.'); renderAll(); return; }
   save.mode = 'sheet'; setStatus('', 'Reading your Google Sheet…');
   try {
-    const [prac, look] = await Promise.all([readTab('Practice!A2:H'), readTab('Lookups!A2:C')]);
+    // A sheet trimmed to columns A–F can't be read (or written) past F: fall back to the six columns 0.11 used.
+    const readPractice = () => readTab('Practice!A2:H').then(v => { sheetCols = 8; return v; }, e => readTab('Practice!A2:F').then(v => { sheetCols = 6; return v; }, () => { throw e; }));
+    const [prac, look] = await Promise.all([readPractice(), readTab('Lookups!A2:C')]);
     const seen = new Set(), once = k => !seen.has(k) && seen.add(k);
     const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? ''), hints: hintsFrom(r[5]), ...parseSource(r[5], r[6], r[7])})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
     const lk = look.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), ok: /^yes/i.test(r[2] || ''), mode: /^quick/i.test(r[2] || '') ? 'quick' : 'learn'})).filter(r => once(`l|${r.t}|${r.w}`));
@@ -1235,7 +1238,7 @@ async function flush(){
   try {
     while (pending.length) {
       const tab = pending[0].tab, batch = pending.filter(p => p.tab === tab);
-      await mcp.callTool(GS, 'append_values', {spreadsheetId: sheetId, range: `${tab}!A1`, values: batch.map(p => p.row)});
+      await mcp.callTool(GS, 'append_values', {spreadsheetId: sheetId, range: `${tab}!A1`, values: batch.map(p => tab === 'Practice' ? p.row.slice(0, sheetCols) : p.row)});
       pending = pending.filter(p => !batch.includes(p)); store.set('pending', pending);
     }
     save.err = false; setStatus('ok', 'Connected to your Google Sheet. New results are added as you go.'); markSaved();
@@ -1300,7 +1303,7 @@ function record(w, typed, ok, type, hints, t = Date.now(), from = 'practice', ex
   const row = {t, w, typed, ok, type, hints, ...rowExtras({...extra, from})};
   log.push(row); bumpLog(); store.set('log', log);
   queue('Practice', practiceRow(row), t);
-  if (!ok) queue('Missed', [txt(stamp(new Date(t))), txt(w), txt(typed), type], t);
+  if (!ok && row.from !== 'sprint') queue('Missed', [txt(stamp(new Date(t))), txt(w), txt(typed), type], t);
 }
 // The round fields for the answer being recorded now: r on every answer, rn on the round's first answer only.
 function roundFields(){
@@ -1443,7 +1446,7 @@ function showLookup(words, refine){
   $('l-homo').querySelectorAll('[data-h]').forEach(b => b.onclick = () => showLookup([b.dataset.h], true));
   setWord($('l-word'), w);
   $('l-parts').textContent = partsText(w);
-  const prev = log.filter(r => r.w.toLowerCase() === w.toLowerCase() && !r.ok && r.typed).map(r => r.typed);
+  const prev = learningLog().filter(r => r.w.toLowerCase() === w.toLowerCase() && !r.ok && r.typed).map(r => r.typed);
   const times = lookups.filter(l => l.w.toLowerCase() === w.toLowerCase()).length;
   $('l-tricky').textContent = [/class="t"/.test($('l-word').innerHTML) ? 'Underlined: the parts people most often get wrong.' : '', times ? `You've looked this up ${plural(times, 'time')} before.` : '', prev.length ? `You once typed: ${[...new Set(prev)].slice(-3).join(', ')}.` : ''].filter(Boolean).join(' ');
   $('l-in').value = ''; $('l-verdict').textContent = ''; $('l-verdict').className = 'verdict'; $('l-check').hidden = false;
@@ -1575,7 +1578,7 @@ function openWord(w){
   const looked = lookups.filter(l => l.w.toLowerCase() === w.toLowerCase()).length;
   setWord($('wd-word'), w);
   $('wd-parts').textContent = partsText(w);
-  $('wd-sum').textContent = (st ? `Practiced ${plural(st.tries, 'time')} · missed ${st.miss} · ${ringsText(st)}. ${comesBack(st)}`.trim() : 'Not practiced yet.') + (looked ? ` Looked up ${plural(looked, 'time')}.` : '');
+  $('wd-sum').textContent = (st ? `Practiced ${plural(st.tries, 'time')}${st.miss ? ` · missed ${st.miss}` : ''} · ${ringsText(st)}. ${comesBack(st)}`.trim() : 'Not practiced yet.') + (looked ? ` Looked up ${plural(looked, 'time')}.` : '');
   const hs = HOMO[w.toLowerCase()];
   $('wd-homo').innerHTML = hs ? hs.map(([x, g]) => `<span class="msg" style="margin:0 12px 0 0"><b>${esc(x)}</b>: ${esc(g)}</span>`).join('') : '';
   $('wd-histwrap').hidden = !hist.length;
@@ -2117,7 +2120,7 @@ $('o-restore').onchange = async e => {
     store.set('log', log); store.set('lookups', lookups);
     for (const r of addP) {
       queue('Practice', practiceRow(r), r.t);
-      if (!r.ok) queue('Missed', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.type], r.t);
+      if (!r.ok && r.from !== 'sprint') queue('Missed', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.type], r.t);
     }
     for (const r of addL) queue('Lookups', [txt(stamp(new Date(r.t))), txt(r.w), r.ok ? 'Yes' : r.mode === 'quick' ? 'Quick' : 'No'], r.t);
     renderAll();
@@ -2279,7 +2282,8 @@ const boot = d => {
 function speechHints(){
   const out = new Set(['how do you spell']);
   for (const l of [...lookups].sort((a, b) => b.t - a.t)) { if (out.size >= 60) break; out.add(l.w); }
-  for (let i = log.length - 1; i >= 0 && out.size < 100; i--) if (!log[i].ok) out.add(log[i].w);
+  const ll = learningLog();
+  for (let i = ll.length - 1; i >= 0 && out.size < 100; i--) if (!ll[i].ok) out.add(ll[i].w);
   return [...out];
 }
 // Wraps the adapter's speech-to-text in the same shape as Claude dictation.

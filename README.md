@@ -39,10 +39,16 @@ More at https://letterwise.rickychang.com/.
 - Sound-alike words (principal/principle, their/there/they're and about 100 other groups) are flagged with a short meaning for each.
 - Every look-up is saved and added to your practice rounds.
 
+**Wordbook**
+- Every word you've practiced, by its rings: a word gains a ring when you get it right on a new day, and with 3 rings it's mastered.
+- **Words to work on:** the words you've missed and haven't mastered yet, each with when it comes back, and **Practice these** to run them as a round.
+- **Needs a refresh** for words that dropped after being mastered, the Mastered, Getting there and Learning groups, and **Words you've turned around**: missed before, mastered now.
+- Tap any word for its full history, to hear it, look it up or practice just that word.
+
 **Progress**
-- Answers, accuracy, look-ups and daily streak.
-- A practice calendar (one square per day, darker for more answers) and a weekly accuracy chart with a table view.
-- Most-missed words and the kinds of mistakes you make. Tap any word for its full history, to hear it, look it up or practice just that word.
+- Answers, words mastered, look-ups and daily streak.
+- A practice calendar (one square per day, darker for more answers) and a weekly accuracy chart with a table view, plus the last 7 days.
+- The kinds of mistakes you make.
 
 **Anki export** (at the bottom of the Wordbook, and in Settings)
 - A tab-separated `.txt` file with Anki's import headers, so File → Import needs no settings.

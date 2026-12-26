@@ -201,8 +201,9 @@ const visible = (page, sel) => page.isVisible(sel);
       await page.waitForSelector('#p-done:not([hidden])');
       await page.click('#p-again');
       const before = await page.$$eval('#p-dots i', d => d.length);
-      await page.click('#tab-progress');
-      await page.click('#g-table [data-word="necessary"]');
+      await page.click('#tab-wordbook');
+      assert.equal(await text(page, '#wb-practice'), 'Back to your round', 'a running round is never thrown away');
+      await page.click('#wb-work [data-word="necessary"]');
       assert.equal(await text(page, '#wd-practice'), 'Add to this round');
       await page.click('#wd-practice');
       assert.equal(await page.$$eval('#p-dots i', d => d.length), before + 1);
@@ -327,7 +328,9 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.ok(await page.$$eval('#g-acctable tr', r => r.length) >= 1);
       await page.hover('#g-hit');
       assert.equal(await page.isVisible('#tip'), true);
-      await page.click('#g-table [data-word="necessary"]');
+      assert.match(await text(page, '#g-week'), /^Last 7 days: \d+% right, from \d+ answers\. All time: \d+%\.$/);
+      await page.click('#tab-wordbook');
+      await page.click('#wordbook [data-word="necessary"]');
       assert.ok(await page.$$eval('#wd-hist tr', r => r.length) >= 3);
       await page.click('#wd-close');
     });
@@ -1465,6 +1468,85 @@ const visible = (page, sel) => page.isVisible(sel);
         assert.equal(got.filename, want.filename, `${key}: file name`);
         assert.ok(got.data === want.data, `${key}: file differs from 0.11.11`);
       }
+      await ctx.close();
+    });
+
+    // A sample history: P mastered words, of which the first T were missed first (turned around), G getting there,
+    // L learning (missed), R that had 3 rings and dropped, all as 0.11 rows (no round fields).
+    const sampleLog = ({ P = 0, T = 0, G = 0, L = 0, R = 0 }) => {
+      const rows = [], t0 = Date.now() - 60 * 864e5, W = ['necessary', 'rhythm', 'separate', 'accommodate', 'definitely', 'occurrence', 'liaison', 'millennium', 'conscientious', 'embarrass', 'receive', 'believe', 'calendar', 'cemetery', 'committee', 'conscious', 'discipline', 'existence', 'foreign', 'government', 'harass', 'independent', 'judgment', 'knowledge', 'leisure', 'library', 'maintenance', 'mischievous', 'noticeable', 'occasion', 'parallel', 'privilege', 'pronunciation', 'questionnaire', 'recommend', 'restaurant', 'schedule', 'sincerely', 'successful', 'tomorrow'];
+      let i = 0; const next = () => W[i++];
+      const row = (w, d, ok) => rows.push({ t: t0 + d * 864e5 + i * 1000, w, typed: ok ? w : w.slice(1), ok, type: ok ? '' : 'Silent / missing letter', hints: 0 });
+      const groups = { P: [], G: [], L: [], R: [] };
+      for (let k = 0; k < P; k++) { const w = next(); groups.P.push(w); if (k < T) row(w, 0, false); row(w, 1, true); row(w, 3, true); row(w, 7, true); }
+      for (let k = 0; k < G; k++) { const w = next(); groups.G.push(w); row(w, 50, true); }
+      for (let k = 0; k < L; k++) { const w = next(); groups.L.push(w); row(w, 58, false); }
+      for (let k = 0; k < R; k++) { const w = next(); groups.R.push(w); row(w, 1, true); row(w, 3, true); row(w, 7, true); row(w, 40, false); }
+      return { rows: rows.sort((a, b) => a.t - b.t), groups };
+    };
+
+    await check('Wordbook: empty for a new learner, with Start practice that only switches tabs', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.click('#tab-wordbook');
+      assert.equal(await text(pg, '#wb-body'), 'Your Wordbook fills up as you practice. 500 words to discover.Start practice');
+      assert.equal(await pg.isVisible('#wb-anki'), false);
+      await pg.click('#wb-start');
+      assert.equal(await pg.isVisible('#practice'), true);
+      assert.equal(await pg.isVisible('#p-run'), false, 'no round started');
+      await ctx.close();
+    });
+
+    await check('Wordbook: summary, Words to work on, Needs a refresh, one open group, turned around', async () => {
+      const { rows, groups } = sampleLog({ P: 12, T: 10, G: 2, L: 3, R: 1 });
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      await pg.click('#tab-wordbook');
+      assert.equal(await text(pg, '.wb-sum'), '12 mastered · 2 getting there · 4 learning');
+      assert.equal(await pg.$eval('.wb-bar', e => e.getAttribute('aria-label')), '12 mastered, 2 getting there, 4 learning');
+      assert.equal(await text(pg, '.wb-more'), '482 more to discover');
+      // Words to work on: the 4 missed words not yet mastered (learning, then the dropped one), each with when it comes back.
+      const work = await pg.$$eval('#wb-work .wb-row', bs => bs.map(b => [b.dataset.word, b.querySelector('small').textContent]));
+      assert.deepEqual(work.map(w => w[0]).sort(), [...groups.L, ...groups.R].sort());
+      assert.equal(work.length, await pg.evaluate(() => toReview().length), 'the list is toReview');
+      assert.ok(work.every(([, n]) => /^(Comes back|Ready for review)/.test(n)), JSON.stringify(work));
+      assert.equal(await text(pg, '#wb-practice'), 'Practice these 4');
+      // Needs a refresh: the earned rings show as outlines.
+      const refresh = await pg.$$eval('.wb-card', cs => cs.filter(c => c.querySelector('h3')?.textContent === 'Needs a refresh').map(c => [...c.querySelectorAll('.wb-row')].map(r => [r.dataset.word, r.querySelectorAll('.rings i.was').length, r.querySelector('.rings').getAttribute('aria-label')])));
+      assert.deepEqual(refresh, [[[groups.R[0], 3, '0 of 5 rings, needs a refresh, it had 3']]]);
+      // Mastered is open, with 6 rows and Show all; the others are closed.
+      assert.deepEqual(await pg.$$eval('[data-group]', bs => bs.map(b => [b.dataset.group, b.getAttribute('aria-expanded')])), [['mastered', 'true'], ['getting', 'false'], ['learning', 'false']]);
+      assert.equal(await pg.$$eval('#wb-group [data-word]', r => r.length), 6);
+      await pg.click('[data-all="mastered"]');
+      assert.equal(await pg.$$eval('#wb-group [data-word]', r => r.length), 12);
+      await pg.click('[data-group="getting"]');
+      assert.deepEqual(await pg.$$eval('[data-group]', bs => bs.map(b => [b.dataset.group, b.getAttribute('aria-expanded')])), [['getting', 'true'], ['mastered', 'false'], ['learning', 'false']], 'one group open at a time');
+      assert.equal(await pg.evaluate(() => document.activeElement.dataset.group), 'getting', 'focus stays on the toggle');
+      // Turned around: the 8 most recently mastered, then the rest counted.
+      assert.equal(await pg.$$eval('.turned button', b => b.length), 8);
+      assert.equal(await text(pg, '.turned .msg'), 'and 2 more');
+      // Every row opens the word's history.
+      await pg.click('.turned button');
+      assert.equal(await pg.$eval('#wordDlg', d => d.open), true);
+      assert.match(await text(pg, '#wd-sum'), /^Practiced 4 times, missed 1\. 3 of 5 rings, mastered\./);
+      await pg.click('#wd-close');
+      // An open Wordbook redraws after an answer: a reminder answer that misses a mastered word adds it.
+      await pg.evaluate(w => { record(w, 'x', false, 'Other', 0, Date.now(), 'reminder'); renderAll(); }, groups.P[11]);
+      assert.equal(await text(pg, '#wb-practice'), 'Practice these 5');
+      await ctx.close();
+    });
+
+    await check('Wordbook: Practice these N caps at 20 and starts a round of those words', async () => {
+      const { rows, groups } = sampleLog({ L: 25 });
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      await pg.click('#tab-wordbook');
+      assert.equal(await pg.$$eval('#wb-work .wb-row', r => r.length), 25, 'the whole list shows');
+      assert.equal(await text(pg, '#wb-practice'), 'Practice the first 20');
+      await pg.click('#wb-practice');
+      assert.equal(await pg.isVisible('#practice'), true);
+      assert.equal(await text(pg, '#p-count'), '1 of 20');
+      await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
+      const last = (await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).at(-1);
+      assert.ok(groups.L.includes(last.w), 'a word from the list');
+      assert.equal(last.rn, undefined, 'a list round has no round size');
       await ctx.close();
     });
 

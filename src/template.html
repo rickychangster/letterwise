@@ -165,6 +165,38 @@ td.r{color:var(--miss)}
 .barrow span:last-child{text-align:right;font-weight:700}
 details{margin-top:10px}summary{cursor:pointer;color:var(--grey);font-size:.9rem;min-height:32px}
 
+/* wordbook */
+#wordbook{max-width:760px}
+.wb-bar{display:flex;height:12px;border-radius:999px;overflow:hidden;gap:2px;margin:10px 0 8px}
+.wb-bar span{display:block;min-width:4px}
+.wb-sum{margin:0}
+.wb-more{margin:2px 0 0;font-size:.9rem;color:var(--grey)}
+.wb-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-top:16px}
+.wb-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:14px 16px 8px}
+.wb-head h3{margin:0;font-size:1.05rem}
+.wb-head span,.wb-toggle span{font-weight:500;color:var(--grey)}
+.wb-row{width:100%;min-height:50px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 16px;border:0;border-top:1px solid var(--line);border-radius:0;background:none;text-align:start;font-weight:600}
+.wb-row small{display:block;font-size:.8rem;color:var(--grey);font-weight:400}
+.rings{display:flex;gap:4px;flex:none}
+.rings i{width:11px;height:11px;border-radius:50%;border:2px solid var(--line)}
+.rings i.on{background:var(--accent);border-color:var(--accent)}
+.rings i.was{border-style:dashed;border-color:var(--accent)}
+.wb-foot{padding:10px 16px 14px;border-top:1px solid var(--line)}
+.wb-foot button{width:100%}
+.wb-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;border:0;border-radius:0;background:none;padding:0 16px;min-height:48px;font-weight:700;text-align:start}
+.wb-closed{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
+.wb-closed .wb-toggle{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.wb-row.more{color:var(--primary);min-height:44px}
+.turned{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.turned button{min-height:40px;padding:0 14px;border:0;background:var(--oksoft);color:var(--ok);display:inline-flex;align-items:center;gap:6px}
+.turned svg{width:14px;height:14px;flex:none}
+.wb-anki{display:flex;align-items:center;gap:14px;width:100%;margin-top:22px;padding:16px;border-radius:18px;text-align:start;min-height:auto}
+.wb-anki b{display:block}
+.wb-anki small{display:block;font-weight:400;color:var(--grey);font-size:.85rem;line-height:1.4}
+.wb-anki .ico{width:44px;height:44px;border-radius:12px;background:var(--soft);color:var(--primary);display:grid;place-items:center;flex:none}
+.wb-anki svg{width:22px;height:22px}
+.wb-empty{text-align:center;padding:28px 0}
+
 /* anki + forms */
 .opts{display:grid;gap:12px;max-width:560px}
 .opts label{display:grid;gap:4px;font-size:.9rem;color:var(--grey);font-weight:600}
@@ -370,7 +402,8 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 <section id="wordbook" role="tabpanel" aria-labelledby="tab-wordbook" hidden>
   <h2>Wordbook</h2>
   <div id="wb-body"></div>
-  <div class="row" style="margin-top:22px"><button class="quiet" id="wb-anki" aria-haspopup="dialog">Export to Anki</button></div>
+  <button class="wb-anki" id="wb-anki" aria-haspopup="dialog"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span><span><b>Export to Anki</b><small>Spoken flashcards of any of these words, saved as a file you keep.</small></span></button>
+  <p class="msg" id="wb-tap" style="text-align:center">Tap any word to see its history and when it comes back.</p>
 </section>
 
 <!-- PROGRESS -->
@@ -386,22 +419,14 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     </div>
     <div>
       <h3 style="margin-top:0">Accuracy by week</h3>
+      <p class="msg" id="g-week"></p>
       <svg id="g-acc" role="img" aria-label="Weekly accuracy"></svg>
       <p class="msg" id="g-accmsg"></p>
       <details><summary>Show as a table</summary><table class="stack"><thead><tr><th>Week of</th><th>Answers</th><th>Correct</th></tr></thead><tbody id="g-acctable"></tbody></table></details>
     </div>
   </div>
-  <div class="grid" style="margin-top:28px">
-    <div>
-      <h3 style="margin-top:0">Most-missed words</h3>
-      <table class="stack"><thead><tr><th>Word</th><th>Last attempt</th><th>Missed</th><th>Tried</th></tr></thead><tbody id="g-table"></tbody></table>
-      <p class="msg" id="g-empty"></p>
-    </div>
-    <aside>
-      <h3 style="margin-top:0">Kinds of mistakes</h3>
-      <div class="bars" id="g-bars"><span class="msg">No mistakes logged yet.</span></div>
-    </aside>
-  </div>
+  <h3>Kinds of mistakes</h3>
+  <div class="bars" id="g-bars" style="max-width:760px"><span class="msg">No mistakes logged yet.</span></div>
 </section>
 </main>
 
@@ -1701,6 +1726,71 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#g-acc, #
 const chartRO = new ResizeObserver(() => { if (!$('progress').hidden) { renderCal(); drawAcc(); } });
 chartRO.observe($('g-calwrap'));
 
+/* ---------- wordbook ---------- */
+// Words to review: missed before (or only ever right with help) and not yet mastered, fewest rings first, then
+// most misses. The Wordbook's Words to work on lists exactly these, and the Practice tab counts them.
+function toReview(st = stats()){ return Object.values(st).filter(o => needsWork(o) && o.box < MASTERED).sort((a, b) => a.box - b.box || b.miss - a.miss); }
+const GROUPS = [
+  {id: 'mastered', name: 'Mastered', has: o => o.box >= MASTERED, by: (a, b) => b.box - a.box || b.lastMasteredAt - a.lastMasteredAt},
+  {id: 'getting', name: 'Getting there', has: o => o.box >= 1 && o.box < MASTERED, by: (a, b) => b.box - a.box || b.last - a.last},
+  {id: 'learning', name: 'Learning', has: o => o.box === 0, by: (a, b) => b.last - a.last}];
+const GROUP_ROWS = 6;
+let wbOpen = null; // which group is open: chosen on first view, kept while the app is open, never saved
+const wbAll = new Set(); // groups showing every row
+// Five rings: filled for rings now; a word that had 3 or more and dropped shows the rest it earned as outlines.
+function ringsHTML(o){
+  const b = o.box, p = o.peak >= MASTERED && b < MASTERED ? o.peak : 0;
+  return `<span class="rings" role="img" aria-label="${esc(ringsText(o) + (p ? `, it had ${p}` : ''))}">${[0, 1, 2, 3, 4].map(i => `<i class="${i < b ? 'on' : i < p ? 'was' : ''}"></i>`).join('')}</span>`;
+}
+const wbRow = (o, note) => `<button class="wb-row" data-word="${esc(o.w)}"><span>${esc(o.w)}${note ? `<small>${esc(comesBack(o).replace(/\.$/, ''))}</small>` : ''}</span>${ringsHTML(o)}</button>`;
+const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
+// Drawn only while the tab is open (renderAll redraws an open Wordbook), and only the open group's rows.
+function renderWordbook(){
+  if ($('wordbook').hidden) return;
+  const st = stats(), arr = Object.values(st), toDiscover = pool().filter(w => !st[w]).length;
+  $('wb-anki').hidden = $('wb-tap').hidden = !arr.length;
+  if (!arr.length) {
+    $('wb-body').innerHTML = `<div class="wb-empty"><p>Your Wordbook fills up as you practice. ${plural(toDiscover, 'word')} to discover.</p><button class="primary" id="wb-start">Start practice</button></div>`;
+    return;
+  }
+  const groups = GROUPS.map(g => ({...g, words: arr.filter(g.has)}));
+  if (wbOpen !== 'none' && !groups.find(g => g.id === wbOpen)?.words.length) wbOpen = groups.find(g => g.words.length).id; // 'none': the learner closed it
+  const counts = groups.filter(g => g.words.length);
+  const colour = {mastered: 'var(--ok)', getting: 'var(--h1)', learning: 'var(--line)'};
+  const said = counts.map(g => `${g.words.length} ${g.name.toLowerCase()}`).join(', ');
+  let h = `<div class="wb-bar" role="img" aria-label="${esc(said)}">${counts.map(g => `<span aria-hidden="true" style="flex:${g.words.length};background:${colour[g.id]}"></span>`).join('')}</div>`;
+  h += `<p class="wb-sum">${counts.map(g => `<b>${g.words.length}</b> ${esc(g.name.toLowerCase())}`).join(' · ')}</p>`;
+  h += `<p class="wb-more">${toDiscover ? `${toDiscover} more to discover` : 'You\'ve met every word.'}</p>`;
+  const work = toReview(st);
+  if (work.length) {
+    const n = Math.min(20, work.length), running = session && session.phase !== 'done';
+    h += `<div class="wb-card" id="wb-work"><div class="wb-head"><h3>Words to work on</h3><span>${work.length}</span></div>${work.map(o => wbRow(o, true)).join('')}`;
+    h += `<div class="wb-foot"><button class="primary" id="wb-practice">${running ? 'Back to your round' : work.length > 20 ? 'Practice the first 20' : n === 1 ? 'Practice this word' : `Practice these ${n}`}</button></div></div>`;
+  }
+  const refresh = arr.filter(o => o.peak >= MASTERED && o.box < MASTERED).sort((a, b) => a.box - b.box || b.last - a.last);
+  if (refresh.length) h += `<div class="wb-card"><div class="wb-head"><h3>Needs a refresh</h3><span>${refresh.length}</span></div>${refresh.map(o => wbRow(o, true)).join('')}</div>`;
+  const open = counts.find(g => g.id === wbOpen), closed = counts.filter(g => g !== open);
+  const toggle = g => `<button class="wb-toggle" data-group="${g.id}" aria-expanded="${g === open}">${esc(g.name)} <span>${g.words.length}</span></button>`;
+  if (open) {
+    const rows = open.words.sort(open.by), all = wbAll.has(open.id) || rows.length <= GROUP_ROWS + 1;
+    h += `<div class="wb-card" id="wb-group">${toggle(open)}${(all ? rows : rows.slice(0, GROUP_ROWS)).map(o => wbRow(o, false)).join('')}${all ? '' : `<button class="wb-row more" data-all="${open.id}">Show all ${rows.length}</button>`}</div>`;
+  }
+  if (closed.length) h += `<div class="wb-closed">${closed.map(toggle).join('')}</div>`;
+  const turned = arr.filter(o => o.miss > 0 && o.box >= MASTERED).sort((a, b) => b.lastMasteredAt - a.lastMasteredAt);
+  if (turned.length) h += `<h3>Words you've turned around</h3><p class="msg" style="margin-top:0">Missed before, mastered now.</p><div class="turned">${turned.slice(0, 8).map(o => `<button data-word="${esc(o.w)}">${TICK}${esc(o.w)}</button>`).join('')}${turned.length > 8 ? `<span class="msg">and ${turned.length - 8} more</span>` : ''}</div>`;
+  $('wb-body').innerHTML = h;
+}
+$('wb-body').addEventListener('click', e => {
+  const g = e.target.closest('[data-group]'), all = e.target.closest('[data-all]');
+  if (g) { wbOpen = wbOpen === g.dataset.group ? 'none' : g.dataset.group; renderWordbook(); $('wb-body').querySelector(`[data-group="${g.dataset.group}"]`)?.focus(); }
+  else if (all) { wbAll.add(all.dataset.all); renderWordbook(); $('wb-group')?.querySelectorAll('.wb-row')[GROUP_ROWS]?.focus(); }
+  else if (e.target.closest('#wb-start')) showTab('practice');
+  else if (e.target.closest('#wb-practice')) {
+    showTab('practice');
+    if (!(session && session.phase !== 'done')) startRound(toReview().slice(0, 20).map(o => o.w));
+  }
+});
+
 /* ---------- render ---------- */
 function renderSide(){
   const st = stats(), now = Date.now(), today = dayKey(now);
@@ -1727,19 +1817,19 @@ function renderProgress(){
   let streak = 0; const cd = new Date(now); if (!days.has(dayKey(cd.getTime()))) cd.setDate(cd.getDate() - 1);
   while (days.has(dayKey(cd.getTime())) && streak < 5000) { streak++; cd.setDate(cd.getDate() - 1); }
   const right = log.filter(r => r.ok).length, mastered = arr.filter(o => o.box >= MASTERED).length;
-  $('g-title').textContent = log.length ? `${plural(arr.length, 'word')} practiced, ${mastered} mastered` : 'Your progress';
-  $('g-sub').textContent = log.length ? 'A word is mastered once it has 3 rings: right on three separate days since its last miss. Tap any word for its history.' : 'Practice a round and your numbers appear here.';
-  const nums = [[log.length, 'answers given'], [log.length ? Math.round(100 * right / log.length) + '%' : '–', 'correct overall'], [lookups.length, 'look-ups'], [streak, streak === 1 ? 'day streak' : 'days streak']];
+  $('g-title').textContent = log.length ? `${plural(arr.length, 'word')} practiced` : 'Your progress';
+  $('g-sub').textContent = log.length ? 'A word is mastered once it has 3 rings: right on three separate days since its last miss.' : 'Practice a round and your numbers appear here.';
+  // Until the new streak arrives, today's streak number stays.
+  const nums = [[log.length, 'answers given'], [mastered, mastered === 1 ? 'word mastered' : 'words mastered'], [lookups.length, 'look-ups'], [streak, streak === 1 ? 'day streak' : 'days streak']];
   $('g-nums').innerHTML = nums.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
-  const worst = arr.filter(o => o.miss > 0).sort((a, b) => b.miss - a.miss || b.last - a.last).slice(0, 25);
-  $('g-table').innerHTML = worst.map(o => `<tr><td><button class="link" data-word="${esc(o.w)}">${esc(o.w)}</button></td><td class="${o.box ? '' : 'r'}">${o.box ? 'Correct' : esc(o.lastTyped || 'asked to see it')}</td><td>${o.miss}</td><td>${o.tries}</td></tr>`).join('');
-  $('g-empty').textContent = worst.length ? '' : 'No missed words yet.';
+  const wk = log.filter(r => now - r.t < 7 * DAY), pct = rs => Math.round(100 * rs.filter(r => r.ok).length / rs.length);
+  $('g-week').textContent = !log.length ? '' : `${wk.length ? `Last 7 days: ${pct(wk)}% right, from ${plural(wk.length, 'answer')}.` : 'No answers in the last 7 days.'} All time: ${Math.round(100 * right / log.length)}%.`;
   const types = {}; log.filter(r => !r.ok && r.type).forEach(r => types[r.type] = (types[r.type] || 0) + 1);
   const tl = Object.entries(types).sort((a, b) => b[1] - a[1]), max = tl[0]?.[1] || 1;
   $('g-bars').innerHTML = tl.length ? tl.map(([k, v]) => `<div class="barrow"><span>${esc(k)}</span><i style="width:${(100 * v / max).toFixed(1)}%"></i><span>${v}</span></div>`).join('') : '<span class="msg">No mistakes logged yet.</span>';
   if (!$('progress').hidden) { renderCal(); drawAcc(); }
 }
-function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderSave(); }
+function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderWordbook(); renderSave(); }
 
 /* ---------- tabs ---------- */
 const TABS = ['practice', 'lookup', 'wordbook', 'progress'];
@@ -1750,6 +1840,7 @@ function showTab(name){
   for (const b of document.querySelectorAll('#tabs button')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
   for (const s of TABS) $(s).hidden = s !== name;
   if (name === 'progress') renderProgress();
+  if (name === 'wordbook') renderWordbook();
   hideTip();
   if (changed) window.scrollTo(0, 0);
 }

@@ -19,6 +19,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Fixed
 - Restoring a backup in the Claude version wrote every answer to the Google Sheet as practice, so answers first typed into an iPhone reminder counted as practice after the next Sheet reload. The Sheet now gets each answer's real source and reads it back. A sheet trimmed to columns A–F keeps working.
 
+- A streak that forgives: one rest day in any 7 keeps it alive ("12-day streak · rested Tuesday"); two missed days in a row end it. The calendar outlines rest days, and with no streak now, Progress shows your best one instead of 0.
+
 ### Changed
 - The Practice sidebar is gone: its numbers are on the Practice tab and in Progress, and Your trickiest words gives way to the Wordbook. The Progress word table moves to the Wordbook too.
 - Rounds of 50 words are dropped; 5 is new.

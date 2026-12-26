@@ -46,7 +46,8 @@ More at https://letterwise.rickychang.com/.
 - Tap any word for its full history, to hear it, look it up or practice just that word.
 
 **Progress**
-- Answers, words mastered, look-ups and daily streak.
+- A practice streak that forgives one rest day in any 7 ("12-day streak · rested Tuesday"), and your best streak.
+- Answers, words mastered and look-ups.
 - A practice calendar (one square per day, darker for more answers) and a weekly accuracy chart with a table view, plus the last 7 days.
 - The kinds of mistakes you make.
 

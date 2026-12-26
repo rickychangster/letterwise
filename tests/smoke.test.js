@@ -1652,7 +1652,7 @@ const workWords = async page => {
       const { ctx, pg } = await freshPage({ 'sb.log': rows, 'sb.opts': { intro: 1, scale: 2.4 } });
       await pg.setViewportSize({ width: 320, height: 700 });
       assert.equal(await pg.evaluate(() => document.documentElement.hasAttribute('data-big')), true);
-      for (const tab of ['practice', 'wordbook']) { // Progress already scrolled sideways here in 0.11.11; slice 4 rebuilds it
+      for (const tab of ['practice', 'wordbook', 'progress']) {
         await pg.click(`#tab-${tab}`);
         const over = await pg.evaluate(t => [...document.querySelectorAll(`#${t} *`)].filter(e => e.offsetParent && !e.classList.contains('vh') && (e.getBoundingClientRect().right > 321 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'hidden')).map(e => e.tagName + '.' + e.className).slice(0, 5), tab);
         assert.deepEqual(over, [], `${tab}: something runs off the screen or is clipped`);
@@ -1672,6 +1672,53 @@ const workWords = async page => {
       await pg.goto(url);
       await pg.waitForFunction(() => document.getElementById('wb-practice')?.textContent === 'Back to your round');
       await pg.close();
+    });
+
+    await check('streak: one rest day in any 7, worked out in one pass', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`streak: ${e.message}`));
+      await pg.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      const run = (days, today = 1000) => pg.evaluate(([d, t]) => { const k = streakNow(streaksOf(d), t); return [k.n, k.best, k.rest]; }, [days, today]);
+      const span = (a, b, skip = []) => Array.from({ length: b - a + 1 }, (_, i) => a + i).filter(d => !skip.includes(d));
+      assert.deepEqual(await run(span(990, 1000, [991])), [10, 10, null], 'a gap near the start is a rest day; older than a week, not named');
+      assert.deepEqual(await run(span(990, 1000, [992, 998])), [2, 7, null], 'rest days 6 days apart: the second ends the streak');
+      assert.deepEqual(await run(span(990, 1000, [992, 999])), [9, 9, 999], 'rest days 7 days apart: the streak goes on');
+      assert.deepEqual(await run(span(990, 1000, [995, 996])), [4, 5, null], 'two missed days in a row end it');
+      assert.deepEqual(await run(span(990, 999)), [10, 10, null], 'nothing yet today: today is not missed');
+      assert.deepEqual(await run(span(990, 998)), [9, 9, 999], 'missed yesterday, nothing today: yesterday is a rest day');
+      assert.deepEqual(await run(span(990, 998, [997])), [0, 8, null], 'missed yesterday with a rest day 3 days ago: no streak now');
+      assert.deepEqual(await run(span(990, 997)), [0, 8, null], 'last practice 3 days ago');
+      assert.deepEqual(await run([]), [0, 0, null], 'no history');
+      // Calendar days through a daylight-saving change (14 Mar 2027 in Los Angeles) are one apart.
+      assert.deepEqual(await pg.evaluate(() => [12, 13, 14, 15].map(d => dayNum(new Date(2027, 2, d, 23, 30).getTime())).map((n, i, a) => i ? n - a[i - 1] : 0)), [0, 1, 1, 1]);
+      assert.equal(await pg.evaluate(() => numDate(dayNum(new Date(2027, 2, 14, 0, 30).getTime())).getDate()), 14);
+      const ms = await pg.evaluate(() => { const d = Array.from({ length: 1095 }, (_, i) => 20000 + i).filter(x => x % 9); const a = performance.now(); for (let i = 0; i < 20; i++) streaksOf(d); return (performance.now() - a) / 20; });
+      assert.ok(ms < 5, `3 years of days took ${ms.toFixed(2)} ms`);
+      await ctx.close();
+    });
+
+    await check('streak: the Progress tile names a recent rest day, outlines it on the calendar, and never says 0', async () => {
+      const day = 864e5, noon = new Date(); noon.setHours(12, 0, 0, 0);
+      const at = n => noon.getTime() - n * day;
+      const row = n => ({ t: at(n), w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0 });
+      const { ctx, pg } = await freshPage({ 'sb.log': [5, 4, 3, 1, 0].map(row) });
+      await pg.click('#tab-progress');
+      const wd = new Date(at(2)).toLocaleDateString('en-US', { weekday: 'long' });
+      assert.equal(await text(pg, '#g-streak'), `5-day streak · rested ${wd}`);
+      assert.equal(await pg.$$eval('#g-cal i.rest', c => c.map(x => x.dataset.tip)).then(t => t.length), 1);
+      assert.match(await pg.$eval('#g-cal i.rest', c => c.dataset.tip), /: rest day$/);
+      assert.doesNotMatch(await text(pg, '#g-nums'), /streak/, 'the streak is not repeated in the numbers');
+      await ctx.close();
+      const old = await freshPage({ 'sb.log': [20, 19, 18, 10].map(row) });
+      await old.pg.click('#tab-progress');
+      assert.equal(await text(old.pg, '#g-streak'), 'Best streak: 3 days');
+      await old.ctx.close();
+      const none = await freshPage();
+      await none.pg.click('#tab-progress');
+      assert.equal(await none.pg.isVisible('#g-streak'), false, 'no history: no tile');
+      await none.ctx.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

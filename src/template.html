@@ -167,6 +167,11 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 .cal i{width:12px;height:12px;border-radius:2px;background:var(--h0)}
 .cal i.l1{background:var(--h1)}.cal i.l2{background:var(--h2)}.cal i.l3{background:var(--h3)}.cal i.l4{background:var(--h4)}
 .cal i.f{visibility:hidden}
+.cal i.rest,.calkey i.rest{background:transparent;box-shadow:inset 0 0 0 2px var(--h2)}
+.streak{display:flex;align-items:baseline;gap:6px 10px;flex-wrap:wrap;margin:0 0 14px}
+.streak b{font-family:var(--head);font-weight:800;color:var(--primary);font-size:clamp(2.2rem,7vw,3.2rem);line-height:1;margin-right:2px}
+.streak span{font-weight:700}
+.streak small{flex-basis:100%;color:var(--grey);font-size:.9rem}
 .calkey{display:flex;align-items:center;gap:3px;font-size:.8rem;color:var(--grey);margin-top:8px}
 .calkey i{width:12px;height:12px;border-radius:2px;display:inline-block}
 #g-acc{width:100%;height:200px;display:block;overflow:visible}
@@ -276,6 +281,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 [data-big] .sample{font-size:min(1.6rem,40px)}
 [data-big] dialog h2{font-size:min(2rem,48px)}
 [data-big] button{white-space:normal}
+[data-big] main h2{overflow-wrap:anywhere}
 [data-big] .hnums{grid-template-columns:minmax(0,1fr)}
 [data-big] .sizes{grid-template-columns:repeat(2,minmax(0,1fr));border-radius:24px}
 [data-big] #wordbook h2,[data-big] .wb-row>span,[data-big] .wb-toggle,[data-big] .turned button,[data-big] .hnum b{overflow-wrap:anywhere;min-width:0}
@@ -439,8 +445,9 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   <div class="grid2" style="margin-top:28px">
     <div>
       <h3 style="margin-top:0">Practice days</h3>
+      <p class="streak" id="g-streak" hidden></p>
       <div class="calwrap" id="g-calwrap"><div class="months" id="g-months"></div><div class="cal" id="g-cal" role="img"></div></div>
-      <div class="calkey" aria-hidden="true">Fewer <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More answers</div>
+      <div class="calkey" aria-hidden="true">Fewer <i style="background:var(--h0)"></i><i style="background:var(--h1)"></i><i style="background:var(--h2)"></i><i style="background:var(--h3)"></i><i style="background:var(--h4)"></i> More answers <i class="rest" style="margin-left:10px"></i> Rest day</div>
     </div>
     <div>
       <h3 style="margin-top:0">Accuracy by week</h3>
@@ -1093,7 +1100,8 @@ function plannedRound(n){
   return planned.rd;
 }
 // "This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new."
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && typeof renderHome === 'function') renderHome(); });
+// Redrawn when the app comes back into view, so one left open overnight shows today's plan and streak.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && typeof renderHome === 'function') { renderHome(); if (!$('progress').hidden) renderProgress(); } });
 function planLine(c){
   const parts = [[c.missed, 'you missed before'], [c.right, 'you got right before'], [c.looked, 'you looked up'], [c.fresh, 'new']].filter(([k]) => k > 0);
   if (!parts.length) return '';
@@ -1701,6 +1709,43 @@ const tip = $('tip');
 function showTip(text, x, y){ tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x + 12)) + 'px'; tip.style.top = Math.max(8, y - r.height - 12) + 'px'; }
 const hideTip = () => { tip.hidden = true; document.getElementById('g-cross')?.setAttribute('visibility', 'hidden'); };
 addEventListener('scroll', hideTip, {passive: true});
+/* ---------- streak ---------- */
+// Local calendar days as whole numbers, so stepping a day is exact through daylight-saving changes.
+function dayNum(t){ const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); }
+function numDate(n){ const d = new Date(n * DAY); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); }
+// One pass over the sorted days practised: every streak, its rest days and the best. A single missed day is a rest
+// day if no rest day lies in the 6 days before it in the same streak; it keeps the streak alive but adds nothing.
+// Two missed days in a row end it.
+function streaksOf(days){
+  const streaks = []; let s = null;
+  for (const d of days) {
+    if (s && d === s.last) continue;
+    if (s && d === s.last + 1) { s.last = d; s.n++; }
+    else if (s && d === s.last + 2 && !s.rests.some(r => d - 1 - r < 7)) { s.rests.push(d - 1); s.last = d; s.n++; }
+    else { s = {first: d, last: d, n: 1, rests: []}; streaks.push(s); }
+  }
+  return {streaks, best: streaks.reduce((m, x) => Math.max(m, x.n), 0)};
+}
+// The streak today. Today never counts as missed; if yesterday is missing too, it's a rest day when one is allowed.
+function streakNow(all, today){
+  const s = all.streaks.at(-1);
+  let n = 0, rests = [];
+  if (s && s.last >= today - 1) { n = s.n; rests = s.rests; }
+  else if (s && s.last === today - 2 && !s.rests.some(r => today - 1 - r < 7)) { n = s.n; rests = [...s.rests, today - 1]; }
+  const recent = rests.filter(r => r >= today - 6).at(-1); // named only within the last 7 days
+  return {n, best: all.best, rests, rest: recent ?? null};
+}
+const streakMemo = memo(() => streaksOf([...new Set(learningLog().map(r => dayNum(r.t)))].sort((a, b) => a - b)));
+function streak(now = Date.now()){ return streakNow(streakMemo(), dayNum(now)); }
+function renderStreak(){
+  const k = streak(), el = $('g-streak');
+  el.hidden = !k.best;
+  if (!k.best) return;
+  const wd = n => numDate(n).toLocaleDateString('en-US', {weekday: 'long'});
+  el.innerHTML = k.n ? `<span><b>${k.n}</b>-day streak${k.rest != null ? ` · rested ${esc(wd(k.rest))}` : ''}</span>${k.best > k.n ? `<small>Best streak: ${plural(k.best, 'day')}</small>` : ''}`
+    : `<span>Best streak: ${plural(k.best, 'day')}</span>`;
+}
+
 let calWeeks = 12;
 function renderCal(){
   const wrap = $('g-calwrap'), width = wrap.clientWidth || 600;
@@ -1709,6 +1754,7 @@ function renderCal(){
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const start = new Date(today); start.setDate(start.getDate() - today.getDay() - (weeks - 1) * 7);
   const lvl = n => !n ? 0 : n <= 5 ? 1 : n <= 15 ? 2 : n <= 30 ? 3 : 4;
+  const k = streak(), rests = new Set([...streakMemo().streaks.flatMap(x => x.rests), ...k.rests]);
   calWeeks = weeks;
   let cells = '', months = '', lastMonth = -1, lastLabel = -9, active = 0;
   for (let wk = 0; wk < weeks; wk++) {
@@ -1718,7 +1764,8 @@ function renderCal(){
       const day = new Date(first); day.setDate(first.getDate() + d);
       if (day > today) { cells += '<i class="f"></i>'; continue; }
       const n = counts[dayKey(day.getTime())] || 0; if (n) active++;
-      cells += `<i class="l${lvl(n)}" data-tip="${esc(`${fmtDay(day.getTime())}: ${n ? plural(n, 'answer') : 'no practice'}`)}"></i>`;
+      const rest = !n && rests.has(dayNum(day.getTime()));
+      cells += `<i class="${rest ? 'rest' : `l${lvl(n)}`}" data-tip="${esc(`${fmtDay(day.getTime())}: ${n ? plural(n, 'answer') : rest ? 'rest day' : 'no practice'}`)}"></i>`;
     }
   }
   $('g-months').innerHTML = months; $('g-cal').innerHTML = cells;
@@ -1878,20 +1925,17 @@ function renderRecent(){
 }
 function renderProgress(){
   const st = stats(), arr = Object.values(st), now = Date.now(), log = learningLog(); // Sprint answers don't count here
-  const days = new Set(log.map(r => dayKey(r.t)));
-  let streak = 0; const cd = new Date(now); if (!days.has(dayKey(cd.getTime()))) cd.setDate(cd.getDate() - 1);
-  while (days.has(dayKey(cd.getTime())) && streak < 5000) { streak++; cd.setDate(cd.getDate() - 1); }
   const mastered = arr.filter(o => o.box >= MASTERED).length;
   $('g-title').textContent = log.length ? `${plural(arr.length, 'word')} practiced` : 'Your progress';
   $('g-sub').textContent = log.length ? 'A word is mastered once it has 3 rings: right on three separate days since its last miss.' : 'Practice a round and your numbers appear here.';
-  // Until the new streak arrives, today's streak number stays.
-  const nums = [[log.length, 'answers given'], ...(mastered ? [[mastered, mastered === 1 ? 'word mastered' : 'words mastered']] : []), [lookups.length, 'look-ups'], [streak, streak === 1 ? 'day streak' : 'days streak']];
+  const nums = [[log.length, 'answers given'], ...(mastered ? [[mastered, mastered === 1 ? 'word mastered' : 'words mastered']] : []), [lookups.length, 'look-ups']];
   $('g-nums').innerHTML = nums.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
   const wk = log.filter(r => now - r.t < 7 * DAY), pct = rs => Math.round(100 * rs.filter(r => r.ok).length / rs.length);
   $('g-week').textContent = wk.length ? `Last 7 days: ${pct(wk)}% right, from ${plural(wk.length, 'answer')}.` : '';
   const types = {}; log.filter(r => !r.ok && r.type).forEach(r => types[r.type] = (types[r.type] || 0) + 1);
   const tl = Object.entries(types).sort((a, b) => b[1] - a[1]), max = tl[0]?.[1] || 1;
   $('g-bars').innerHTML = tl.length ? tl.map(([k, v]) => `<div class="barrow"><span>${esc(k)}</span><i style="width:${(100 * v / max).toFixed(1)}%"></i><span>${v}</span></div>`).join('') : '<span class="msg">No mistakes logged yet.</span>';
+  renderStreak();
   if (!$('progress').hidden) { renderCal(); drawAcc(); }
 }
 function renderAll(){ renderHome(); renderRecent(); renderProgress(); renderWordbook(); renderSave(); }

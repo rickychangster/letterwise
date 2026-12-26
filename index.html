@@ -1105,18 +1105,26 @@ function parseSource(src, g, h, t){
 const isWord = w => /^[A-Za-z][A-Za-z'-]*$/.test(w);
 // Family-friendly words (on by default): swearing, sexual acts, crude slang and slurs are hidden everywhere a word
 // can appear. Whole words only, with plural and -ed/-ing endings, so "assess" or "cocktail" never match.
-const MATURE = new Set({"about": "Words Family-friendly words hides (on by default): swearing, sexual acts and crude slang, and slurs. Whole words only, with plural and -ed/-ing endings (see isMature in src/template.html). Clinical and anatomical words are deliberately left out. Grouped so a later version can add 'slur' and 'clinical' groups (PLAN-1.3 section 9, option 1).", "mature": ["arse", "arsehole", "ass", "asshole", "bastard", "bitch", "blowjob", "bollocks", "boobs", "bullshit", "chink", "cock", "cocksucker", "cum", "cunt", "dick", "dickhead", "dildo", "douche", "douchebag", "dumbass", "dyke", "fag", "faggot", "fuck", "fucker", "gangbang", "gook", "handjob", "horny", "jackass", "jerkoff", "jizz", "kike", "milf", "motherfucker", "nigga", "nigger", "paki", "piss", "porn", "porno", "pussy", "raghead", "retard", "rimjob", "shit", "shitty", "skank", "slut", "smartass", "spic", "tits", "titties", "towelhead", "tranny", "twat", "wank", "wanker", "wetback", "whore"]}.mature);
+const MATURE_DATA = {"about": "Words Family-friendly words hides (on by default): swearing, sexual acts and crude slang, and slurs. Whole words only, with plural and -ed/-ing endings (see isMature in src/template.html). Clinical and anatomical words are deliberately left out. 'allow' lists innocent words the endings would otherwise catch; 'compound' lists the strongest stems, also matched inside longer words. Grouped so a later version can add 'slur' and 'clinical' groups (PLAN-1.3 section 9, option 1).", "mature": ["arse", "arsehole", "ass", "asshole", "bastard", "bitch", "blowjob", "bollocks", "boobs", "bullshit", "chink", "cock", "cocksucker", "cum", "cunt", "dick", "dickhead", "dildo", "douche", "douchebag", "dumbass", "dyke", "fag", "faggot", "fuck", "fucker", "gangbang", "gook", "handjob", "horny", "jackass", "jerkoff", "jizz", "kike", "milf", "motherfucker", "nigga", "nigger", "paki", "piss", "porn", "porno", "pussy", "raghead", "retard", "rimjob", "shit", "shitty", "skank", "slut", "smartass", "spic", "tits", "titties", "towelhead", "tranny", "twat", "wank", "wanker", "wetback", "whore"], "allow": ["chinks", "cocked", "cocking", "cockpit", "cockpits", "cumin", "cummin", "fagin", "jackasses", "scunthorpe", "spice", "spiced", "spices", "spicing", "spicy"], "compound": ["bitch", "faggot", "fuck", "nigger", "shit", "slut", "wank", "whore"]}, MATURE = new Set(MATURE_DATA.mature), MATURE_OK = new Set(MATURE_DATA.allow || []), MATURE_IN = MATURE_DATA.compound || [];
+// One word: the list word, or a regular form of it (-s, -es after s/x/z/ch/sh, -ed, -ing with a dropped e or a
+// doubled consonant, -ies/-ier/-iest from -y, -ing for an -er entry), or a compound that starts or ends with one of the strongest stems.
+function matureWord(w){
+  if (!w || MATURE_OK.has(w)) return false;
+  if (MATURE.has(w)) return true;
+  const has = stem => stem.length > 1 && (MATURE.has(stem) || MATURE.has(stem + 'e') || MATURE.has(stem + 'er')
+    || (stem.at(-1) === stem.at(-2) && MATURE.has(stem.slice(0, -1))));
+  if (/ies$|ier$/.test(w) && MATURE.has(w.slice(0, -3) + 'y')) return true;
+  if (/iest$/.test(w) && MATURE.has(w.slice(0, -4) + 'y')) return true;
+  if (/(s|x|z|ch|sh)es$/.test(w) && MATURE.has(w.slice(0, -2))) return true;
+  if (/[^s]s$/.test(w) && MATURE.has(w.slice(0, -1))) return true;
+  if (w.endsWith('ed') && w.length > 4 && has(w.slice(0, -2))) return true;
+  if (w.endsWith('ing') && w.length > 5 && has(w.slice(0, -3))) return true;
+  return MATURE_IN.some(stem => w.startsWith(stem) || w.endsWith(stem)); // never in the middle ("swanky", "sniggering")
+}
 function isMature(text){
-  return String(text).toLowerCase().replace(/\u2019/g, "'").split(/[^a-z']+/).some(t => {
-    const w = t.replace(/^'+|'+$/g, '').replace(/'s$/, '');
-    if (!w) return false;
-    if (MATURE.has(w)) return true;
-    for (const end of ['ing', 'in', 'ed', 'es', 's']) if (w.length > end.length + 2 && w.endsWith(end)) {
-      const stem = w.slice(0, -end.length);
-      if (MATURE.has(stem) || (stem.at(-1) === stem.at(-2) && MATURE.has(stem.slice(0, -1)))) return true;
-    }
-    return false;
-  });
+  const ts = String(text).toLowerCase().replace(/\u2019/g, "'").split(/[^a-z']+/).map(t => t.replace(/^'+|'+$/g, '').replace(/'s$/, '')).filter(Boolean);
+  // "cum laude" and friends stay; a word split in two by speech ("blow job") is checked joined up too
+  return ts.some((t, i) => !(t === 'cum' && /^(laude|grano)$/.test(ts[i + 1] || '')) && matureWord(t)) || ts.some((t, i) => i && matureWord(ts[i - 1] + t));
 }
 function familyOn(){ return opts.familyWords !== false; } // a missing setting means on
 function hiddenWord(w){ return familyOn() && isMature(w); }
@@ -1845,12 +1853,14 @@ function applyLookMode(){
 function showHidden(){
   settleLookup(); current = null;
   $('l-result').hidden = true;
-  $('l-sugg').innerHTML = '<p class="msg" style="width:100%;text-align:center">That word is hidden because Family-friendly words is on. You can change this in Settings.</p><button class="quiet" id="l-familyset">Settings</button>';
+  if (/^Hearing/.test($('l-state').textContent)) $('l-state').textContent = '';
+  $('l-sugg').innerHTML = '<div id="l-hidden" role="status" style="display:contents"><p class="msg" style="width:100%;text-align:center">That word is hidden because Family-friendly words is on. You can change this in Settings.</p><button class="quiet" id="l-familyset">Settings</button></div>';
   $('l-familyset').onclick = () => { $('gear').click(); const c = $('o-family'); c.scrollIntoView({block: 'center'}); c.focus(); };
 }
 function showLookup(words, refine){
   if (!words.length) return;
-  if (familyOn()) { const ok = words.filter(x => !isMature(x)); if (!ok.length) return showHidden(); words = ok; }
+  if (familyOn() && words.some(isMature)) return showHidden(); // several heard words: never quietly drop one
+  $('l-hidden')?.remove();
   if (!refine && current && !current.logged) logLookup(opts.lookMode === 'quick' ? 'Quick' : 'No');
   const w = words.length === 1 ? words[0] : words.join(' ');
   current = {w, ok:false, logged:false};
@@ -2987,7 +2997,11 @@ function lsWords(){ // what screen readers say, not "0.04"
 $('o-ls').oninput = () => { opts.ls = +$('o-ls').value; lsWords(); saveOpts(); applyLook(); };
 $('o-scale').onchange = () => { opts.scale = +$('o-scale').value; saveOpts(); applyLook(); };
 $('o-sounds').onchange = () => { opts.sounds = $('o-sounds').checked; saveOpts(); beep(true); };
-$('o-family').onchange = () => { opts.familyWords = $('o-family').checked; saveOpts(); planned = null; renderAll(); };
+$('o-family').onchange = () => {
+  opts.familyWords = $('o-family').checked; saveOpts(); planned = null; renderAll();
+  if (!familyOn()) $('l-hidden')?.remove(); else if (current && isMature(current.w)) showHidden();
+  if (!$('o-remindbox').hidden && $('o-remind').checked) saveReminder(); // the scheduled questions follow it now
+};
 $('o-save').onclick = () => { const v = $('o-sheet').value.trim().replace(/.*\/d\/([\w-]+).*/, '$1'); if (v) { sheetId = v; store.set('sheet', v); $('o-sheet').value = v; loadSheet(); } };
 $('o-intro').onclick = () => { $('settings').close(); openIntro(); };
 $('save').onclick = () => { renderSave(); $('saveDlg').showModal(); };

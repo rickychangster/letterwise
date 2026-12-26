@@ -1,5 +1,5 @@
 {
- "about": "Words Family-friendly words hides (on by default): swearing, sexual acts and crude slang, and slurs. Whole words only, with plural and -ed/-ing endings (see isMature in src/template.html). Clinical and anatomical words are deliberately left out. Grouped so a later version can add 'slur' and 'clinical' groups (PLAN-1.3 section 9, option 1).",
+ "about": "Words Family-friendly words hides (on by default): swearing, sexual acts and crude slang, and slurs. Whole words only, with plural and -ed/-ing endings (see isMature in src/template.html). Clinical and anatomical words are deliberately left out. 'allow' lists innocent words the endings would otherwise catch; 'compound' lists the strongest stems, also matched inside longer words. Grouped so a later version can add 'slur' and 'clinical' groups (PLAN-1.3 section 9, option 1).",
  "mature": [
   "arse",
   "arsehole",
@@ -61,6 +61,33 @@
   "wank",
   "wanker",
   "wetback",
+  "whore"
+ ],
+ "allow": [
+  "chinks",
+  "cocked",
+  "cocking",
+  "cockpit",
+  "cockpits",
+  "cumin",
+  "cummin",
+  "fagin",
+  "jackasses",
+  "scunthorpe",
+  "spice",
+  "spiced",
+  "spices",
+  "spicing",
+  "spicy"
+ ],
+ "compound": [
+  "bitch",
+  "faggot",
+  "fuck",
+  "nigger",
+  "shit",
+  "slut",
+  "wank",
   "whore"
  ]
 }

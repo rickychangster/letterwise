@@ -2215,13 +2215,14 @@ const workWords = async page => {
 
     // Family-friendly words: the sample words come from the data file, so the test doesn't spell them out.
     const matureList = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'mature-words.json'), 'utf8')).mature;
-    const mw = matureList.find(w => w.length >= 4 && /[^aeiouy]$/.test(w)), mw2 = matureList.find(w => w !== mw && w.length >= 4);
+    const dictWords = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'dict.json'), 'utf8')));
+    const mw = matureList.find(w => w.length >= 4 && /[^aeiouy]$/.test(w)), mw2 = matureList.find(w => w !== mw && w.length >= 4), mwd = matureList.find(w => dictWords.has(w));
 
     await check('family-friendly words: whole words and endings only; the 500 and Daily five lists have none', async () => {
       const { ctx, pg } = await freshPage();
       const r = await pg.evaluate(([a]) => [a, a + 's', a + 'ed', a + 'ing', a + a.at(-1) + 'ing', a.toUpperCase(), `the ${a} word`].map(isMature), [mw]);
       assert.deepEqual(r, [true, true, true, true, true, true, true], 'the word, its endings, any case, inside a phrase');
-      assert.deepEqual(await pg.evaluate(() => ['assess', 'cocktail', 'Dickens', 'scrap', 'therapist', 'passes', 'title', 'class', 'hello', 'necessary'].filter(isMature)), [], 'innocent words that contain one');
+      assert.deepEqual(await pg.evaluate(() => ['assess', 'cocktail', 'Dickens', 'scrap', 'therapist', 'passes', 'title', 'class', 'hello', 'necessary', 'spices', 'spiced', 'cumin', 'cocked', 'swanky', 'sniggering', 'Scunthorpe', 'summa cum laude'].filter(isMature)), [], 'innocent words that contain one');
       const lists = ['words500.json', 'daily-words.json'].flatMap(f => JSON.parse(fs.readFileSync(path.join(ROOT, 'data', f), 'utf8')));
       assert.deepEqual(await pg.evaluate(l => l.filter(isMature), lists), [], 'Letterwise\'s own lists stay clean');
       await ctx.close();
@@ -2236,7 +2237,11 @@ const workWords = async page => {
       await pg.evaluate(w => showLookup([w]), mw); // a spoken one, too
       assert.equal(await pg.isVisible('#l-result'), false);
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups') || '[]').length), 0, 'nothing logged');
-      assert.ok(!(await pg.evaluate(w => suggest(w.slice(0, -1) + 'x'), mw)).some(x => x.toLowerCase() === mw), 'never suggested');
+      assert.ok(!(await pg.evaluate(w => suggest(w), mwd)).some(x => x.toLowerCase() === mwd), 'a listed dictionary word is never suggested');
+      assert.match(await pg.evaluate(w => { showLookup([w]); return document.getElementById('l-sugg').textContent; }, `${mw} word`), /hidden/, 'several heard words with one hidden: the hint, not the rest');
+      await pg.evaluate(() => showLookup(['rhythm']));
+      assert.equal(await pg.$('#l-hidden'), null, 'the hint clears for the next word');
+      await pg.evaluate(w => showLookup([w]), mw); // and back again, for its Settings button
       await pg.click('#l-familyset');
       assert.equal(await pg.evaluate(() => document.activeElement.id), 'o-family', 'the Settings button lands on the switch');
       assert.equal(await pg.isChecked('#o-family'), true, 'on by default');
@@ -2252,6 +2257,7 @@ const workWords = async page => {
       const { ctx, pg } = await freshPage({ 'sb.log': [row(mw, false), row('rhythm', false)], 'sb.lookups': [{ t, w: mw2, ok: false, mode: 'quick' }] });
       const check1 = await pg.evaluate(([a, b]) => ({ review: toReview().some(o => o.w === a), round: buildRound(20).words.includes(a), quiz: reminderQuiz().some(q => q.answer === a), lookupInPool: pool().includes(b), lookupInRound: buildRound(20).words.includes(b), kept: JSON.parse(localStorage.getItem('sb.log')).some(r => r.w === a) }), [mw, mw2]);
       assert.deepEqual(check1, { review: false, round: false, quiz: false, lookupInPool: false, lookupInRound: false, kept: true });
+      assert.equal(await pg.evaluate(w => speechHints().includes(w), mw), false, 'not a speech hint');
       await pg.click('#tab-wordbook');
       assert.deepEqual(await pg.$$eval('#wordbook [data-word]', b => [...new Set(b.map(x => x.dataset.word))]), ['rhythm'], 'the Wordbook shows only rhythm');
       await pg.click('#tab-lookup');
@@ -2263,7 +2269,9 @@ const workWords = async page => {
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups')).length), 1, 'a shared or Siri word is not added');
       // Off: everything comes back.
       await pg.evaluate(() => { document.getElementById('o-family').checked = false; document.getElementById('o-family').dispatchEvent(new Event('change')); });
-      assert.deepEqual(await pg.evaluate(([a, b]) => [toReview().some(o => o.w === a), pool().includes(b)], [mw, mw2]), [true, true]);
+      assert.deepEqual(await pg.evaluate(([a, b]) => [toReview().some(o => o.w === a), pool().includes(b), speechHints().includes(a), reminderQuiz().some(q => q.answer === a)], [mw, mw2]), [true, true, true, true]);
+      await pg.click('#tab-wordbook');
+      assert.ok(await pg.$$eval('#wordbook [data-word]', (b, a) => b.some(x => x.dataset.word === a), mw), 'off: back in the Wordbook');
       await ctx.close();
     });
 

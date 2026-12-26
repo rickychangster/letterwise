@@ -17,6 +17,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - A streak that forgives: one rest day in any 7 keeps it alive ("12-day streak · rested Tuesday"); two missed days in a row end it. The calendar outlines rest days, and with no streak now, Progress shows your best one instead of 0.
 - Letter tiles flip into place after a right answer, with a light tap per tile on phones (at most 12) and a chime that rises with each right answer in a row. On a miss, the correct letters slide into the gaps. With Reduce Motion they simply appear.
 - After a right answer the answer box stays open, so the keyboard stays up: start typing the next word, press Enter, or tap Next to move on.
+- **Daily five:** the same five words for everyone each day, from a frozen list, ending with the Word of the day (shown in parts, with one line on why it's hard, once you've spelled it). Not shuffled, and a miss isn't asked again; leave partway and carry on later. Once done, the card says "Daily five #12 done · 4/5" with Share: a text-only result with no words in it, through the app's share sheet, the browser's, or copying. Words added during a Daily five join your next round.
 
 ### Fixed
 - Restoring a backup in the Claude version wrote every answer to the Google Sheet as practice, so answers first typed into an iPhone reminder counted as practice after the next Sheet reload. The Sheet now gets each answer's real source and reads it back. A sheet trimmed to columns A–F keeps working.

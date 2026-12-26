@@ -1797,6 +1797,110 @@ const workWords = async page => {
       await slow.close();
     });
 
+    // The Daily five, on a fixed date: 12 Jan 2027 is day 12.
+    const dailyPage = async (adapter = '', date = new Date(2027, 0, 12, 10)) => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`daily: ${e.message}`));
+      await pg.clock.setFixedTime(date);
+      await pg.addInitScript(a => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); window.__spoken = []; if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text); if (a) eval(a); }, adapter);
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      return { ctx, pg };
+    };
+
+    await check('Daily five: a frozen list, the same words for a date, golden days 1-200', async () => {
+      const crypto = require('crypto');
+      const list = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'daily-words.json'), 'utf8'));
+      const hash = l => crypto.createHash('sha256').update(JSON.stringify(l)).digest('hex');
+      const FROZEN = '5c39775988d2436be4749b43ba1f703c9b59898dc47a588e23267aa351f28b98';
+      assert.ok(list.length >= 450, `${list.length} words`);
+      assert.equal(hash(list), FROZEN, 'data/daily-words.json must never change');
+      const built = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/const DAILY = (\[.*?\]);/)[1];
+      assert.equal(hash(JSON.parse(built)), FROZEN, 'the built page carries the frozen list');
+      const { ctx, pg } = await dailyPage();
+      const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'daily-golden.json'), 'utf8')).days;
+      const got = await pg.evaluate(() => Array.from({ length: 200 }, (_, i) => { const f = dailyFive(i + 1); return [f.n, f.words.join(' '), f.wotd]; }));
+      assert.deepEqual(got, gold, 'days 1-200 are pinned');
+      assert.equal(await pg.evaluate(() => dailyNum()), 12);
+      assert.equal(await pg.evaluate(() => [dailyNum(new Date(2027, 0, 12, 0, 1).getTime()), dailyNum(new Date(2027, 0, 12, 23, 59).getTime())].join()), '12,12', 'one number all day');
+      assert.equal(await pg.evaluate(() => new Set(Array.from({ length: 90 }, (_, i) => dailyFive(i + 1).words).flat()).size), 450, 'no repeats in a 90-day cycle');
+      assert.equal(await text(pg, '#p-daily h3'), 'Daily five #12');
+      assert.equal(await text(pg, '#p-daily .msg'), `Word of the day: ${gold[11][2].length} letters`);
+      await ctx.close();
+      const early = await dailyPage('', new Date(2026, 11, 31, 10));
+      assert.equal(await early.pg.isVisible('#p-daily'), false, 'no card before day 1');
+      await early.ctx.close();
+    });
+
+    await check('Daily five: in order, no requeue, resumable, then the done card and the Word of the day', async () => {
+      const { ctx, pg } = await dailyPage();
+      const five = await pg.evaluate(() => dailyFive(12));
+      await pg.click('#d-play');
+      assert.equal(await text(pg, '#p-count'), '1 of 5');
+      assert.equal(await pg.evaluate(() => window.__spoken.at(-1).split('.')[0]), five.words[0], 'not shuffled');
+      await pg.fill('#p-in', 'qqq'); await pg.press('#p-in', 'Enter'); // a miss
+      await pg.click('#p-hide'); await pg.fill('#p-in', five.words[0]); await pg.press('#p-in', 'Enter');
+      await pg.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 5');
+      assert.equal(await pg.$$eval('#p-dots i', d => d.length), 5, 'a miss is not asked again');
+      await pg.fill('#p-in', five.words[1]); await pg.press('#p-in', 'Enter');
+      await pg.click('#p-next');
+      await pg.click('#p-end');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await pg.isVisible('#p-wotd'), false, 'the Word of the day is not given away');
+      assert.equal(await text(pg, '#p-daily #d-play'), 'Carry on');
+      const rows = (await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).map(r => [r.w, r.from, r.d]);
+      assert.deepEqual(rows, [[five.words[0], 'daily', 12], [five.words[1], 'daily', 12]]);
+      await pg.click('#d-play');
+      assert.equal(await text(pg, '#p-count'), '1 of 3', 'carries on with the words not yet answered');
+      // Add to this round during a Daily five keeps the word for the next round.
+      await pg.evaluate(() => openWord('rhythm'));
+      assert.equal(await text(pg, '#wd-practice'), 'Add to your next round');
+      await pg.click('#wd-practice');
+      assert.equal(await text(pg, '#p-ctx'), 'rhythm will be in your next round.');
+      for (const w of five.words.slice(2)) { await pg.fill('#p-in', w); await pg.press('#p-in', 'Enter'); await pg.click('#p-next'); }
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await text(pg, '#p-dsub'), 'New five tomorrow.');
+      assert.match(await text(pg, '#p-wotd'), new RegExp(`^Word of the day${five.wotd}`));
+      assert.equal(await text(pg, '#p-daily p'), 'Daily five #12 done · 4/5');
+      await pg.click('#p-again');
+      assert.equal(await pg.$$eval('#p-dots i', d => d.length), 21, 'the added word joins the next round');
+      await ctx.close();
+    });
+
+    await check('Daily five: sharing falls back in order, and cancelling does nothing', async () => {
+      const play = async pg => {
+        const five = await pg.evaluate(() => dailyFive(12));
+        await pg.click('#d-play');
+        for (const [i, w] of five.words.entries()) {
+          if (i === 1) { await pg.click('#p-hintbtn'); }
+          await pg.fill('#p-in', i === 4 ? 'qqq' : w); await pg.press('#p-in', 'Enter');
+          if (i === 4) break;
+          await pg.click('#p-next');
+        }
+        await pg.click('#p-end');
+        await pg.waitForSelector('#p-done:not([hidden])');
+      };
+      const cancel = await dailyPage("window.__shared = []; window.__copied = []; window.LetterwisePlatform = { api: 1, name: 'test', shareText: async t => { window.__shared.push(t); return false; }, copy: async t => { window.__copied.push(t); return true; } };");
+      await play(cancel.pg);
+      await cancel.pg.click('#d-share');
+      await cancel.pg.waitForFunction(() => window.__shared.length === 1);
+      assert.equal(await cancel.pg.evaluate(() => window.__shared[0]), 'Letterwise daily #12\n🟩🟨🟩🟩⬜  4/5 (1 with hints)\nletterwise.rickychang.com');
+      assert.equal(await cancel.pg.evaluate(() => window.__copied.length), 0, 'cancelling does not fall through to copying');
+      await cancel.ctx.close();
+      const fail = await dailyPage("window.__copied = []; window.LetterwisePlatform = { api: 1, name: 'test', shareText: async () => { throw new Error('no share sheet'); }, copy: async t => { window.__copied.push(t); return true; } }; Object.defineProperty(navigator, 'share', { value: undefined });");
+      await play(fail.pg);
+      await fail.pg.click('#d-share');
+      await fail.pg.waitForFunction(() => /Copied/.test(document.getElementById('d-msg').textContent));
+      assert.equal(await fail.pg.evaluate(() => window.__copied.length), 1, 'an error falls through to copying');
+      await fail.ctx.close();
+      const shown = await dailyPage("window.LetterwisePlatform = { api: 1, name: 'test', copy: async () => false }; Object.defineProperty(navigator, 'share', { value: undefined });");
+      await play(shown.pg);
+      await shown.pg.click('#d-share');
+      await shown.pg.waitForSelector('#d-msg textarea');
+      assert.match(await shown.pg.$eval('#d-msg textarea', t => t.value), /^Letterwise daily #12\n/);
+      await shown.ctx.close();
+    });
+
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

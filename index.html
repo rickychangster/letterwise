@@ -130,6 +130,17 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 .sizes label:has(input:focus-visible){outline:3px solid var(--onprimary);outline-offset:2px}
 #p-go{background:var(--surface);border-color:var(--surface);color:var(--primary);min-height:50px;font-weight:800}
 #p-go:focus-visible{outline-color:var(--onprimary)}
+.daily{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:12px}
+.daily .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.daily h3{margin:0;font-size:1.05rem}
+.daily p{margin:0}
+.daily .play{background:var(--accent);border-color:var(--accent);color:var(--onprimary);font-weight:700}
+.dbars{display:flex;gap:6px}
+.dbars i{flex:1;height:10px;border-radius:4px;background:var(--soft)}
+.dbars i.ok{background:var(--ok)}.dbars i.help{background:var(--h1)}.dbars i.bad{background:var(--line)}
+.daily textarea{width:100%;font:inherit;font-size:.9rem;border:1.5px solid var(--field);border-radius:12px;padding:8px;background:var(--surface);color:var(--ink);resize:none}
+.wotd{margin-top:14px;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:var(--surface);max-width:760px}
+.wotd .word{font-size:min(2.4rem,calc(var(--fit,680px) / (var(--len,8) * .8)));margin:4px 0}
 #p-home{display:grid;gap:12px;align-content:start}
 #s-review{display:grid}
 .hnums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -366,6 +377,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <h2 id="p-dtitle">Round done</h2>
         <p class="msg" id="p-up" hidden></p>
         <p class="sub" id="p-dsub"></p>
+        <div class="wotd" id="p-wotd" hidden></div>
         <table class="review stack" id="p-review"><thead><tr><th>Word</th><th>Your first try</th><th>What happened</th></tr></thead><tbody id="p-rbody"></tbody></table>
         <div class="row" style="margin-top:22px">
           <button class="primary" id="p-retry">Practice these again now</button>
@@ -376,6 +388,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     </div>
 
     <div id="p-home">
+      <div class="daily" id="p-daily" hidden></div>
       <div class="hnums">
         <div class="hnum" id="s-todaybox"></div>
         <div id="s-review"></div>
@@ -1133,6 +1146,94 @@ function planLine(c){
   return `This round: ${list}.`;
 }
 
+/* ---------- daily five ---------- */
+// The same five words for everyone on a given date, in every version: a frozen list (never edited), cut into
+// 90-day cycles, each a seeded shuffle. Day 1 is 1 Jan 2027, counted from the local date.
+const DAILY = ["absence", "absolutely", "academic", "accelerate", "acceptable", "access", "accessible", "accidentally", "accommodate", "accompany", "accomplish", "accumulate", "accuracy", "achieve", "achievement", "acknowledge", "acquaintance", "acquire", "across", "actually", "address", "adequate", "adjacent", "admission", "advantageous", "advertisement", "aggravate", "aggressive", "alleged", "allotted", "almost", "already", "although", "altogether", "amateur", "amendment", "among", "analysis", "analyze", "anecdote", "annual", "answer", "anxiety", "apartment", "apology", "apparent", "appearance", "appreciate", "appropriate", "approximately", "architect", "argument", "arithmetic", "assassination", "assistance", "athlete", "athletic", "attendance", "audience", "autumn", "awkward", "bachelor", "balloon", "bargain", "basically", "beautiful", "beggar", "beginning", "behavior", "belief", "believe", "beneficial", "benefited", "biscuit", "boundary", "brilliant", "broccoli", "bureaucracy", "business", "caffeine", "calendar", "campaign", "candidate", "cantaloupe", "category", "certain", "challenge", "changeable", "characteristic", "chauffeur", "chief", "citizen", "climb", "coincidence", "colleague", "collectible", "column", "coming", "commission", "commitment", "committed", "committee", "competent", "competition", "completely", "conceivable", "conceive", "condemn", "conference", "congratulate", "conscience", "conscientious", "conscious", "consensus", "consequently", "consistent", "continuous", "controlled", "controversial", "convenience", "correspondence", "courageous", "courteous", "criticism", "criticize", "curiosity", "deceive", "decision", "definite", "definitely", "definition", "descend", "describe", "description", "desirable", "desperate", "deteriorate", "develop", "development", "difference", "dilemma", "disappear", "disappoint", "disastrous", "discipline", "discussion", "disease", "dissatisfied", "doubt", "during", "easily", "ecstasy", "efficiency", "either", "eligible", "eliminate", "embarrass", "embarrassment", "encouragement", "endeavor", "enemy", "entrance", "entrepreneur", "environment", "equipment", "equipped", "equivalent", "especially", "exaggerate", "exceed", "excellence", "excellent", "exercise", "exhaust", "existence", "experience", "experiment", "explanation", "extraordinary", "extremely", "familiar", "fascinate", "fascinating", "feasible", "February", "fiery", "finally", "financially", "fluorescent", "foreign", "foresee", "forfeit", "friend", "fulfill", "gauge", "generally", "genius", "gorgeous", "government", "governor", "grammar", "grateful", "guarantee", "guard", "guidance", "handkerchief", "happily", "harass", "harassment", "height", "heroes", "hierarchy", "hindrance", "horrible", "humorous", "hygiene", "hypocrisy", "hypocrite", "ignorance", "illegible", "imaginary", "immediately", "immense", "incidentally", "incredible", "independence", "independent", "indispensable", "inevitable", "information", "ingenious", "intelligence", "interest", "interfere", "interference", "interrupt", "irrelevant", "irresistible", "island", "jealous", "judgment", "knowledge", "knowledgeable", "laboratory", "leisure", "length", "liaison", "library", "license", "lieutenant", "likelihood", "literature", "loneliness", "losing", "maintain", "maintenance", "manageable", "maneuver", "marriage", "mathematics", "medicine", "medieval", "millennium", "miniature", "mischief", "mischievous", "misspell", "mortgage", "mosquito", "mysterious", "naturally", "necessary", "necessity", "negotiate", "neighbor", "neither", "niece", "noticeable", "noticing", "nuisance", "obedience", "obstacle", "occasion", "occasional", "occasionally", "occur", "occurred", "occurrence", "occurring", "official", "omission", "omit", "omitted", "opinion", "opponent", "opportunity", "opposite", "optimism", "original", "outrageous", "parallel", "paralyze", "parliament", "peculiar", "perceive", "perform", "permanent", "permissible", "perseverance", "persistence", "perspiration", "persuade", "phenomenon", "physical", "physician", "planning", "pleasant", "poison", "politician", "portray", "possess", "possession", "possessive", "possibility", "potato", "practically", "preference", "preferred", "prejudice", "preparation", "prevalent", "privilege", "privileged", "probably", "procedure", "profession", "professor", "prominent", "pronunciation", "psychology", "publicly", "pursue", "quantity", "quarantine", "questionnaire", "queue", "quizzes", "realistically", "realize", "really", "receive", "recipe", "recognize", "recommend", "reference", "referred", "referring", "relevant", "relief", "religious", "remembrance", "reminiscent", "repetition", "representative", "resistance", "restaurant", "rhythm", "ridiculous", "roommate", "sacrifice", "safety", "salary", "satellite", "scary", "scenery", "schedule", "science", "scissors", "secretary", "sentence", "separate", "several", "severely", "shining", "siege", "similar", "sincerely", "skiing", "sophomore", "souvenir", "specifically", "specimen", "sponsor", "spontaneous", "statistics", "stopped", "strength", "strenuous", "subtle", "succeed", "success", "successful", "succession", "sufficient", "supersede", "suppress", "surprise", "surround", "susceptible", "suspicious", "syllable", "synonymous", "technique", "temperature", "tendency", "therefore", "threatening", "threshold", "tomatoes", "tomorrow", "tongue", "tragedy", "transferred", "truly", "twelfth", "unanimous", "undoubtedly", "unforeseen", "unfortunately", "unnecessary", "until", "usable", "usage", "useful", "usually", "vacuum", "valuable", "vegetable", "vehicle", "vengeance", "vicious", "visible", "warrant", "Wednesday", "withhold", "writing", "written", "yacht", "yield", "zealous", "zucchini"];
+const DAILY_DAY1 = Date.UTC(2027, 0, 1) / DAY;
+function dailyNum(now = Date.now()){ return dayNum(now) - DAILY_DAY1 + 1; }
+function mulberry32(a){ return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const dailyCycles = {};
+function dailyCycle(k){
+  if (!dailyCycles[k]) { const a = [...DAILY], rnd = mulberry32(k); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } dailyCycles[k] = a; }
+  return dailyCycles[k];
+}
+const trickyCount = w => (w.match(new RegExp(TRICKY.source, 'gi')) || []).length;
+// Day n's five, with the Word of the day (the most tricky spots, then the longest, then the earliest) asked last.
+function dailyFive(n){
+  if (!(n >= 1)) return null;
+  const at = 5 * ((n - 1) % 90), five = dailyCycle(Math.floor((n - 1) / 90)).slice(at, at + 5);
+  let b = 0;
+  five.forEach((w, i) => { const d = trickyCount(w) - trickyCount(five[b]); if (d > 0 || (d === 0 && w.length > five[b].length)) b = i; });
+  return {n, wotd: five[b], words: [...five.filter((_, i) => i !== b), five[b]]};
+}
+// Today's results, from the rows tagged with today's number (so a round that crosses midnight still counts).
+function dailyState(n = dailyNum()){
+  const f = dailyFive(n);
+  if (!f) return null;
+  const first = {};
+  for (const r of log) if (r.d === f.n && r.from === 'daily' && !(r.w in first)) first[r.w] = r;
+  const res = f.words.map(w => !first[w] ? '' : !first[w].ok ? 'bad' : first[w].hints ? 'help' : 'ok');
+  return {...f, res, left: f.words.filter(w => !first[w]), done: f.words.every(w => first[w])};
+}
+// One line on why the Word of the day is hard, from its first tricky spot.
+function whyHard(w){
+  const lw = w.toLowerCase(), m = lw.match(new RegExp(TRICKY.source, 'i'));
+  if (!m) return 'It looks simple, but it trips up a lot of people.';
+  const x = m[0];
+  if (/^(.)\1$/.test(x)) return `The double ${x[0]} is easy to write as one.`;
+  if (x === 'ie') return 'ie, not ei: the old rhyme doesn\'t always help.';
+  if (x === 'ei') return 'ei, not ie: one of the words that breaks the rhyme.';
+  if (x === 'kn') return 'The k is silent.';
+  if (x === 'wr') return 'The w is silent.';
+  if (x === 'gn') return 'The g is silent.';
+  if (x === 'ps' || x === 'pn') return 'The p is silent.';
+  if (x === 'rh') return 'The h after the r is silent.';
+  if (x === 'mb') return 'The b at the end is silent.';
+  if (x === 'ough') return 'ough sounds different in almost every word that has it.';
+  if (x === 'gh') return 'The gh makes no sound of its own here.';
+  if (/^sc/.test(x)) return 'The c after the s is silent.';
+  const pair = {ance: '-ence', ence: '-ance', ible: '-able', able: '-ible', ant: '-ent', ent: '-ant', ary: '-ery', ery: '-ary', ise: '-ize', ize: '-ise', tion: '-sion', sion: '-tion', ous: '-us'}[x];
+  if (pair) return `It ends in -${x}, which sounds just like ${pair}.`;
+  if (/cede|ceed|sede/.test(x)) return `It ends in -${x}: three endings sound the same (-cede, -ceed, -sede).`;
+  return 'It looks simple, but it trips up a lot of people.';
+}
+function shareTextOf(st){
+  const sq = {ok: '🟩', help: '🟨', bad: '⬜', '': '⬜'}, right = st.res.filter(r => r === 'ok' || r === 'help').length, helped = st.res.filter(r => r === 'help').length;
+  return `Letterwise daily #${st.n}\n${st.res.map(r => sq[r]).join('')}  ${right}/5${helped ? ` (${helped} with hints)` : ''}\nletterwise.rickychang.com`;
+}
+// Share order: the app's share sheet (false = cancelled; an error falls through), the browser's, copying, then the text shown.
+async function shareDaily(text){
+  if (can('shareText')) { try { if (await PLATFORM.shareText(text) === false) return 'cancelled'; return 'shared'; } catch (e) { console.warn('Letterwise share:', e); } }
+  if (navigator.share) { try { await navigator.share({text}); return 'shared'; } catch (e) { if (e?.name === 'AbortError') return 'cancelled'; } }
+  try { if (can('copy')) { if (await PLATFORM.copy(text) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(text); return 'copied'; } catch {}
+  return 'shown';
+}
+function renderDaily(){
+  const st = dailyState(), el = $('p-daily');
+  el.hidden = !st;
+  if (!st) return; // before day 1 (a clock set early)
+  if (st.done) {
+    const right = st.res.filter(r => r === 'ok' || r === 'help').length;
+    el.innerHTML = `<div class="top"><p><b>Daily five #${st.n} done</b> · ${right}/5</p><button class="quiet" id="d-share">Share</button></div><p class="msg" id="d-msg" aria-live="polite"></p>`;
+    return;
+  }
+  const started = st.left.length < 5;
+  el.innerHTML = `<div class="top"><div><h3>Daily five #${st.n}</h3><p class="msg" style="margin:2px 0 0">Word of the day: ${st.wotd.length} letters</p></div><button class="play" id="d-play">${started ? 'Carry on' : 'Play'}</button></div>
+    <div class="dbars" aria-hidden="true">${st.res.map(r => `<i class="${r}"></i>`).join('')}</div><p class="msg" style="margin:0">The same five words for everyone today.</p>`;
+}
+$('p-daily').addEventListener('click', async e => {
+  if (e.target.closest('#d-play')) { if (roundRunning()) return; const st = dailyState(); if (st && !st.done) startRound(st.left, 'daily', {d: st.n}); }
+  else if (e.target.closest('#d-share')) {
+    const st = dailyState(); if (!st) return;
+    const text = shareTextOf(st), how = await shareDaily(text), msg = $('d-msg');
+    if (!msg) return;
+    if (how === 'copied') msg.textContent = 'Copied. Paste it wherever you like.';
+    else if (how === 'shown') { msg.innerHTML = `<textarea rows="3" readonly aria-label="Your Daily five result">${esc(text)}</textarea>`; const t = msg.querySelector('textarea'); t.focus(); t.select(); }
+    else msg.textContent = '';
+  }
+});
+
 /* ---------- voice ---------- */
 let tts = null, voice = null;
 function pickVoice(){
@@ -1372,19 +1473,26 @@ function focusPractice(){
 const syncRunning = () => document.body.classList.toggle('running', roundRunning());
 function roundSize(){ return +(document.querySelector('[name=psize]:checked')?.value || 20); }
 // Kinds: 'round' (built by buildRound: it has rn), 'retry' (Practice these again now), 'list' (Practice these N),
-// 'word' (Practice this word). The kind lives on the session only, never in the log.
-const KINDS = ['round', 'retry', 'list', 'word'];
-function startRound(list, kind = Array.isArray(list) && list.length ? 'list' : 'round'){
+// 'word' (Practice this word), 'daily' (today's Daily five: not shuffled, misses not asked again; its rows carry d).
+// The kind lives on the session only, never in the log.
+const KINDS = ['round', 'retry', 'list', 'word', 'daily'];
+function startRound(list, kind = Array.isArray(list) && list.length ? 'list' : 'round', extra = {}){
   if (!KINDS.includes(kind)) kind = 'round';
   const built = kind === 'round';
   if (!built && !(Array.isArray(list) && list.length)) return;
   let words;
-  if (!built) words = shuffle([...list]);
-  else { words = plannedRound(roundSize()).words; planned = null; }
+  if (kind === 'daily') words = [...list];
+  else if (!built) words = shuffle([...list]);
+  else {
+    words = plannedRound(roundSize()).words; planned = null;
+    // Words added during a Daily five come in this round, as added words.
+    for (const w of laterWords) if (!words.includes(w)) words.push(w);
+  }
   clearTimeout(nextTimer); stopTaps();
   const st = stats();
   session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: words.length} : {}), rnDone: false,
-    startBox: Object.fromEntries(words.map(w => [w, st[w]?.box ?? 0]))};
+    startBox: Object.fromEntries(words.map(w => [w, st[w]?.box ?? 0])), ...(kind === 'daily' ? {d: extra.d} : {})};
+  if (built) { for (const w of laterWords) session.added[w] = 1; laterWords = []; }
   syncRunning();
   $('p-start').hidden = true; $('p-done').hidden = true; $('p-run').hidden = false;
   showAsk(true);
@@ -1427,11 +1535,12 @@ function record(w, typed, ok, type, hints, t = Date.now(), from = 'practice', ex
 }
 // A word put into the running round from its history ("Add to this round") is logged as 'added', so the round
 // can't count as a whole round of its own words.
-const rowFrom = w => session?.added?.[w] ? 'added' : 'practice';
+const rowFrom = w => session?.kind === 'daily' ? 'daily' : session?.added?.[w] ? 'added' : 'practice';
+let laterWords = []; // words added during a Daily five, kept (in memory) for the next round
 // The round fields for the answer being recorded now: r on every answer, rn on the round's first answer only.
 function roundFields(){
   if (!session?.r) return {};
-  const x = {r: session.r};
+  const x = {r: session.r, ...(session.kind === 'daily' && session.d ? {d: session.d} : {})};
   if (session.rn && !session.rnDone) { x.rn = session.rn; session.rnDone = true; }
   return x;
 }
@@ -1450,7 +1559,7 @@ function hint(){
   $('p-in').focus();
 }
 function requeue(w){
-  if (session.requeued[w]) return;
+  if (session.requeued[w] || session.kind === 'daily') return; // a Daily five asks each word once; misses go to review
   session.requeued[w] = 1;
   session.words.splice(Math.min(session.words.length, session.i + 4), 0, w);
 }
@@ -1549,6 +1658,7 @@ function finish(){
   const st = stats(), sb = session.startBox || {};
   const up = Object.keys(sb).filter(w => (st[w]?.box ?? 0) > sb[w]), nowMastered = up.filter(w => sb[w] < MASTERED && st[w].box >= MASTERED);
   $('p-up').hidden = !up.length;
+  renderWotd();
   $('p-up').innerHTML = up.length ? `<b>${esc(plural(up.length, 'word'))} moved up</b>${nowMastered.length ? ` · ${nowMastered.length === 1 ? `<i>${esc(nowMastered[0])}</i> is` : nowMastered.length === 2 ? `<i>${esc(nowMastered[0])}</i> and <i>${esc(nowMastered[1])}</i> are` : `${nowMastered.length} are`} now mastered` : ''}` : '';
   const rows = [...missed.map(w => [w, session.first[w]]), ...helped.map(w => [w, null])];
   $('p-review').hidden = !rows.length;
@@ -1739,7 +1849,7 @@ function openWord(w){
   const hs = HOMO[w.toLowerCase()];
   $('wd-homo').innerHTML = hs ? hs.map(([x, g]) => `<span class="msg" style="margin:0 12px 0 0"><b>${esc(x)}</b>: ${esc(g)}</span>`).join('') : '';
   $('wd-histwrap').hidden = !hist.length;
-  $('wd-practice').textContent = !roundRunning() ? 'Practice this word' : session.words.slice(session.i).includes(w) ? 'Back to your round' : 'Add to this round';
+  $('wd-practice').textContent = !roundRunning() ? 'Practice this word' : session.words.slice(session.i).includes(w) ? 'Back to your round' : session.kind === 'daily' ? 'Add to your next round' : 'Add to this round';
   $('wd-hist').innerHTML = hist.map(r => `<tr><td>${esc(fmtDay(r.t))}</td><td class="${r.ok ? '' : 'r'}">${esc(r.typed || '(asked to see it)')}</td><td>${r.ok ? 'Right' : 'Missed'}</td></tr>`).join('');
   $('wordDlg').showModal();
 }
@@ -1942,7 +2052,16 @@ $('wb-body').addEventListener('click', e => {
 });
 
 /* ---------- render ---------- */
+// After a Daily five: the Word of the day in parts, its tricky spots underlined, and why it's hard.
+function renderWotd(){
+  const daily = session?.kind === 'daily', st = daily && dailyState(session.d), f = st?.done && st, box = $('p-wotd');
+  box.hidden = !f;
+  if (daily) $('p-dsub').textContent = f ? 'New five tomorrow.' : 'The rest are waiting whenever you like.';
+  if (!f) return; // the Word of the day is asked last: not shown until it has been
+  box.innerHTML = `<p class="msg" style="margin:0">Word of the day</p><div class="word" style="--len:${Math.max(4, f.wotd.length)}">${trickyHTML(f.wotd)}</div><p class="parts" style="margin:0 0 6px">${esc(partsText(f.wotd))}</p><p style="margin:0">${esc(whyHard(f.wotd))}</p>`;
+}
 function renderHome(){
+  renderDaily();
   const today = dayKey(Date.now()), n = learningLog().filter(r => dayKey(r.t) === today).length, rv = toReview().length;
   $('s-todaybox').innerHTML = n ? `<b>${n}</b><span>practiced today</span>` : '<b aria-hidden="true">–</b><span>Not practiced yet today</span>';
   keepFocus($('s-review'), () => $('s-review').innerHTML = rv ? `<button class="hnum" id="s-reviewbtn"><b>${rv}</b><span>${rv === 1 ? 'word' : 'words'} to review <span aria-hidden="true">›</span></span></button>` : '<div class="hnum"><b aria-hidden="true">✓</b><span>Nothing to review</span></div>');
@@ -2448,6 +2567,7 @@ $('wd-practice').onclick = () => {
     const w = detailWord;
     // Already being asked or still to come: nothing to add, and its own answer stays a practice answer.
     if (session.words.slice(session.i).includes(w)) $('p-ctx').textContent = `${w} is already in this round.`;
+    else if (session.kind === 'daily') { if (!laterWords.includes(w)) laterWords.push(w); $('p-ctx').textContent = `${w} will be in your next round.`; }
     else {
       session.words.splice(session.i + 1, 0, w); session.added[w] = 1;
       if (!(w in session.startBox)) session.startBox[w] = stats()[w]?.box ?? 0;

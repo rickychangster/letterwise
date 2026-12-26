@@ -2102,7 +2102,8 @@ const workWords = async page => {
       const { ctx, pg } = await freshPage({ 'sb.log': rows });
       assert.equal(await pg.evaluate(() => [explain('nife', 'knife', 'Silent / missing letter'), explain('necesary', 'necessary', 'Missing letter'), explain('xqzt', 'rhythm', 'Other')].join(' | ')),
         'knife has a silent k. Silent letters are easy to miss. | necessary needs a second s too. | This one has a few tricky spots. Compare the tiles below.');
-      assert.equal(await pg.evaluate(() => [explain('knowlege', 'knowledge', 'Missing letter'), explain('wensday', 'Wednesday', 'Missing letter')].join(' | ')), 'knowledge also has "d". | Wednesday also has "d" and "e".');
+      assert.equal(await pg.evaluate(() => [explain('knowlege', 'knowledge', 'Missing letter'), explain('wensday', 'Wednesday', 'Missing letter'), explain('accoodate', 'accommodate', 'Missing letter')].join(' | ')), 'knowledge also has "d". | Wednesday also has "d" and "e". | accommodate also has double m.');
+      assert.equal(await pg.evaluate(() => gapped('ox', '')), 'o_', 'a 2-letter word still gets a gap');
       assert.equal(await pg.evaluate(() => [gapped('calendar', 'calender'), gapped('calendar', '')].join(' ')).then(x => /_/.test(x.split(' ')[0]) && /_/.test(x.split(' ')[1])), true, 'words with no tricky spot still get gaps');
       await pg.evaluate(() => startRound(['rhythm', 'calendar', 'liaison', 'separate'], 'list'));
       const ask = () => pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
@@ -2129,6 +2130,15 @@ const workWords = async page => {
       assert.equal(await pg.$$eval('#p-review th', t => t.map(x => x.textContent).join()), 'Word,You typed,Tip');
       assert.match(await text(pg, '#p-rbody'), /Right with 1 hint.*Comes back soon to try without hints/);
       assert.equal(await text(pg, '#p-dsub'), 'The words you missed come back on later days. Each time, they get a little easier.');
+      // A one-word round: nothing to move on to, so no Move on and no offer of one.
+      await pg.evaluate(() => startRound(['embarrass'], 'word'));
+      await pg.fill('#p-in', 'embaras'); await pg.press('#p-in', 'Enter');
+      for (let k = 0; k < 2; k++) { await pg.click('#p-hide'); await pg.fill('#p-in', 'embarass'); await pg.press('#p-in', 'Enter'); }
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Not yet. Look once more.');
+      assert.equal(await pg.isVisible('#p-moveon'), false);
+      await pg.click('#p-hide'); await pg.fill('#p-in', 'embarrass'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      await pg.fill('#p-in', 'embarrass'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      await pg.waitForSelector('#p-done:not([hidden])');
       // Right last time (today): no Fixed it, even though it was missed on an earlier day.
       await pg.evaluate(() => startRound(['rhythm'], 'word'));
       await pg.fill('#p-in', 'rhythm'); await pg.press('#p-in', 'Enter');

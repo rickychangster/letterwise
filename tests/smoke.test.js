@@ -217,7 +217,7 @@ const workWords = async page => {
       assert.equal(await page.evaluate(() => document.activeElement.id), 'p-in', 'and puts you back in the answer box');
       await page.click('#tab-wordbook');
       await page.click('#wb-work [data-word="necessary"]');
-      assert.equal(await text(page, '#wd-practice'), 'Add to this round');
+      assert.equal(await text(page, '#wd-practice'), 'Back to your round', 'the word is in the round already');
       await page.click('#wd-practice');
       assert.equal(await text(page, '#p-ctx'), 'necessary is already in this round.', 'a missed word is in the round already');
       assert.equal(await page.$$eval('#p-dots i', d => d.length), before);

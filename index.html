@@ -184,6 +184,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--grey);font-size:.9rem
 
 /* wordbook */
 #wordbook{max-width:760px}
+#wb-work{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 12px)}
 .wb-bar{display:flex;height:12px;border-radius:999px;overflow:hidden;gap:2px;margin:10px 0 8px}
 .wb-bar span{display:block;min-width:4px}
 .wb-sum{margin:0}
@@ -330,7 +331,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
           <button class="quiet" id="p-hintbtn">Hint</button>
           <button class="quiet" id="p-skip">Show me</button>
         </div>
-        <p class="ctx" id="p-ctx"></p>
+        <p class="ctx" id="p-ctx" aria-live="polite"></p>
         <div class="hintview" id="p-hintview" aria-live="polite"></div>
         <form id="p-askbox" autocomplete="off">
           <label class="lbl" for="p-in" id="p-inlbl">Type the word you heard</label>
@@ -356,7 +357,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <div class="row" style="margin-top:22px">
           <button class="primary" id="p-retry">Practice these again now</button>
           <button class="quiet" id="p-again">New round</button>
-          <button class="quiet" id="p-toanki">Make Anki cards from misses</button>
+          <button class="quiet" id="p-toanki" aria-haspopup="dialog">Make Anki cards from misses</button>
         </div>
       </div>
     </div>
@@ -1689,7 +1690,7 @@ function openWord(w){
   const hs = HOMO[w.toLowerCase()];
   $('wd-homo').innerHTML = hs ? hs.map(([x, g]) => `<span class="msg" style="margin:0 12px 0 0"><b>${esc(x)}</b>: ${esc(g)}</span>`).join('') : '';
   $('wd-histwrap').hidden = !hist.length;
-  $('wd-practice').textContent = roundRunning() ? 'Add to this round' : 'Practice this word';
+  $('wd-practice').textContent = !roundRunning() ? 'Practice this word' : session.words.slice(session.i).includes(w) ? 'Back to your round' : 'Add to this round';
   $('wd-hist').innerHTML = hist.map(r => `<tr><td>${esc(fmtDay(r.t))}</td><td class="${r.ok ? '' : 'r'}">${esc(r.typed || '(asked to see it)')}</td><td>${r.ok ? 'Right' : 'Missed'}</td></tr>`).join('');
   $('wordDlg').showModal();
 }
@@ -1824,7 +1825,7 @@ function drawWordbook(){
   const work = toReview(st);
   if (work.length) {
     const n = Math.min(20, work.length), running = roundRunning();
-    h += `<div class="wb-card" id="wb-work"><div class="wb-head"><h3>Words to work on</h3><span>${work.length}</span></div>${work.map(o => wbRow(o, true)).join('')}`;
+    h += `<div class="wb-card" id="wb-work"><div class="wb-head"><h3 id="wb-workh" tabindex="-1">Words to work on</h3><span>${work.length}</span></div>${work.map(o => wbRow(o, true)).join('')}`;
     h += `<div class="wb-foot"><button class="primary" id="wb-practice">${running ? 'Back to your round' : work.length > 20 ? 'Practice the first 20' : n === 1 ? 'Practice this word' : `Practice these ${n}`}</button></div></div>`;
   }
   const refresh = arr.filter(o => o.peak >= MASTERED && o.box < MASTERED).sort((a, b) => a.box - b.box || b.last - a.last);
@@ -1866,8 +1867,8 @@ function renderHome(){
 $('s-review').addEventListener('click', e => {
   if (!e.target.closest('#s-reviewbtn')) return;
   showTab('wordbook');
-  const h = document.querySelector('#wb-work h3');
-  if (h) { h.tabIndex = -1; h.scrollIntoView({block: 'start'}); h.focus({preventScroll: true}); }
+  const h = $('wb-workh');
+  if (h) { h.scrollIntoView({block: 'start'}); h.focus({preventScroll: true}); }
 });
 function renderRecent(){
   const r = [...lookups].sort((a, b) => b.t - a.t), seen = new Set(), out = [];
@@ -2361,10 +2362,13 @@ $('wd-practice').onclick = () => {
   if (roundRunning()) {
     const w = detailWord;
     // Already being asked or still to come: nothing to add, and its own answer stays a practice answer.
-    if (session.words.slice(session.i).includes(w)) { $('p-ctx').textContent = `${w} is already in this round.`; return; }
-    session.words.splice(session.i + 1, 0, w); session.added[w] = 1;
-    if (!(w in session.startBox)) session.startBox[w] = stats()[w]?.box ?? 0;
-    renderDots(); $('p-ctx').textContent = `${w} is coming up next.`;
+    if (session.words.slice(session.i).includes(w)) $('p-ctx').textContent = `${w} is already in this round.`;
+    else {
+      session.words.splice(session.i + 1, 0, w); session.added[w] = 1;
+      if (!(w in session.startBox)) session.startBox[w] = stats()[w]?.box ?? 0;
+      renderDots(); $('p-ctx').textContent = `${w} is coming up next.`;
+    }
+    focusPractice();
   }
   else startRound([detailWord], 'word');
 };

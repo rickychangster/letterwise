@@ -1201,6 +1201,114 @@ const visible = (page, sel) => page.isVisible(sel);
       await ctx.close();
     });
 
+    // 1.3 levels: rings (boxes), the 20-hour rule for rows with r, known words coming back.
+    const oldBoxes = rows => { // 0.11.11's stats(), to prove old history replays to the same boxes
+      const s = {};
+      for (const r of [...rows].sort((x, y) => x.t - y.t)) {
+        const o = s[r.w] || (s[r.w] = { box: 0, miss: 0, lastMiss: -Infinity });
+        if (r.ok) { if (r.t - o.lastMiss > 36e5 && !((r.hints || 0) >= 2) && r.from !== 'reminder') o.box = Math.min(5, o.box + 1); }
+        else { o.box = 0; o.miss++; o.lastMiss = r.t; }
+      }
+      return Object.fromEntries(Object.entries(s).map(([w, o]) => [w, [o.box, o.miss]]));
+    };
+    const backup = rows => ({ app: 'letterwise', version: 1, log: rows, lookups: [] });
+
+    await check('levels: history without round fields gives exactly the boxes 0.11.11 gave', async () => {
+      const { ctx, pg } = await freshPage();
+      let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const words = ['necessary', 'rhythm', 'separate', 'receive', 'definitely', 'occurrence', 'embarrass', 'library'];
+      const rows = []; let t = Date.now() - 400 * 864e5;
+      for (let i = 0; i < 3000; i++) {
+        t += rnd() < 0.3 ? 864e5 * rnd() * 3 : 36e5 * rnd() * 2;
+        const ok = rnd() < 0.7;
+        rows.push({ t: Math.round(t), w: words[Math.floor(rnd() * words.length)], typed: ok ? 'x' : 'y' + i, ok, type: ok ? '' : 'x', hints: rnd() < 0.15 ? Math.floor(rnd() * 4) : 0, ...(rnd() < 0.1 ? { from: 'reminder' } : {}) });
+      }
+      const got = await pg.evaluate(b => { mergeBackup(b); return Object.fromEntries(Object.entries(stats()).map(([w, o]) => [w, [o.box, o.miss]])); }, backup(rows));
+      assert.deepEqual(got, oldBoxes(rows));
+      await ctx.close();
+    });
+
+    await check('levels: one ring per occasion, 20 hours apart, for answers from 1.3 on', async () => {
+      const { ctx, pg } = await freshPage();
+      const h = 36e5, t0 = Date.now() - 100 * h;
+      const row = (dt, ok, extra = {}) => ({ t: t0 + dt * h, w: 'rhythm', typed: ok ? 'rhythm' : 'rythm', ok, type: ok ? '' : 'x', hints: 0, r: t0 + dt * h, ...extra });
+      const boxes = await pg.evaluate(([a, b, c, d, e, f]) => {
+        const out = [];
+        for (const r of [a, b, c, d, e, f]) { mergeBackup({ app: 'letterwise', version: 1, log: [r], lookups: [] }); out.push(stats().rhythm.box); }
+        return out;
+      }, [row(0, true), row(2, true), row(21, true), row(22, false), row(23.5, true), row(30, true)]);
+      // new word: 1; 2 h later: still 1; 21 h after the first ring: 2; a miss: 0; 1.5 h after the miss: 1 (first move
+      // after a miss only waits an hour); 6.5 h later: still 1
+      assert.deepEqual(boxes, [1, 1, 2, 0, 1, 1]);
+      await ctx.close();
+    });
+
+    await check('levels: known words come back, at most 2 a round, and reach mastered', async () => {
+      const { ctx, pg } = await freshPage();
+      const day = 864e5, base = Date.now() - 2 * day;
+      const out = await pg.evaluate(([base, day]) => {
+        // 400 words each right the first time, two days ago (1 ring, never missed)
+        const first = pool().slice(0, 400).map((w, i) => ({ t: base + i, w, typed: w, ok: true, type: '', hints: 0 }));
+        mergeBackup({ app: 'letterwise', version: 1, log: first, lookups: [] });
+        const perRound = [], start = base + 2 * day;
+        let masteredBy = -1;
+        for (let d = 0; d < 7; d++) {
+          const now = start + d * day, st = stats();
+          const rd = buildRound(20, now);
+          perRound.push(rd.known);
+          if (rd.words.filter(w => st[w] && st[w].miss === 0 && st[w].box >= 1 && st[w].box < 3).length > rd.counts.right) throw new Error('known words outside the review and fill counts');
+          mergeBackup({ app: 'letterwise', version: 1, log: rd.words.map((w, i) => ({ t: now + i * 1000, w, typed: w, ok: true, type: '', hints: 0, r: now })), lookups: [] });
+          if (masteredBy < 0 && Object.values(stats()).some(o => o.box >= 3)) masteredBy = d;
+        }
+        return { perRound, masteredBy, highs: replay().highs.length, mastered: Object.values(stats()).filter(o => o.box >= 3).length };
+      }, [base, day]);
+      assert.ok(out.perRound.every(k => k <= 2), `at most 2 known reviews a round: ${out.perRound}`);
+      assert.ok(out.perRound.some(k => k === 2), 'known words do come back');
+      assert.ok(out.masteredBy >= 0 && out.masteredBy <= 5, `first known word mastered by day ${out.masteredBy}`);
+      assert.equal(out.highs, out.mastered, 'the replay records each new high in mastered words');
+      await ctx.close();
+    });
+
+    await check('levels: the plan line, the welcome-back warm-up, and the word history text', async () => {
+      const { ctx, pg } = await freshPage();
+      const out = await pg.evaluate(() => ({
+        all: planLine({ missed: 4, right: 2, looked: 1, fresh: 13 }),
+        fresh: planLine({ missed: 0, right: 0, looked: 0, fresh: 20 }),
+        one: planLine({ missed: 1, right: 0, looked: 0, fresh: 9 })
+      }));
+      assert.equal(out.all, 'This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new.');
+      assert.equal(out.fresh, 'This round: 20 new words.');
+      assert.equal(out.one, 'This round: 1 word you missed before, and 9 new.');
+      // Six days away with mastered words: the round opens with a warm-up, within the round size.
+      const day = 864e5, t = Date.now() - 30 * day;
+      const rows = [];
+      ['necessary', 'rhythm', 'separate', 'receive'].forEach((w, k) => { for (let i = 0; i < 3; i++) rows.push({ t: t + (i * 2 + k * 0.01) * day, w, typed: w, ok: true, type: '', hints: 0 }); });
+      rows.push({ t: Date.now() - 6 * day, w: 'library', typed: 'libary', ok: false, type: 'x', hints: 0 });
+      const warm = await pg.evaluate(b => {
+        mergeBackup(b);
+        const st = stats(), a = buildRound(5), c = buildRound(20);
+        return { five: a.words.length, fiveWarm: a.warm, firstMastered: st[a.words[0]]?.box >= 3, twenty: c.words.length, twentyWarm: c.warm, firstThree: c.words.slice(0, c.warm).every(w => st[w].box >= 3) };
+      }, backup(rows));
+      assert.deepEqual(warm, { five: 5, fiveWarm: 1, firstMastered: true, twenty: 20, twentyWarm: 3, firstThree: true });
+      await pg.evaluate(() => openWord('library'));
+      assert.match(await text(pg, '#wd-sum'), /^Practiced 1 time · missed 1 · 0 of 5 rings, learning\. Comes back in your next round\./);
+      await pg.evaluate(() => { document.getElementById('wordDlg').close(); openWord('necessary'); });
+      assert.match(await text(pg, '#wd-sum'), /^Practiced 3 times · missed 0 · 3 of 5 rings, mastered\. Mastered: no review needed\./);
+      await ctx.close();
+    });
+
+    await check('levels: the replay of a 3-year history stays fast', async () => {
+      const { ctx, pg } = await freshPage();
+      const ms = await pg.evaluate(() => {
+        const rows = [], t0 = Date.now() - 3 * 365 * 864e5, P = pool();
+        for (let i = 0; i < 33000; i++) rows.push({ t: t0 + i * 2860e3, w: P[i % 500], typed: 'x', ok: i % 3 > 0, type: '', hints: 0, r: t0 + Math.floor(i / 20) * 57200e3 });
+        mergeBackup({ app: 'letterwise', version: 1, log: rows, lookups: [] });
+        const a = performance.now(); replayNow(); return performance.now() - a;
+      });
+      assert.ok(ms < 400, `replay took ${ms.toFixed(0)} ms`);
+      await ctx.close();
+    });
+
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

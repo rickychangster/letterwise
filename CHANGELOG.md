@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Added
 - Answers can carry where they came from and which round they belong to (round start, round size, Daily five number, Sprint length and clock). Backups, iCloud copies, restores and the Google Sheet keep these fields; a backup's values are checked and anything odd is dropped. The Sheet gains two optional columns, G (Round) and H (Sprint clock); older sheets keep working.
 
+- Rings: each word's level is its box, 0 to 5 rings. Three rings is **mastered** (the old "solid"); five is locked in. From this version on, a word gains at most one ring per occasion, 20 hours apart, so "Practice this word" can't push a word to five rings in an afternoon. Earlier answers keep the old rule, so nobody's levels change on update.
+- Words you got right the first time come back after 1 day and 3 days until they're mastered, at most 2 a round, after the words you missed.
+- After 5 days away, the first round opens with a few words you've mastered.
+- The plan line says what the round holds: "This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new."
+- A word's history says its rings and when it comes back: "Practiced 7 times · missed 3 · 2 of 5 rings, getting there. Comes back Thursday."
+
 ### Fixed
 - Answers typed into a reminder kept that source only on the device: after a Google Sheet reload they counted as practice. The Sheet's source column is now read back.
 

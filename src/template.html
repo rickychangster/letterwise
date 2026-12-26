@@ -895,14 +895,16 @@ const partsText = w => { const p = wordParts(w); return p.length > 1 ? p.join(' 
 // sl (Sprint length: 60, 120, or 0 for no timer), sc (Sprint clock in ms), and from (where the answer came from).
 const FROMS = ['reminder', 'daily', 'sprint', 'added'];
 const posInt = v => Number.isInteger(v) && v > 0;
+// r must be a time from the day before the answer up to the answer itself (a number someone typed into the
+// Sheet's column G isn't one), and sc a clock under a day, on Sprint answers only.
 function rowExtras(r){
   const x = {};
   if (FROMS.includes(r.from)) x.from = r.from;
-  if (Number.isFinite(r.r)) x.r = r.r;
+  if (Number.isFinite(r.r) && (!Number.isFinite(r.t) || (r.r <= r.t + 1000 && r.r >= r.t - DAY))) x.r = r.r;
   if (posInt(r.rn)) x.rn = r.rn;
   if (posInt(r.d)) x.d = r.d;
   if ([0, 60, 120].includes(r.sl)) x.sl = r.sl;
-  if (Number.isFinite(r.sc)) x.sc = r.sc;
+  if (x.from === 'sprint' && Number.isFinite(r.sc) && r.sc >= 0 && r.sc < DAY) x.sc = r.sc; // Sprint answers only
   return x;
 }
 // The Sheet's Practice row: time, word, typed, result, mistake, source (F), round start (G), sprint clock (H).
@@ -920,7 +922,7 @@ function practiceRow(r){
   return [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, sourceText(r), r.r == null ? '' : txt(r.r), r.sc == null ? '' : txt(r.sc)];
 }
 // Reads column F back: "reminder", "daily #12, 2 hints", "sprint 2 min", "practice, round of 20".
-function parseSource(src, g, h){
+function parseSource(src, g, h, t){
   const s = String(src ?? '').trim().toLowerCase(), x = {};
   const m = s.match(/^(practice|reminder|daily|sprint|added)\b/);
   if (m && m[1] !== 'practice') x.from = m[1];
@@ -928,8 +930,8 @@ function parseSource(src, g, h){
   const sl = s.match(/^sprint (60s|2 min|no timer)/); if (sl) x.sl = {'60s': 60, '2 min': 120, 'no timer': 0}[sl[1]];
   const rn = s.match(/round of (\d+)/); if (rn) x.rn = +rn[1];
   const num = v => v === '' || v == null ? NaN : Number(unq(v));
-  x.r = num(g); x.sc = num(h);
-  return rowExtras(x);
+  x.r = num(g); x.sc = num(h); x.t = t;
+  const out = rowExtras(x); return out;
 }
 
 /* ---------- word stats ---------- */
@@ -1023,19 +1025,20 @@ function buildRound(n, now = Date.now()){
   while (taken.size < n && rest.length) { const w = rest.pop(); fill.push(w); taken.add(w); }
   return {
     words: [...warm, ...shuffle([...missed, ...known, ...looked, ...fresh, ...fill])],
-    reviews: missed.length,
     counts: {missed: missed.length + fill.filter(w => st[w]?.miss > 0).length, right: known.length + warm.length + fill.filter(w => !(st[w]?.miss > 0)).length, looked: looked.length, fresh: fresh.length},
     warm: warm.length, known: known.length
   };
 }
-// The round the plan line describes is the round Start gives, until history, size, look-ups or the hour change.
+// The round the plan line describes is the round Start gives, until history, size, look-ups or the day change.
+// The line is redrawn when the app comes back into view, so one left open overnight isn't stale.
 let planned = null;
 function plannedRound(n){
-  const k = `${logGen}|${log.length}|${n}|${lookups.length}|${Math.floor(Date.now() / 36e5)}`;
+  const k = `${logGen}|${log.length}|${n}|${lookups.length}|${dayKey(Date.now())}`;
   if (!planned || planned.k !== k) planned = {k, rd: buildRound(n)};
   return planned.rd;
 }
 // "This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new."
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (!session || session.phase === 'done') && typeof renderSide === 'function') renderSide(); });
 function planLine(c){
   const parts = [[c.missed, 'you missed before'], [c.right, 'you got right before'], [c.looked, 'you looked up'], [c.fresh, 'new']].filter(([k]) => k > 0);
   if (!parts.length) return '';
@@ -1208,14 +1211,16 @@ async function loadSheet(){
   try {
     // A sheet trimmed to columns A–F can't be read (or written) past F: only then fall back to the six columns
     // 0.11 used. Any other error (network, permission, too large) is reported as before.
-    sheetCols = 8;
-    const pastGrid = e => /exceeds grid limits|unable to parse range/i.test(JSON.stringify(e ?? '') + String(e?.message ?? ''));
-    const readPractice = () => readTab('Practice!A2:H').catch(e => { if (!pastGrid(e)) throw e; return readTab('Practice!A2:F').then(v => { sheetCols = 6; return v; }, () => { throw e; }); });
+    let cols = 8;
+    const errText = e => { let j = ''; try { j = JSON.stringify(e); } catch {} return `${j} ${e?.message ?? ''} ${e?.cause?.message ?? ''}`; };
+    const pastGrid = e => /exceeds grid limits|unable to parse range/i.test(errText(e));
+    const readPractice = () => readTab('Practice!A2:H').catch(e => { if (!pastGrid(e)) throw e; return readTab('Practice!A2:F').then(v => { cols = 6; return v; }, () => { throw e; }); });
     const [prac, look] = await Promise.all([readPractice(), readTab('Lookups!A2:C')]);
+    sheetCols = cols; // only after a read that worked
     const seen = new Set(), once = k => !seen.has(k) && seen.add(k);
-    const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? ''), hints: hintsFrom(r[5]), ...parseSource(r[5], r[6], r[7])})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
+    const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? ''), hints: hintsFrom(r[5]), ...parseSource(r[5], r[6], r[7], parseStamp(unq(r[0])))})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
     const lk = look.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), ok: /^yes/i.test(r[2] || ''), mode: /^quick/i.test(r[2] || '') ? 'quick' : 'learn'})).filter(r => once(`l|${r.t}|${r.w}`));
-    const pendP = pending.filter(p => p.tab === 'Practice').map(p => ({t: p.t, w: unq(p.row[1]), typed: unq(p.row[2]), ok: p.row[3] === 'Correct', type: p.row[4], hints: hintsFrom(p.row[5]), ...parseSource(p.row[5], p.row[6], p.row[7])}));
+    const pendP = pending.filter(p => p.tab === 'Practice').map(p => ({t: p.t, w: unq(p.row[1]), typed: unq(p.row[2]), ok: p.row[3] === 'Correct', type: p.row[4], hints: hintsFrom(p.row[5]), ...parseSource(p.row[5], p.row[6], p.row[7], p.t)}));
     const pendL = pending.filter(p => p.tab === 'Lookups').map(p => ({t: p.t, w: unq(p.row[1]), ok: p.row[2] === 'Yes', mode: p.row[2] === 'Quick' ? 'quick' : 'learn'}));
     // Keep the round fields this device already has for rows the Sheet returns without them (a sheet trimmed
     // to A–F, or rows written before a column was added). The Sheet's stamp has whole seconds only.
@@ -2273,7 +2278,7 @@ const boot = d => {
   if (d?.tab) showTab(d.tab);
   if (d?.session && d.session.phase !== 'done' && d.session.words?.length) {
     // Fill anything an older version's saved round lacks.
-    session = Object.assign({res:[], first:{}, helped:{}, answered:{}, hints:0, score:0, requeued:{}, fb:''}, d.session);
+    session = Object.assign({res:[], first:{}, helped:{}, answered:{}, hints:0, score:0, requeued:{}, fb:'', startBox:{}}, d.session);
     if (!d.session.answered) session.words.slice(0, session.i).forEach(w => session.answered[w] = 1);
     if (session.phase === 'retype') session.phase = 'study';
     document.body.classList.add('running');

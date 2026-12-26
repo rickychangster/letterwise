@@ -1234,27 +1234,31 @@ const visible = (page, sel) => page.isVisible(sel);
     });
 
     await check('history fields: the Sheet reads the source, round and sprint clock back', async () => {
+      const T = (h, m) => new Date(2026, 11, 20, h, m).getTime(); // the stamps below, as times
       const sheet = { Practice: [
-        ['2026-12-20 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'daily #12, 1 hint', "'1798200000000", ''],
-        ['2026-12-20 9:01:00', 'receive', 'receive', 'Correct', '', 'sprint 2 min', "'1798200050000", "'4300"],
+        ['2026-12-20 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'daily #12, 1 hint', `'${T(9, 0) - 10000}`, ''],
+        ['2026-12-20 9:01:00', 'receive', 'receive', 'Correct', '', 'sprint 2 min', `'${T(9, 1) - 5000}`, "'4300"],
         ['2026-12-20 9:02:00', 'necessary', 'necessary', 'Correct', '', 'reminder', '', ''],
-        ['2026-12-20 9:03:00', 'separate', 'seperate', 'Wrong', 'Vowel sounds', 'practice, round of 20, 2 hints', "'1798200100000", ''],
+        ['2026-12-20 9:03:00', 'separate', 'seperate', 'Wrong', 'Vowel sounds', 'practice, round of 20, 2 hints', `'${T(9, 3) - 1000}`, ''],
         ['2026-12-20 9:04:00', 'library', 'library', 'Correct', '', 'practice'],
-        ['2026-12-20 9:05:00', 'calendar', 'calendar', 'Correct', '', 'sprint 60s', '1798200200000', 5100],
+        ['2026-12-20 9:05:00', 'calendar', 'calendar', 'Correct', '', 'sprint 60s', String(T(9, 5) - 2000), 5100],
+        ['2026-12-20 9:06:00', 'library', 'library', 'Correct', '', 'practice', '5', '7'], // a 1.2 user's own numbers in G and H
       ], Lookups: [] };
       const { ctx, pg } = await freshPage({ 'sb.sheet': 'READ_SHEET' }, sheet);
       await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
-      const got = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).map(({ w, from, r, rn, d, sl, sc, hints }) => ({ w, from, r, rn, d, sl, sc, hints })));
-      const by = Object.fromEntries(got.map(r => [r.w, r]));
-      assert.deepEqual([by.rhythm.from, by.rhythm.d, by.rhythm.r, by.rhythm.hints], ['daily', 12, 1798200000000, 1]);
+      const got = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).map(({ t, w, from, r, rn, d, sl, sc, hints }) => ({ t, w, from, r, rn, d, sl, sc, hints })));
+      const by = Object.fromEntries(got.filter(r => r.t !== T(9, 6)).map(r => [r.w, r]));
+      const own = got.find(r => r.t === T(9, 6));
+      assert.deepEqual([own.r, own.sc], [undefined, undefined], 'numbers that are not times near the answer are ignored');
+      assert.deepEqual([by.rhythm.from, by.rhythm.d, by.rhythm.r, by.rhythm.hints], ['daily', 12, T(9, 0) - 10000, 1]);
       assert.deepEqual([by.receive.from, by.receive.sl, by.receive.sc], ['sprint', 120, 4300]);
       assert.equal(by.necessary.from, 'reminder', 'reminder answers keep their source after a Sheet reload');
-      assert.deepEqual([by.separate.from, by.separate.rn, by.separate.hints, by.separate.r], [undefined, 20, 2, 1798200100000]);
+      assert.deepEqual([by.separate.from, by.separate.rn, by.separate.hints, by.separate.r], [undefined, 20, 2, T(9, 3) - 1000]);
       assert.deepEqual([by.library.from, by.library.r], [undefined, undefined], 'a six-column row from an older sheet still reads');
-      assert.deepEqual([by.calendar.r, by.calendar.sc, by.calendar.sl], [1798200200000, 5100, 60], 'G and H read as plain digits or numbers too');
+      assert.deepEqual([by.calendar.r, by.calendar.sc, by.calendar.sl], [T(9, 5) - 2000, 5100, 60], 'G and H read as plain digits or numbers too');
       // Sprint answers and the row that ends a Sprint never count towards learning.
       const counts = await pg.evaluate(() => ({ all: JSON.parse(localStorage.getItem('sb.log')).length, learning: learningLog().length, receive: stats().receive, calendar: stats().calendar }));
-      assert.deepEqual([counts.all, counts.learning, counts.receive, counts.calendar], [6, 4, undefined, undefined]);
+      assert.deepEqual([counts.all, counts.learning, counts.receive, counts.calendar], [7, 5, undefined, undefined]);
       await ctx.close();
     });
 
@@ -1357,6 +1361,9 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.equal(out.all, 'This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new.');
       assert.equal(out.fresh, 'This round: 20 new words.');
       assert.equal(out.one, 'This round: 1 word you missed before and 9 new.');
+      const same = await pg.evaluate(() => { const a = plannedRound(20), b = plannedRound(20); startRound(); return { reused: a === b, first: a.words[0], heard: window.__spoken.at(-1).split('.')[0], fresh: plannedRound(20) !== a }; });
+      assert.deepEqual(same, { reused: true, first: same.heard, heard: same.heard, fresh: true }, 'Start gives the planned round, once');
+      await pg.evaluate(() => { document.getElementById('p-end').click(); });
       // Six days away with mastered words: the round opens with a warm-up, within the round size.
       const day = 864e5, t = Date.now() - 30 * day;
       const rows = [];

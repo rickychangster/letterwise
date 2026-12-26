@@ -2103,6 +2103,8 @@ const workWords = async page => {
       assert.equal(await pg.evaluate(() => [explain('nife', 'knife', 'Silent / missing letter'), explain('necesary', 'necessary', 'Missing letter'), explain('xqzt', 'rhythm', 'Other')].join(' | ')),
         'knife has a silent k. Silent letters are easy to miss. | necessary needs a second s too. | This one has a few tricky spots. Compare the tiles below.');
       assert.equal(await pg.evaluate(() => [explain('knowlege', 'knowledge', 'Missing letter'), explain('wensday', 'Wednesday', 'Missing letter'), explain('accoodate', 'accommodate', 'Missing letter')].join(' | ')), 'knowledge also has "d". | Wednesday also has "d" and "e". | accommodate also has double m.');
+      assert.equal(await pg.evaluate(() => ['alloed', 'beginng', 'rythm', 'thum', 'probaly'].map(t => { const w = { alloed: 'allotted', beginng: 'beginning', rythm: 'rhythm', thum: 'thumb', probaly: 'probably' }[t]; return explain(t, w, mistakeType(t, w)); }).join(' | ')),
+        'allotted also has double t. | beginning also has "i" and "n". | rhythm has a silent h. Silent letters are easy to miss. | thumb has a silent b. Silent letters are easy to miss. | probably also has "b".');
       assert.equal(await pg.evaluate(() => gapped('ox', '')), 'o_', 'a 2-letter word still gets a gap');
       assert.equal(await pg.evaluate(() => [gapped('calendar', 'calender'), gapped('calendar', '')].join(' ')).then(x => /_/.test(x.split(' ')[0]) && /_/.test(x.split(' ')[1])), true, 'words with no tricky spot still get gaps');
       await pg.evaluate(() => startRound(['rhythm', 'calendar', 'liaison', 'separate'], 'list'));

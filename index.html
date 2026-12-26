@@ -952,18 +952,24 @@ function explain(typed, word, type){
   }
   const ops = lcsOps(a, b), extra = ops.filter(o => o[0] === '-').map(o => q(o[1]));
   // Says what the word has, not what "you" did: "necessary needs a second s too."
-  const raw = ops.filter(o => o[0] === '+').map(o => o[1]);
-  if (type === 'Silent / missing letter') return `${word} has ${raw.length > 1 ? `silent ${andList(raw)}` : `a silent ${raw[0]}`}. Silent letters are easy to miss.`;
   // "a second s" only where the missing letter doubles one beside it; "too" only then.
-  // "double m" when both letters of a pair are missing; "a second s" when one is.
-  const need = [];
-  for (let i = 0; i < ops.length; i++) {
+  // "double m" when both letters of a pair are missing; "a second s" when one is; a letter at a real silent
+  // spot (knife, write, gnaw, psalm, rhythm, thumb, doubt, autumn, night) is called silent, and only that.
+  const need = [], silent = [];
+  const silentAt = k => { const c = b[k], n = b[k + 1], p = b[k - 1]; return (k === 0 && ((c === 'k' && n === 'n') || (c === 'w' && n === 'r') || (c === 'g' && n === 'n') || (c === 'p' && (n === 's' || n === 'n'))))
+    || (c === 'h' && p === 'r') || (c === 'b' && (k === b.length - 1 && p === 'm' || n === 't')) || (c === 'n' && k === b.length - 1 && p === 'm') || (c === 'g' && n === 'h') || (c === 'h' && p === 'g'); };
+  for (let i = 0, k = 0; i < ops.length; i++) {
     const [op, c] = ops[i];
-    if (op !== '+') continue;
-    if (ops[i + 1]?.[0] === '+' && ops[i + 1][1] === c) { need.push(`double ${c}`); i++; }
+    if (op === '-') continue;
+    if (op === '=') { k++; continue; }
+    if (ops[i + 1]?.[0] === '+' && ops[i + 1][1] === c) { need.push(`double ${c}`); i++; k += 2; continue; }
+    if (silentAt(k)) silent.push(c);
     else need.push((ops[i - 1]?.[0] === '=' && ops[i - 1][1] === c) || (ops[i + 1]?.[0] === '=' && ops[i + 1][1] === c) ? `a second ${c}` : q(c));
+    k++;
   }
-  if (type === 'Missing letter') return need.every(x => x.startsWith('a second')) ? `${word} needs ${andList(need)} too.` : `${word} also has ${andList(need)}.`;
+  const missingType = type === 'Missing letter' || type === 'Silent / missing letter';
+  if (missingType && silent.length) return `${word} has ${silent.length > 1 ? `silent ${andList(silent)}` : `a silent ${silent[0]}`}${need.length ? `, and also ${andList(need)}` : ''}. Silent letters are easy to miss.`;
+  if (missingType && need.length) return need.every(x => x.startsWith('a second')) ? `${word} needs ${andList(need)} too.` : `${word} also has ${andList(need)}.`;
   if (type === 'Extra letter') return `Leave out the extra ${andList(extra)}.`;
   return 'This one has a few tricky spots. Compare the tiles below.';
 }

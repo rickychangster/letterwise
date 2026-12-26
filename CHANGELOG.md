@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
 ### Added
 - Answers can carry where they came from and which round they belong to (round start, round size, Daily five number, Sprint length and clock). Backups, iCloud copies, restores and the Google Sheet keep these fields; a backup's values are checked and anything odd is dropped. The Sheet gains two optional columns, G (Round) and H (Sprint clock); older sheets keep working.
 - Rings: each word's level is its box, 0 to 5 rings. Three rings is **mastered** (the old "solid"); five is locked in. From this version on, a word gains at most one ring per occasion, 20 hours apart, so "Practice this word" can't push a word to five rings in an afternoon. Earlier answers keep the old rule, so nobody's levels change on update.

@@ -173,7 +173,9 @@ const workWords = async page => {
       await page.fill('#p-in', 'necessary');
       await page.click('#p-check');
       assert.equal(await text(page, '#p-fb .verdict'), 'Got it');
-      assert.ok(await visible(page, '#p-askbox'), 'the answer stays on screen after a right answer');
+      assert.ok(await visible(page, '#p-askbox'), 'the answer box stays on screen (and editable) after a right answer');
+      assert.equal(await page.inputValue('#p-in'), '', 'cleared, ready for the next word');
+      assert.equal(await page.$eval('#p-fb .tiles', e => [e.getAttribute('role'), e.getAttribute('aria-label')].join()), 'img,necessary');
       assert.equal(await visible(page, '#p-check'), false, 'no Check button after a right answer');
       await page.$eval('#p-askbox', f => f.requestSubmit()); // a late submit while "Got it" shows does nothing
       assert.equal(await text(page, '#p-fb .verdict'), 'Got it');
@@ -1719,6 +1721,48 @@ const workWords = async page => {
       await none.pg.click('#tab-progress');
       assert.equal(await none.pg.isVisible('#g-streak'), false, 'no history: no tile');
       await none.ctx.close();
+    });
+
+    await check('tiles: a right answer flips in, typing during the pause carries on, Enter and Next move on', async () => {
+      const { ctx, pg } = await freshPage();
+      const word = () => pg.evaluate(() => window.__spoken.at(-1));
+      await pg.evaluate(() => startRound(['rhythm', 'liaison', 'separate'], 'list'));
+      const n0 = (await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log') || '[]'))).length;
+      await pg.fill('#p-in', await word()); await pg.press('#p-in', 'Enter');
+      // Nothing waits on the animation: the answer is logged and the verdict shown at once.
+      assert.equal((await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).length, n0 + 1);
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Correct');
+      const anim = await pg.$$eval('#p-fb .tile', ts => ts.map(t => [getComputedStyle(t).animationName, parseFloat(getComputedStyle(t).animationDelay) * 1000]));
+      assert.ok(anim.every(([a]) => a === 'flip'), JSON.stringify(anim));
+      assert.ok(anim.at(-1)[1] + 240 <= 600, `the last tile finishes by 600 ms (${anim.at(-1)[1]} ms delay)`);
+      assert.equal(await pg.isVisible('#p-next'), true, 'a Next button');
+      assert.equal(await pg.$eval('#p-in', e => e.disabled || e.readOnly), false, 'the box stays editable');
+      await pg.keyboard.type('s'); // the first letter of the next word, typed during the pause
+      assert.equal(await text(pg, '#p-count'), '2 of 3');
+      assert.equal(await pg.inputValue('#p-in'), 's', 'the letter carries on');
+      await pg.fill('#p-in', await word()); await pg.press('#p-in', 'Enter');
+      await pg.waitForTimeout(450);
+      await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-count'), '3 of 3', 'Enter moves on straight away');
+      await pg.fill('#p-in', await word()); await pg.press('#p-in', 'Enter');
+      await pg.click('#p-next');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      await ctx.close();
+    });
+
+    await check('tiles: Reduce Motion shows them without animation; a miss labels the difference', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`reduce: ${e.message}`));
+      await pg.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.evaluate(() => startRound(['receive', 'receive'], 'list'));
+      await pg.fill('#p-in', 'recieve'); await pg.press('#p-in', 'Enter');
+      assert.equal(await pg.$eval('#p-fb .tiles', e => e.getAttribute('aria-label')), 'You typed recieve; correct: receive');
+      assert.ok(await pg.$$eval('#p-fb .tile', ts => ts.every(t => getComputedStyle(t).animationName === 'none')));
+      await pg.click('#p-hide'); await pg.fill('#p-in', 'receive'); await pg.press('#p-in', 'Enter');
+      assert.ok(await pg.$$eval('#p-fb .tile', ts => ts.length > 0 && ts.every(t => getComputedStyle(t).animationName === 'none')), 'no flip with Reduce Motion');
+      await ctx.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

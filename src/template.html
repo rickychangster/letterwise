@@ -100,6 +100,13 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 .tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:12px 0}
 .tile{min-width:1.6em;height:2em;display:grid;place-items:center;border:2px solid var(--line);border-radius:8px;font-weight:800;font-size:clamp(.8rem,calc((var(--fit,680px) - 5px * var(--n,8)) / (var(--n,8) * 1.7)),1.9rem);padding:0 .15em;background:var(--bg)}
 .tiles.ok .tile{border-color:var(--ok);color:var(--ok);background:var(--oksoft)}
+/* A right answer's tiles flip in one after another (the step keeps a long word under 600 ms); a miss's correct
+   letters slide into their gaps once the rest have settled. No shake: a shake reads as "no". */
+.tiles.flip .tile{animation:flip .24s cubic-bezier(.3,1.4,.6,1) backwards;animation-delay:calc(var(--i,0) * var(--step,35ms))}
+.tiles.fix .tile.miss{animation:slidein .25s .15s ease-out backwards}
+@keyframes flip{from{transform:rotateX(90deg);opacity:0}}
+@keyframes slidein{from{transform:translateY(-.6em);opacity:0}}
+@media(prefers-reduced-motion:reduce){.tiles .tile{animation:none!important}}
 .tile.miss{border:2px dashed var(--miss);color:var(--miss);background:var(--misssoft)}
 .tile.extra{color:var(--miss);text-decoration:line-through;text-decoration-thickness:3px;border-color:var(--miss)}
 .tile.sm{display:inline-grid;font-size:.9rem;height:1.6em;min-width:1.4em;vertical-align:middle}
@@ -342,7 +349,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <form id="p-askbox" autocomplete="off">
           <label class="lbl" for="p-in" id="p-inlbl">Type the word you heard</label>
           <input class="answer" id="p-in" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
-          <div class="row center" style="margin-top:10px"><button class="primary" type="submit" id="p-check" aria-label="Check spelling">Check</button><button class="quiet" type="button" id="p-showagain" hidden>Show it again</button></div>
+          <div class="row center" style="margin-top:10px"><button class="primary" type="submit" id="p-check" aria-label="Check spelling">Check</button><button class="primary" type="button" id="p-next" hidden>Next</button><button class="quiet" type="button" id="p-showagain" hidden>Show it again</button></div>
         </form>
         <div id="p-fb" aria-live="polite"></div>
         <div class="study" id="p-study" hidden>
@@ -781,16 +788,17 @@ async function readSystemScale(){
 
 /* ---------- sounds ---------- */
 let actx = null;
-function beep(ok){
-  if (can('haptic') && opts.haptics) safe(() => PLATFORM.haptic(ok ? 'right' : 'wrong'));
+// step: right answers in a row so far (0–4), each raising the chime a whole tone. A miss is one soft, neutral note.
+function beep(ok, {step = 0, buzz = true} = {}){
+  if (buzz && can('haptic') && opts.haptics) safe(() => PLATFORM.haptic(ok ? 'right' : 'wrong'));
   if (!opts.sounds) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const t0 = actx.currentTime, notes = ok ? [660, 880] : [196];
+    const up = 2 ** (Math.min(4, step) * 2 / 12), t0 = actx.currentTime, notes = ok ? [660 * up, 880 * up] : [392];
     notes.forEach((f, i) => {
       const o = actx.createOscillator(), g = actx.createGain(), t = t0 + i * 0.1;
       o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + (ok ? 0.18 : 0.3));
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(ok ? 0.07 : 0.04, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + (ok ? 0.18 : 0.25));
       o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.35);
     });
   } catch {}
@@ -897,7 +905,7 @@ function tilesHTML(typed, word){
     return o[0] === '+' ? `<span class="tile miss" title="missing letter">${ch}</span>` : `<span class="tile">${ch}</span>`;
   }).join('');
 }
-const tilesOK = w => [...w].map(c => `<span class="tile">${esc(c)}</span>`).join('');
+const tilesOK = w => [...w].map((c, i) => `<span class="tile" style="--i:${i}" aria-hidden="true">${esc(c)}</span>`).join('');
 const TRICKY = /(.)\1|ie|ei|^kn|^wr|^gn|^ps|^pn|rh|mb$|gh|sc(?=[ei])|ough|(?:ance|ence|ible|able|ant|ent|ary|ery|cede|ceed|sede|ise|ize|tion|sion|ous)$/gi;
 function trickyHTML(word){
   let out = '', last = 0, m; const re = new RegExp(TRICKY.source, 'gi');
@@ -920,7 +928,9 @@ function fitWord(el){
 }
 const wordRO = new ResizeObserver(entries => { for (const e of entries) fitWord(e.target); });
 document.fonts?.ready.then(() => document.querySelectorAll('.word').forEach(fitWord));
-const tilesBox = (inner, n, cls = '', label = '') => `<div class="tiles ${cls}" style="--n:${Math.max(6, n)}"${label ? ` aria-label="${esc(label)}"` : ''}>${inner}</div>`;
+// role=img with a label: VoiceOver and TalkBack ignore a plain div's label, and read the tiles once, not letter by letter.
+const tilesBox = (inner, n, cls = '', label = '', extra = '') => `<div class="tiles ${cls}" style="--n:${Math.max(6, n)}${extra}"${label ? ` role="img" aria-label="${esc(label)}"` : ''}>${inner}</div>`;
+const tileStep = n => Math.min(35, 350 / Math.max(1, n - 1));
 function trickyIdx(word){
   const s = new Set(), re = new RegExp(TRICKY.source, 'gi'); let m;
   while ((m = re.exec(word))) for (let i = 0; i < m[0].length; i++) s.add(m.index + i);
@@ -1380,10 +1390,10 @@ function setMode(m){
   $('p-showagain').hidden = m !== 'recall';
   $('p-check').hidden = m !== 'ask' && m !== 'recall';
   $('p-inlbl').textContent = m === 'recall' ? 'Now type it from memory' : 'Type the word you heard';
-  $('p-in').disabled = m === 'right';
+  $('p-next').hidden = m !== 'right'; // the answer box stays editable, so the keyboard stays up and a typed letter carries on
   $('p-keys').innerHTML = m === 'study' ? '<kbd>Enter</kbd> hide it and type' : m === 'recall' ? '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>Esc</kbd> show it again' : '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>?</kbd> hint &nbsp; <kbd>Esc</kbd> show me';
 }
-function showAsk(speak){
+function showAsk(speak, keep = ''){
   const w = cur();
   session.hints = 0;
   renderDots();
@@ -1392,7 +1402,8 @@ function showAsk(speak){
   $('p-hintview').innerHTML = '';
   $('p-hintbtn').textContent = 'Hint';
   $('p-fb').innerHTML = '';
-  $('p-in').value = ''; $('p-in').focus();
+  $('p-in').value = keep; $('p-in').focus();
+  if (keep) $('p-in').setSelectionRange(keep.length, keep.length);
   if (speak) sayText(spoken(w));
 }
 function record(w, typed, ok, type, hints, t = Date.now(), from = 'practice', extra = {}){
@@ -1451,19 +1462,30 @@ function check(){
   } else {
     session.res[session.i] = 'bad';
     if (!session.first[w]) session.first[w] = {typed, type};
-    requeue(w); beep(false);
+    requeue(w); beep(false); session.run = 0;
     showStudy(w, typed, type);
   }
   renderHome();
 }
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function right(w, afterStudy){
-  setMode('right'); beep(true);
-  $('p-fb').innerHTML = `<p class="verdict ok">${afterStudy ? 'Got it' : 'Correct'}</p>` + tilesBox(tilesOK(w), w.length, 'ok', w);
+  setMode('right'); session.rightAt = Date.now();
+  $('p-in').value = '';
+  const step = tileStep(w.length), taps = can('haptic') && opts.haptics && !reduceMotion();
+  beep(true, {step: session.run || 0, buzz: !taps});
+  session.run = (session.run || 0) + 1;
+  // One insert, so the live region reads "Correct" and the word once.
+  $('p-fb').innerHTML = `<p class="verdict ok">${afterStudy ? 'Got it' : 'Correct'}</p>` + tilesBox(tilesOK(w), w.length, 'ok flip', w, `;--step:${step}ms`);
+  if (taps) { // a light tap per tile, at most 12, then the usual "right" vibration
+    const n = Math.min(12, w.length);
+    for (let i = 0; i < n; i++) setTimeout(() => safe(() => PLATFORM.haptic('tap')), i * step);
+    setTimeout(() => safe(() => PLATFORM.haptic('right')), n * step + 60);
+  }
   clearTimeout(nextTimer); nextTimer = setTimeout(next, 1000);
 }
 function showStudy(w, typed, type, lead){
   const fb = `<p class="verdict bad">${esc(lead || (typed ? 'Not quite' : 'Here it is'))}</p><p class="explain">${esc(explain(typed, w, type))}</p>` +
-    (typed ? tilesBox(tilesHTML(typed, w), lcsOps(norm(typed), w.toLowerCase()).length, '', 'Your spelling compared with the correct one') + `<p class="legend"><span class="tile miss sm">a</span> missing letter &nbsp; <span class="tile extra sm">a</span> extra letter</p>` : '');
+    (typed ? tilesBox(tilesHTML(typed, w), lcsOps(norm(typed), w.toLowerCase()).length, 'fix', `You typed ${typed}; correct: ${w}`) + `<p class="legend"><span class="tile miss sm">a</span> missing letter &nbsp; <span class="tile extra sm">a</span> extra letter</p>` : '');
   session.fb = fb;
   $('p-fb').innerHTML = fb;
   setWord($('p-sword'), w);
@@ -1488,10 +1510,12 @@ function skip(){
   showStudy(w, '', 'Did not know');
   renderHome();
 }
-function next(){
+// keep: letters typed during the pause after a right answer, carried into the next word's box.
+function next({keep = ''} = {}){
+  clearTimeout(nextTimer);
   session.i++;
   if (session.i >= session.words.length) return finish();
-  showAsk(true);
+  showAsk(true, keep);
 }
 function finish(){
   clearTimeout(nextTimer);
@@ -2423,7 +2447,11 @@ $('p-go').onclick = () => startRound(null, 'round');
 $('p-again').onclick = () => startRound(null, 'round');
 $('p-retry').onclick = () => startRound(session?.retry, 'retry');
 document.querySelectorAll('[name=psize]').forEach(r => r.onchange = renderHome);
-$('p-askbox').onsubmit = e => { e.preventDefault(); check(); };
+// Enter after a right answer moves on, but not a second submit from the same key press (some phone keyboards send two).
+$('p-askbox').onsubmit = e => { e.preventDefault(); if (session?.phase === 'right') { if (Date.now() - session.rightAt > 400) next(); } else check(); };
+$('p-next').onclick = () => { if (session?.phase === 'right') next(); };
+$('p-next').addEventListener('mousedown', e => e.preventDefault()); // keeps the answer box focused, so the keyboard stays up
+$('p-in').addEventListener('input', () => { if (session?.phase === 'right' && $('p-in').value) next({keep: $('p-in').value}); });
 $('p-say').onclick = () => session && sayText(spoken(cur()));
 $('p-slow').onclick = () => session && sayText(cur(), 0.6);
 $('p-spell').onclick = () => session?.phase === 'study' && spellOut(cur());
@@ -2435,6 +2463,7 @@ $('p-showagain').onclick = () => session && showStudy(cur(), '', '', 'Here it is
 $('p-toanki').onclick = e => openAnki('missed', e.currentTarget);
 $('p-in').addEventListener('keydown', e => {
   if (!session) return;
+  if (e.repeat && e.key === 'Enter' && session.phase === 'right') { e.preventDefault(); return; } // a held Enter doesn't skip the next word
   if (e.key === ' ') { e.preventDefault(); e.shiftKey ? sayText(cur(), 0.6) : sayText(spoken(cur())); }
   else if (e.key === '?') { e.preventDefault(); hint(); }
   else if (e.key === 'Escape') { e.preventDefault(); if (session.phase === 'ask') skip(); else if (session.phase === 'recall') showStudy(cur(), '', '', 'Here it is again'); }

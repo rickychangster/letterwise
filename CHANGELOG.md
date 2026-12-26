@@ -21,9 +21,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 - A streak that forgives: one rest day in any 7 keeps it alive ("12-day streak · rested Tuesday"); two missed days in a row end it. The calendar outlines rest days, and with no streak now, Progress shows your best one instead of 0.
 
+- Letter tiles flip into place after a right answer, with a light tap per tile on phones (at most 12) and a chime that rises with each right answer in a row. On a miss, the correct letters slide into the gaps. With Reduce Motion they simply appear.
+- After a right answer the answer box stays open, so the keyboard stays up: start typing the next word, press Enter, or tap Next to move on.
+
 ### Changed
 - The Practice sidebar is gone: its numbers are on the Practice tab and in Progress, and Your trickiest words gives way to the Wordbook. The Progress word table moves to the Wordbook too.
 - Rounds of 50 words are dropped; 5 is new.
+- A miss plays one soft, neutral note instead of a low tone. Letter tiles are read by screen readers as one label ("You typed recieve; correct: receive") instead of letter by letter.
 - Progress shows words mastered and the last 7 days' accuracy.
 - Privacy page: drops a line about iPhone tips (Letterwise has no tips, purchases or payments) and says the home page, letterwise.rickychang.com, has no analytics. Support page: the phone apps' voice look-up works offline where the phone recognises speech on the phone itself, and the Android app turns keyboard suggestions off by itself.
 

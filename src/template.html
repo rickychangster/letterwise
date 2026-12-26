@@ -950,12 +950,14 @@ function explain(typed, word, type){
   if (type === 'Letters swapped') {
     for (let i = 0; i < b.length - 1; i++) if (a[i] !== b[i]) return `The letters go ${q(b[i] + b[i + 1])}, not ${q(a[i] + a[i + 1])}.`;
   }
-  const ops = lcsOps(a, b), miss = ops.filter(o => o[0] === '+').map(o => q(o[1])), extra = ops.filter(o => o[0] === '-').map(o => q(o[1]));
+  const ops = lcsOps(a, b), extra = ops.filter(o => o[0] === '-').map(o => q(o[1]));
   // Says what the word has, not what "you" did: "necessary needs a second s too."
-  const need = ops.filter(o => o[0] === '+').map(o => o[1]).map(c => [...b].filter(x => x === c).length > 1 && a.includes(c) ? `a second ${c}` : q(c));
   const raw = ops.filter(o => o[0] === '+').map(o => o[1]);
   if (type === 'Silent / missing letter') return `${word} has ${raw.length > 1 ? `silent ${andList(raw)}` : `a silent ${raw[0]}`}. Silent letters are easy to miss.`;
-  if (type === 'Missing letter') return `${word} needs ${andList(need)} too.`;
+  // "a second s" only where the missing letter doubles one beside it; "too" only then.
+  let k = 0; const need = [];
+  for (const o of ops) { if (o[0] === '+') { need.push(b[k - 1] === o[1] || b[k + 1] === o[1] ? `a second ${o[1]}` : q(o[1])); k++; } else if (o[0] === '=') k++; }
+  if (type === 'Missing letter') return need.every(x => x.startsWith('a second')) ? `${word} needs ${andList(need)} too.` : `${word} also has ${andList(need)}.`;
   if (type === 'Extra letter') return `Leave out the extra ${andList(extra)}.`;
   return 'This one has a few tricky spots. Compare the tiles below.';
 }
@@ -1064,7 +1066,7 @@ function sourceText(r){
 function practiceRow(r){
   return [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, sourceText(r), r.r == null ? '' : txt(r.r), r.sc == null ? '' : txt(r.sc)];
 }
-// Reads column F back: "reminder", "daily #12, 2 hints", "sprint 2 min", "practice, round of 20".
+// Reads column F back: "reminder", "daily #12, 2 hints", "sprint 120s", "practice, round of 20".
 function parseSource(src, g, h, t){
   const s = String(src ?? '').trim().toLowerCase(), x = {};
   const m = s.match(/^(practice|reminder|daily|sprint|added)\b/);
@@ -1396,26 +1398,31 @@ function browserSay(text, rate){
 }
 const spoken = (w, slow) => HINTS[w] && !slow ? `${w}. As in: ${HINTS[w]}.` : w;
 // The tricky parts of a word as gaps: "acco__odate". Empty when the word has no tricky part.
-function gapped(w){
+function gapped(w, typed = ''){
   const re = new RegExp(TRICKY.source, 'gi');
   let hit = false;
   const out = w.replace(re, m => { hit = true; return '_'.repeat(m.length); });
-  return hit && out !== '_'.repeat(w.length) ? out : '';
+  if (hit && out !== '_'.repeat(w.length)) return out;
+  // No usual tricky spot: gap the letters the learner got wrong (or the middle third when nothing was typed).
+  const gap = new Set(), b = w.toLowerCase();
+  if (norm(typed)) { let k = 0; for (const o of lcsOps(norm(typed), b)) { if (o[0] === '+') gap.add(k++); else if (o[0] === '-') gap.add(Math.min(k, b.length - 1)); else k++; } }
+  if (!gap.size) for (let i = Math.floor(b.length / 3); i < Math.ceil(b.length * 2 / 3); i++) gap.add(i);
+  const g = [...w].map((c, i) => gap.has(i) ? '_' : c).join('');
+  return g.includes('_') && g !== '_'.repeat(w.length) ? g : '';
 }
 // Questions for reminders a shell can let you answer without opening the app (at most n).
-// Your own past misspellings to fix first, then the tricky parts of practice words as gaps.
+// Missed words first, then other practice words, as gaps to fill.
 // Never shows the word itself.
 function reminderQuiz(n = 30){
   const st = stats(), out = [], seen = new Set();
-  // Each word's most recent misspelling that's close to it: fixing a wild guess ("zzz") isn't a question
-  // anyone can answer, and a later wild guess shouldn't hide an earlier useful misspelling.
+  // Each missed word's latest miss (a close misspelling picks which letters to gap when there's no tricky spot).
   const close = (typed, w) => { const a = norm(typed), b = norm(w); return a !== b && isWord(typed) && lev(a, b) <= Math.max(2, Math.ceil(b.length / 3)); };
   const latest = new Map();
-  for (const r of learningLog()) if (!r.ok && r.typed && isWord(r.w) && close(r.typed, r.w) && !(latest.get(r.w)?.t > r.t)) latest.set(r.w, r);
+  for (const r of learningLog()) if (!r.ok && isWord(r.w) && !(latest.get(r.w)?.t > r.t)) latest.set(r.w, r);
   const misses = [...latest.values()].filter(r => (st[r.w]?.box ?? 0) < 5).sort((a, b) => b.t - a.t);
   // Missed words first, as gaps to fill: never the learner's own misspelling, which others can see on the lock screen
   // and which only reinforces the wrong form.
-  for (const r of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; const g = gapped(r.w); if (g) { out.push({ask: `Fill in the gaps: ${g}`, answer: r.w}); seen.add(r.w); } }
+  for (const r of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; const g = gapped(r.w, close(r.typed, r.w) ? r.typed : ''); if (g) { out.push({ask: `Fill in the gaps: ${g}`, answer: r.w}); seen.add(r.w); } }
   // Same order all day (seeded by the date), so an unchanged history doesn't reschedule the reminders.
   let seed = Number(dayKey(Date.now()).replace(/\D/g, '')) || 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -1671,9 +1678,10 @@ function right(w, afterStudy){
   const step = tileStep(w.length), taps = can('haptic') && opts.haptics && !reduceMotion();
   beep(true, {step: session.run || 0, buzz: !taps});
   if (!afterStudy) session.run = (session.run || 0) + 1; // a retype after a miss isn't a new answer
-  if (!afterStudy && !session.hints) session.missRun = 0;
+  if (!afterStudy) session.missRun = 0;
   const o = stats()[w], today = dayNum(Date.now());
-  const fixedIt = !afterStudy && !session.hints && Number.isFinite(o?.lastMiss) && dayNum(o.lastMiss) < today;
+  const prev = afterStudy ? null : learningLog().filter(r => r.w === w).sort((a, b) => a.t - b.t).at(-2); // the answer before this one
+  const fixedIt = !afterStudy && !session.hints && !!prev && !prev.ok && dayNum(prev.t) < today;
   const nowMastered = !afterStudy && (session.startBox?.[w] ?? 0) < MASTERED && o?.box >= MASTERED;
   const verdict = afterStudy ? 'Got it' : session.hints ? `Got it, with ${session.hints > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
   const run = session.run || 0, note = fixedIt ? 'You missed this one last time.' : !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : '';
@@ -1696,7 +1704,7 @@ function showStudy(w, typed, type, lead){
   setWord($('p-sword'), w);
   $('p-sparts').textContent = partsText(w);
   setMode('study');
-  $('p-moveon').hidden = !(session.retypes >= 2);
+  $('p-moveon').hidden = !(session.retypes >= 2 && session.words.slice(session.i + 1).some(x => x !== w)); // nothing else left: no Move on
   $('p-hide').focus();
 }
 function hideStudy(){
@@ -1746,7 +1754,7 @@ function finish(){
   $('p-dline').textContent = total && helped.length ? `${firstRight ? `${firstRight} on the first try, ` : ''}${helped.length} with ${helped.length === 1 && session.helped[helped[0]] === 1 ? 'a hint' : 'hints'}` : '';
   const rightWords = Object.keys(session.answered).filter(w => !session.first[w]);
   $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(w)}</button>`).join('')}` : '';
-  const best = bestRoundLine(session, firstRight);
+  const best = bestRoundLine(session, Object.keys(session.answered).filter(w => !session.first[w] && !session.helped[w] && !session.added?.[w]).length);
   $('p-dsub').textContent = !total ? 'Ready for another go whenever you like.'
     : session.kind === 'retry' && !missed.length && !helped.length ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`)
     : firstEver && missed.length ? 'Your first round. The words you missed come back tomorrow, and you\'ll see them get easier.'
@@ -2598,7 +2606,7 @@ $('o-wipeyes').onclick = () => {
   const otherAcct = hadCloud && can('cloud', 'account') && !!cloudAccountNow && cloudAccountNow !== opts.cloudAccount;
   const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem, cloudDeletePending: opts.cloudDeletePending, cloudPendingOK: opts.cloudPendingOK, cloudPendingOKPrev: opts.cloudPendingOKPrev};
   for (const k of KEYS) store.del(k);
-  clearTimeout(nextTimer); session = null; current = null;
+  clearTimeout(nextTimer); session = null; current = null; laterWords = [];
   loadState(); Object.assign(opts, keep, {intro: 1}); saveOpts();
   // Native extras (a scheduled reminder), and the cloud copy, which would otherwise come straight back. If iCloud
   // can't be reached now, the delete is remembered and happens before anything is merged again.
@@ -3069,7 +3077,7 @@ const boot = d => {
     $('p-start').hidden = true; $('p-run').hidden = false;
     const ph = session.phase;
     if (ph === 'right') { session.i++; if (session.i >= session.words.length) return finish(); showAsk(false); }
-    else if (ph === 'study') { showAsk(false); $('p-fb').innerHTML = session.fb || ''; setWord($('p-sword'), cur()); $('p-sparts').textContent = partsText(cur()); setMode('study'); }
+    else if (ph === 'study') { const rt = session.retypes; showAsk(false); session.retypes = rt || 0; $('p-fb').innerHTML = session.fb || ''; setWord($('p-sword'), cur()); $('p-sparts').textContent = partsText(cur()); setMode('study'); $('p-moveon').hidden = !(session.retypes >= 2 && session.words.slice(session.i + 1).some(x => x !== cur())); }
     else if (ph === 'recall') { showAsk(false); setMode('recall'); }
     else showAsk(false);
     renderHome(); renderWordbook(); // drawn before the round came back: Back to your round, and no plan line rebuilt

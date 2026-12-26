@@ -25,11 +25,13 @@ More at https://letterwise.rickychang.com/.
 **Practice**
 - Rounds of 5 to 30 words, spoken aloud, in one focused card with a row of dots showing your progress through the round. For sound-alike words a short example phrase is spoken too ("principle, as in: a moral principle").
 - A wrong answer shows letter tiles: dashed tiles are letters you missed and crossed-out tiles are letters you added. A plain explanation says what went wrong ("accommodate has double c and double m", "It ends in -ible, not -able").
-- **Look, cover, write:** after a miss, study the word (split into parts, tricky spots underlined) for as long as you like, then hide it and type it from memory. Get it wrong and it comes back to study again.
+- **Look, cover, write:** after a miss, study the word (split into parts, tricky spots underlined) for as long as you like, then hide it and type it from memory. Get it wrong and it comes back to study again; after two tries, **Move on** lets it come back later instead.
 - **Hints in steps:** number of letters, then the first letter, then the tricky parts, then the whole word. Hints used are logged, and a word answered with two or more hints doesn't count toward learning it.
 - Keyboard shortcuts: <kbd>Enter</kbd> check, <kbd>Space</kbd> hear again (<kbd>Shift</kbd>+<kbd>Space</kbd> slower), <kbd>?</kbd> hint, <kbd>Esc</kbd> show me. While studying a missed word, just start typing.
 - **End round** stops early; the summary counts only the words you answered.
-- An end-of-round review lists each missed word with your first try and what went wrong, plus **Practice these again now**.
+- The round summary leads with what went right ("17 of 20 spelled right", first try and hints, which words moved up), then lists each missed word with what you typed and a tip, plus **Practice these again now**.
+- **Daily five:** the same five words for everyone each day, ending with the Word of the day, and a result to share that has no words in it.
+- **Sprint**, unlocked once more than 20 words are mastered: as many words as you can in 1 or 2 minutes, or 20 with no timer. Just for fun: it never changes your progress.
 - Missed words come back later in the same round, then after 1 day, 3 days, 1 week, 3 weeks and 2 months (a Leitner box schedule).
 
 **Look up**
@@ -47,6 +49,7 @@ More at https://letterwise.rickychang.com/.
 
 **Progress**
 - A practice streak that forgives one rest day in any 7 ("12-day streak · rested Tuesday"), and your best streak.
+- Badges for milestones (First steps, Fixed it, Perfect round, Comeback, Century and more), celebrated in the round that earns them.
 - Answers, words mastered and look-ups.
 - A practice calendar (one square per day, darker for more answers) and a weekly accuracy chart with a table view, plus the last 7 days.
 - The kinds of mistakes you make.
@@ -158,7 +161,7 @@ npm run build                    # src/template.html + data/*.json -> index.html
 npm test                         # end-to-end smoke test in headless Chromium
 ```
 
-The test serves the folder, fakes the Claude capabilities (Sheets, dictation, downloads) and checks the main flows: the introduction, settings and reading options, practice with tiles, look-cover-write, hints and keyboard shortcuts, the end-of-round review, look-up in both modes, the sound-it-out search, the progress charts and word history, the Anki export, the phone layout, restoring a round after a reload, and the plain web page mode.
+The test serves the folder, fakes the Claude capabilities (Sheets, dictation, downloads) and checks the main flows: the introduction, settings and reading options, practice with tiles, look-cover-write, hints and keyboard shortcuts, the end-of-round review, look-up in both modes, the sound-it-out search, the progress charts and word history, the Wordbook, the Anki export (byte for byte against 0.11.11), the streak, badges, the Daily five (pinned for days 1–200), Sprint, the phone layout, that nothing is requested from any other site, restoring a round after a reload, and the plain web page mode.
 
 ### Project layout
 

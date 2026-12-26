@@ -153,7 +153,7 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 .hnums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .hnum{display:block;height:100%;text-align:start;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;min-height:auto;font-weight:400;width:100%}
 .hnum b{display:block;font-family:var(--head);font-weight:800;font-size:1.6rem;line-height:1.1}
-.hnum span{display:block;margin-top:6px;font-size:.88rem;color:var(--grey)}
+.hnum > span{display:block;margin-top:6px;font-size:.88rem;color:var(--grey)}
 .running #p-home{display:none}
 .running #practice .grid{grid-template-columns:minmax(0,1fr)}
 .running #p-run{margin-inline:auto}
@@ -2186,14 +2186,15 @@ function startSprint(sl){
     res: [], first: {}, helped: {}, answered: {}, added: {}, requeued: {}, startBox: {}, hints: 0, score: 0, fb: ''};
   syncRunning();
   for (const id of ['p-start', 'p-run', 'p-done']) $(id).hidden = true;
-  // The answer box is focused now, inside the tap, so iOS raises the keyboard; read-only until the count-in ends.
-  $('p-sprint').hidden = false; $('sp-play').hidden = false; $('sp-fb').innerHTML = ''; $('sp-in').value = ''; $('sp-in').readOnly = true; $('sp-live').textContent = '';
+  // The answer box is focused now, inside the tap, so the phone raises the keyboard. It stays editable (a read-only
+  // box gets no keyboard on Android, nor later from a timer); anything typed during the 3-2-1 is cleared at go.
+  $('p-sprint').hidden = false; $('sp-play').hidden = false; $('sp-fb').innerHTML = ''; $('sp-in').value = ''; $('sp-live').textContent = '';
   $('sp-bar').style.width = '100%'; $('sp-left').textContent = sl ? `${sl === 60 ? '1:00' : '2:00'}` : `Word 1 of ${SPRINT_WORDS}`; $('sp-score').textContent = '';
   [3, 2, 1].forEach((k, i) => spTimers.push(setTimeout(() => { $('sp-count').textContent = String(k); }, i * 800)));
   $('sp-count').textContent = '3';
   spTimers.push(setTimeout(() => {
     if (session?.kind !== 'sprint' || session.phase !== 'count') return;
-    session.r = Date.now(); $('sp-count').textContent = ''; $('sp-in').readOnly = false;
+    session.r = Date.now(); $('sp-count').textContent = ''; $('sp-in').value = '';
     spResume(); spWord(); spTick = setInterval(spUpdate, 100); spUpdate();
   }, 2400));
   $('sp-in').focus();
@@ -2241,7 +2242,7 @@ function spCheck(){
 // Ends a sprint: completed (time up, or 20 answers with no timer), or left early, which is logged but never a best.
 function endSprint(completed, moveFocus = true){
   if (session?.kind !== 'sprint' || session.phase === 'done') return;
-  clearInterval(spTick); spTimers.splice(0).forEach(clearTimeout); clearTimeout(session.pauseTimer); $('sp-in').readOnly = false;
+  clearInterval(spTick); spTimers.splice(0).forEach(clearTimeout); clearTimeout(session.pauseTimer);
   spPause();
   const sp = session, prev = sprintBest(sp.sl, sp.r), run = sprintRuns().find(x => x.r === sp.r);
   sp.phase = 'done'; syncRunning();

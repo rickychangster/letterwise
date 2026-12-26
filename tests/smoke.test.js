@@ -2025,7 +2025,7 @@ const workWords = async page => {
       await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
       return { ctx, pg };
     };
-    const startSprintUI = async (pg, sl, clock) => { await pg.click(`[data-sprint="${sl}"]`); if (clock) await pg.clock.runFor(2500); await pg.waitForFunction(() => !document.getElementById('sp-in').readOnly && window.__spoken?.length); };
+    const startSprintUI = async (pg, sl, clock) => { await pg.click(`[data-sprint="${sl}"]`); if (clock) await pg.clock.runFor(2500); await pg.waitForFunction(() => document.getElementById('sp-count').textContent === '' && window.__spoken?.length); };
 
     await check('Sprint: its answers change no stat, streak or reminder question, and No timer ends at 20', async () => {
       const { ctx, pg } = await sprintPage();
@@ -2057,8 +2057,10 @@ const workWords = async page => {
       assert.equal(await pg.evaluate(() => sprintBest(60)), null);
       await pg.click('[data-sprint="60"]');
       assert.equal(await pg.evaluate(() => document.activeElement.id), 'sp-in', 'the answer box is focused from the tap, so the phone keyboard comes up');
-      assert.equal(await pg.$eval('#sp-in', e => e.readOnly), true, 'read-only during the 3-2-1');
-      await pg.waitForFunction(() => !document.getElementById('sp-in').readOnly);
+      assert.equal(await pg.$eval('#sp-in', e => e.readOnly || e.disabled), false, 'editable during the 3-2-1 (a read-only box gets no keyboard on Android)');
+      await pg.keyboard.type('xx'); // typed during the count-in: cleared at go, never checked
+      await pg.waitForFunction(() => window.__spoken?.length && document.getElementById('sp-count').textContent === '');
+      assert.equal(await pg.inputValue('#sp-in'), '');
       await pg.click('#sp-end');
       assert.equal(await text(pg, '#p-dtitle'), 'Sprint ended', 'nothing right: no 0');
       await ctx.close();
@@ -2191,7 +2193,7 @@ const workWords = async page => {
       for (let i = 0; i < 5; i++) { await pg.fill('#p-in', await say()); await pg.press('#p-in', 'Enter'); await pg.click('#p-next'); }
       await pg.waitForSelector('#p-done:not([hidden])');
       await pg.click('#d-share'); await pg.waitForFunction(() => /Copied/.test(document.getElementById('d-msg')?.textContent || ''));
-      await pg.click('[data-sprint="0"]'); await pg.waitForFunction(() => !document.getElementById('sp-in').readOnly);
+      await pg.click('[data-sprint="0"]'); await pg.waitForFunction(() => document.getElementById('sp-count').textContent === '' && window.__spoken?.length);
       await pg.fill('#sp-in', await say()); await pg.press('#sp-in', 'Enter');
       await pg.click('#sp-end');
       await pg.click('#tab-wordbook'); await pg.click('#wb-anki'); await pg.click('#a-close');

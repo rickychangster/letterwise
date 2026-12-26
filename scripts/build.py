@@ -53,6 +53,7 @@ def main():
         "__HINTS__": load("hints.json"),
         "__HOMO__": load("homophones.json"),
         "__DAILY__": load("daily-words.json"),
+        "__MATURE__": load("mature-words.json"),
         "__SHEET_ID__": json.dumps(args.sheet_id),
         "__VERSION__": json.dumps(version),
         "__SUPPORT_URL__": json.dumps(args.support_url),

@@ -4,6 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-26
+
+### Added
+- **Family-friendly words**, on by default (Settings → Words): swear words, sexual terms and slurs are hidden everywhere: a look-up shows a short note with a Settings button instead, and they're never suggested, practised, put in reminders or Anki files, or added from a share or Siri. Words already in your history stay saved and come back if you turn it off. Letterwise's own word lists contain none of them.
+
 ## [0.12.0] - 2026-12-26
 
 ### Added

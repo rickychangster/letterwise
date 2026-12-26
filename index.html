@@ -607,6 +607,9 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <label>Letter spacing for words<span class="range"><input type="range" id="o-ls" min="0" max="0.24" step="0.04" aria-valuetext="Slight"><span class="sample" id="o-sample">necessary</span></span></label>
     <label class="check" id="o-sysbox" hidden><input type="checkbox" id="o-system"> Follow my device's text size too</label>
     <label>Text size<select id="o-scale"><option value="1">Normal</option><option value="1.15">Larger</option><option value="1.3">Largest</option></select></label>
+    <h3>Words</h3>
+    <label class="check"><input type="checkbox" id="o-family" aria-describedby="o-familyhelp"> Family-friendly words</label>
+    <p class="msg" id="o-familyhelp" style="margin-top:-6px">Hides swear words, sexual terms and slurs everywhere in Letterwise: in look-ups, suggestions, practice, reminders and Anki files.</p>
     <h3>Sounds</h3>
     <label class="check"><input type="checkbox" id="o-sounds"> Play a quiet sound for right and wrong answers</label>
     <label class="check" id="o-hapticsrow" hidden><input type="checkbox" id="o-haptics"> Vibrate on right and wrong answers</label>
@@ -693,7 +696,7 @@ const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const VERSION = "0.12.0";
+const VERSION = "0.13.0";
 const SUPPORT_URL = /^https:\/\//.test("") ? "" : '';
 const SITE_URL = "https://rickychangster.github.io/letterwise/";
 
@@ -1100,8 +1103,34 @@ function parseSource(src, g, h, t){
 
 /* ---------- word stats ---------- */
 const isWord = w => /^[A-Za-z][A-Za-z'-]*$/.test(w);
+// Family-friendly words (on by default): swearing, sexual acts, crude slang and slurs are hidden everywhere a word
+// can appear. Whole words only, with plural and -ed/-ing endings, so "assess" or "cocktail" never match.
+const MATURE_DATA = {"about": "Words Family-friendly words hides (on by default): swearing, sexual acts and crude slang, and slurs. Whole words only, with plural and -ed/-ing endings (see isMature in src/template.html). Clinical and anatomical words are deliberately left out. 'allow' lists innocent words the endings would otherwise catch; 'compound' lists the strongest stems, also matched inside longer words. Grouped so a later version can add 'slur' and 'clinical' groups (PLAN-1.3 section 9, option 1).", "mature": ["arse", "arsehole", "ass", "asshole", "bastard", "bitch", "blowjob", "bollocks", "boobs", "bullshit", "chink", "cock", "cocksucker", "cum", "cunt", "dick", "dickhead", "dildo", "douche", "douchebag", "dumbass", "dyke", "fag", "faggot", "fuck", "fucker", "gangbang", "gook", "handjob", "horny", "jackass", "jerkoff", "jizz", "kike", "milf", "motherfucker", "nigga", "nigger", "paki", "piss", "porn", "porno", "pussy", "raghead", "retard", "rimjob", "shit", "shitty", "skank", "slut", "smartass", "spic", "tits", "titties", "towelhead", "tranny", "twat", "wank", "wanker", "wetback", "whore"], "allow": ["chinks", "cocked", "cocking", "cockpit", "cockpits", "cumin", "cummin", "fagin", "jackasses", "scunthorpe", "spice", "spiced", "spices", "spicing", "spicy"], "compound": ["bitch", "faggot", "fuck", "nigger", "shit", "slut", "wank", "whore"]}, MATURE = new Set(MATURE_DATA.mature), MATURE_OK = new Set(MATURE_DATA.allow || []), MATURE_IN = MATURE_DATA.compound || [];
+// One word: the list word, or a regular form of it (-s, -es after s/x/z/ch/sh, -ed, -ing with a dropped e or a
+// doubled consonant, -ies/-ier/-iest from -y, -ing for an -er entry), or a compound that starts or ends with one of the strongest stems.
+function matureWord(w){
+  if (!w || MATURE_OK.has(w)) return false;
+  if (MATURE.has(w)) return true;
+  const has = stem => stem.length > 1 && (MATURE.has(stem) || MATURE.has(stem + 'e') || MATURE.has(stem + 'er')
+    || (stem.at(-1) === stem.at(-2) && MATURE.has(stem.slice(0, -1))));
+  if (/ies$|ier$/.test(w) && MATURE.has(w.slice(0, -3) + 'y')) return true;
+  if (/iest$/.test(w) && MATURE.has(w.slice(0, -4) + 'y')) return true;
+  if (/(s|x|z|ch|sh)es$/.test(w) && MATURE.has(w.slice(0, -2))) return true;
+  if (/[^s]s$/.test(w) && MATURE.has(w.slice(0, -1))) return true;
+  if (w.endsWith('ed') && w.length > 4 && has(w.slice(0, -2))) return true;
+  if (w.endsWith('ing') && w.length > 5 && has(w.slice(0, -3))) return true;
+  return MATURE_IN.some(stem => w.startsWith(stem) || w.endsWith(stem)); // never in the middle ("swanky", "sniggering")
+}
+function isMature(text){
+  const ts = String(text).toLowerCase().replace(/\u2019/g, "'").split(/[^a-z']+/).map(t => t.replace(/^'+|'+$/g, '').replace(/'s$/, '')).filter(Boolean);
+  // "cum laude" and friends stay; a word split in two by speech ("blow job") is checked joined up too
+  return ts.some((t, i) => !(t === 'cum' && /^(laude|grano)$/.test(ts[i + 1] || '')) && matureWord(t)) || ts.some((t, i) => i && matureWord(ts[i - 1] + t));
+}
+function familyOn(){ return opts.familyWords !== false; } // a missing setting means on
+function hiddenWord(w){ return familyOn() && isMature(w); }
+const shown = w => !hiddenWord(w);
 function pool(){
-  const extra = lookups.map(l => l.w).filter(w => isWord(w) && !WORDS.includes(w));
+  const extra = lookups.map(l => l.w).filter(w => isWord(w) && !WORDS.includes(w) && shown(w));
   return [...new Set([...WORDS, ...extra])];
 }
 // Everything that counts towards learning: Sprint answers and the row marking a Sprint's end are kept apart.
@@ -1168,7 +1197,7 @@ function comesBack(o, now = Date.now()){
 const WELCOME_AFTER = 5 * DAY;
 const warmCap = n => n < 10 ? 1 : n < 20 ? 2 : 3;
 function buildRound(n, now = Date.now()){
-  const st = stats(), all = pool(), words = Object.values(st);
+  const st = stats(), all = pool(), words = Object.values(st).filter(o => shown(o.w));
   const due = o => now - o.last >= BOX[o.box];
   const missedDue = words.filter(o => needsWork(o) && o.box < 5 && due(o)).sort((a, b) => a.box - b.box || b.miss - a.miss);
   const knownDue = words.filter(o => !needsWork(o) && o.box < MASTERED && due(o)).sort((a, b) => b.box - a.box || a.last - b.last);
@@ -1180,7 +1209,7 @@ function buildRound(n, now = Date.now()){
   const warm = lastT && now - lastT >= WELCOME_AFTER
     ? shuffle(words.filter(o => o.box >= MASTERED && !taken.has(o.w)).map(o => o.w)).slice(0, Math.min(warmCap(n), Math.max(0, n - taken.size))) : [];
   warm.forEach(w => taken.add(w));
-  const looked = shuffle([...new Set(lookups.map(l => l.w))].filter(w => isWord(w) && !st[w] && !taken.has(w))).slice(0, Math.max(0, Math.min(Math.ceil(n * 0.2), n - taken.size)));
+  const looked = shuffle([...new Set(lookups.map(l => l.w))].filter(w => isWord(w) && shown(w) && !st[w] && !taken.has(w))).slice(0, Math.max(0, Math.min(Math.ceil(n * 0.2), n - taken.size)));
   looked.forEach(w => taken.add(w));
   const fresh = [], fill = [];
   const unseen = shuffle(all.filter(w => !st[w] && !taken.has(w)));
@@ -1438,7 +1467,7 @@ function reminderQuiz(n = 30){
   // Each missed word's latest miss (a close misspelling picks which letters to gap when there's no tricky spot).
   const close = (typed, w) => { const a = norm(typed), b = norm(w); return a !== b && isWord(typed) && lev(a, b) <= Math.max(2, Math.ceil(b.length / 3)); };
   const latest = new Map();
-  for (const r of learningLog()) if (!r.ok && isWord(r.w) && !(latest.get(r.w)?.t > r.t)) latest.set(r.w, r);
+  for (const r of learningLog()) if (!r.ok && isWord(r.w) && shown(r.w) && !(latest.get(r.w)?.t > r.t)) latest.set(r.w, r);
   const misses = [...latest.values()].filter(r => (st[r.w]?.box ?? 0) < 5).sort((a, b) => b.t - a.t);
   // Missed words first, as gaps to fill: never the learner's own misspelling, which others can see on the lock screen
   // and which only reinforces the wrong form.
@@ -1820,8 +1849,18 @@ function applyLookMode(){
   $('l-form').hidden = !learn; $('l-justcopy').hidden = !learn;
   $('l-copy').disabled = learn && !current?.ok;
 }
+// Shown instead of a hidden word: what happened and where to change it. Nothing is logged.
+function showHidden(){
+  settleLookup(); current = null;
+  $('l-result').hidden = true;
+  if (/^Hearing/.test($('l-state').textContent)) $('l-state').textContent = '';
+  $('l-sugg').innerHTML = '<div id="l-hidden" role="status" style="display:contents"><p class="msg" style="width:100%;text-align:center">That word is hidden because Family-friendly words is on. You can change this in Settings.</p><button class="quiet" id="l-familyset">Settings</button></div>';
+  $('l-familyset').onclick = () => { $('gear').click(); const c = $('o-family'); c.scrollIntoView({block: 'center'}); c.focus(); };
+}
 function showLookup(words, refine){
   if (!words.length) return;
+  if (familyOn() && words.some(isMature)) return showHidden(); // several heard words: never quietly drop one
+  $('l-hidden')?.remove();
   if (!refine && current && !current.logged) logLookup(opts.lookMode === 'quick' ? 'Quick' : 'No');
   const w = words.length === 1 ? words[0] : words.join(' ');
   current = {w, ok:false, logged:false};
@@ -1898,6 +1937,7 @@ function suggest(qs){
   for (const w of pool()) if (!DICT?.has(w.toLowerCase()) && (!DICT || WORDS.includes(w))) cands.push([w.toLowerCase(), soundKey(w), 5000]);
   const scored = [];
   for (const [w, sk, rank] of cands) {
+    if (hiddenWord(w)) continue;
     if (Math.abs(w.length - nq.length) > 5) continue;
     scored.push({w, s: lev(sk, k) * 2 + lev(w, nq) * 0.5 + Math.log10(rank + 10) * 0.35});
   }
@@ -1907,8 +1947,8 @@ function suggest(qs){
 /* ---------- anki ---------- */
 function ankiWords(){
   const which = $('a-which').value, st = stats();
-  const missed = Object.values(st).filter(o => o.miss > 0).sort((a, b) => b.miss - a.miss).map(o => o.w);
-  const looked = [...new Set(lookups.map(l => l.w))];
+  const missed = Object.values(st).filter(o => o.miss > 0 && shown(o.w)).sort((a, b) => b.miss - a.miss).map(o => o.w);
+  const looked = [...new Set(lookups.map(l => l.w))].filter(shown);
   if (which === 'missed') return missed;
   if (which === 'lookups') return looked;
   if (which === 'both') return [...new Set([...missed, ...looked])];
@@ -2135,7 +2175,7 @@ function sprintOn(){ return !!opts.sprintRevealed && !!sprintUnlocked(); }
 const SPRINTER = {id: 'sprinter', name: 'Sprinter', fam: 'm'};
 // Mastered words, topped up with 1–2 ring words, then seen words; never sound-alikes (Sprint has no context line).
 function sprintPool(){
-  const arr = Object.values(stats()).filter(o => !HOMO[o.w.toLowerCase()] && !HINTS[o.w]);
+  const arr = Object.values(stats()).filter(o => !HOMO[o.w.toLowerCase()] && !HINTS[o.w] && shown(o.w));
   const out = arr.filter(o => o.box >= MASTERED).map(o => o.w);
   if (out.length < 30) out.push(...arr.filter(o => o.box >= 1 && o.box < MASTERED).map(o => o.w));
   if (out.length < 30) out.push(...arr.filter(o => o.box === 0).map(o => o.w));
@@ -2394,7 +2434,7 @@ chartRO.observe($('g-calwrap'));
 /* ---------- wordbook ---------- */
 // Words to review: missed before (or only ever right with help) and not yet mastered, fewest rings first, then
 // most misses. The Wordbook's Words to work on lists exactly these, and the Practice tab counts them.
-function toReview(st = stats()){ return Object.values(st).filter(o => needsWork(o) && o.box < MASTERED).sort((a, b) => a.box - b.box || b.miss - a.miss); }
+function toReview(st = stats()){ return Object.values(st).filter(o => needsWork(o) && o.box < MASTERED && shown(o.w)).sort((a, b) => a.box - b.box || b.miss - a.miss); }
 const GROUPS = [
   {id: 'mastered', name: 'Mastered', has: o => o.box >= MASTERED, by: (a, b) => b.box - a.box || b.lastMasteredAt - a.lastMasteredAt},
   {id: 'getting', name: 'Getting there', has: o => o.box >= 1 && o.box < MASTERED, by: (a, b) => b.box - a.box || b.last - a.last},
@@ -2425,7 +2465,7 @@ function renderWordbook(){
   keepFocus($('wb-body'), drawWordbook);
 }
 function drawWordbook(){
-  const st = stats(), arr = Object.values(st), toDiscover = pool().filter(w => !st[w]).length;
+  const st = stats(), arr = Object.values(st).filter(o => shown(o.w)), toDiscover = pool().filter(w => !st[w]).length;
   $('wb-anki').hidden = $('wb-tap').hidden = !arr.length;
   if (!arr.length) {
     $('wb-body').innerHTML = `<div class="wb-empty"><p>Your Wordbook fills up as you practice. ${plural(toDiscover, 'word')} to discover.</p><button class="primary" id="wb-start">Start practice</button></div>`;
@@ -2498,7 +2538,7 @@ $('s-review').addEventListener('click', e => {
 });
 function renderRecent(){
   const r = [...lookups].sort((a, b) => b.t - a.t), seen = new Set(), out = [];
-  for (const l of r) { if (!seen.has(l.w)) { seen.add(l.w); out.push(l.w); } if (out.length >= 20) break; }
+  for (const l of r) { if (!seen.has(l.w) && shown(l.w)) { seen.add(l.w); out.push(l.w); } if (out.length >= 20) break; }
   $('l-recent').innerHTML = out.length ? out.map(w => `<button class="quiet" data-recent="${esc(w)}">${esc(w)}</button>`).join('') : '<span class="msg">None yet.</span>';
   $('l-recent').querySelectorAll('[data-recent]').forEach(b => b.onclick = () => showLookup([b.dataset.recent]));
 }
@@ -2546,7 +2586,7 @@ $('tabs').addEventListener('keydown', e => {
 function syncSettings(){
   $('o-voice').closest('label').hidden = !tts;
   $('o-voice').value = opts.voice; $('o-rate').value = String(opts.rate); $('o-font').value = opts.font;
-  $('o-ls').value = String(opts.ls); lsWords(); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-sheet').value = sheetId;
+  $('o-ls').value = String(opts.ls); lsWords(); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-family').checked = familyOn(); $('o-sheet').value = sheetId;
 }
 $('o-sheetbox').hidden = !CAN_SHEET;
 $('gear').onclick = () => { settleLookup(); loadVoices(); renderCloud(); $('o-sysbox').hidden = !can('textScale'); $('o-system').checked = !!opts.followSystem; syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
@@ -2957,6 +2997,11 @@ function lsWords(){ // what screen readers say, not "0.04"
 $('o-ls').oninput = () => { opts.ls = +$('o-ls').value; lsWords(); saveOpts(); applyLook(); };
 $('o-scale').onchange = () => { opts.scale = +$('o-scale').value; saveOpts(); applyLook(); };
 $('o-sounds').onchange = () => { opts.sounds = $('o-sounds').checked; saveOpts(); beep(true); };
+$('o-family').onchange = () => {
+  opts.familyWords = $('o-family').checked; saveOpts(); planned = null; renderAll();
+  if (!familyOn()) $('l-hidden')?.remove(); else if (current && isMature(current.w)) showHidden();
+  if (!$('o-remindbox').hidden && $('o-remind').checked) saveReminder(); // the scheduled questions follow it now
+};
 $('o-save').onclick = () => { const v = $('o-sheet').value.trim().replace(/.*\/d\/([\w-]+).*/, '$1'); if (v) { sheetId = v; store.set('sheet', v); $('o-sheet').value = v; loadSheet(); } };
 $('o-intro').onclick = () => { $('settings').close(); openIntro(); };
 $('save').onclick = () => { renderSave(); $('saveDlg').showModal(); };
@@ -3038,6 +3083,7 @@ $('l-quick').onchange = () => setLookMode('quick');
 $('l-learn').onchange = () => setLookMode('learn');
 $('l-mic').onclick = micClick;
 function findSpelling(qs, note){
+  if (hiddenWord(qs)) return showHidden();
   const s = suggest(qs);
   $('l-sugg').innerHTML = (note ? `<span class="msg" style="width:100%;text-align:center">${esc(note)}</span>` : '') + `<span class="msg" style="width:100%;text-align:center">Did you mean:</span>` + s.map(w => `<button class="quiet" data-sugg="${esc(w)}">${esc(w)}</button>`).join('');
   $('l-sugg').querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => showLookup([b.dataset.sugg]));
@@ -3120,9 +3166,9 @@ const boot = d => {
 // then recent misses. At most 100 (Apple's advice for contextual strings).
 function speechHints(){
   const out = new Set(['how do you spell']);
-  for (const l of [...lookups].sort((a, b) => b.t - a.t)) { if (out.size >= 60) break; out.add(l.w); }
+  for (const l of [...lookups].sort((a, b) => b.t - a.t)) { if (out.size >= 60) break; if (shown(l.w)) out.add(l.w); }
   const ll = learningLog();
-  for (let i = ll.length - 1; i >= 0 && out.size < 100; i--) if (!ll[i].ok) out.add(ll[i].w);
+  for (let i = ll.length - 1; i >= 0 && out.size < 100; i--) if (!ll[i].ok && shown(ll[i].w)) out.add(ll[i].w);
   return [...out];
 }
 // Wraps the adapter's speech-to-text in the same shape as Claude dictation.
@@ -3208,7 +3254,7 @@ function runAction(a){
     return;
   }
   if (a.type === 'looked-up' || a.type === 'shared') { // spelled by Siri, or sent from another app: add it to the history (and so to practice)
-    if (!word) return;
+    if (!word || hiddenWord(word)) return; // Family-friendly words: not added
     if (a.type === 'shared' && !knownWord(word)) { if (!unknownShared.includes(word)) unknownShared.push(word); return; }
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
     const mode = a.type === 'shared' ? 'shared' : 'siri';

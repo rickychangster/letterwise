@@ -40,6 +40,7 @@ More at https://letterwise.rickychang.com/.
 - The word is shown large and split into parts (nec · es · sary), with commonly-missed spots underlined.
 - Sound-alike words (principal/principle, their/there/they're and about 100 other groups) are flagged with a short meaning for each.
 - Every look-up is saved and added to your practice rounds.
+- **Family-friendly words** (on by default): swear words, sexual terms and slurs are hidden everywhere, with a note pointing to the setting.
 
 **Wordbook**
 - Every word you've practiced, by its rings: a word gains a ring when you get it right on a new day, and with 3 rings it's mastered.

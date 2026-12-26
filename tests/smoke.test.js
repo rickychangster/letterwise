@@ -1762,7 +1762,7 @@ const workWords = async page => {
       await pg.fill('#p-in', 'recieve'); await pg.press('#p-in', 'Enter');
       assert.equal(await pg.$eval('#p-fb .tiles', e => e.getAttribute('aria-label')), 'You typed recieve; correct: receive, i and e swapped');
       assert.equal(await pg.evaluate(() => [diffText('neccesary', 'necessary'), diffText('rythm', 'rhythm')].join(' | ')), 'missing s, extra c | missing h');
-      assert.equal(await pg.evaluate(() => [whyHard('conceivable'), whyHard('conscious')].join(' | ')), 'ei after c, as the rhyme says, though ie looks just as likely. | The sc here sounds like sh.');
+      assert.equal(await pg.evaluate(() => [whyHard('conceivable'), whyHard('conscious'), whyHard('science')].join(' | ')), 'ei after c, as the rhyme says, though ie looks just as likely. | The sc here sounds like sh. | The c after the s is silent.');
       assert.equal(await pg.evaluate(() => [diffText('rec ieve', 'receive'), diffText('posesion', 'possession')].join(' | ')), 'missing i, extra a space and i | missing 2 s\'s');
       assert.ok(await pg.$$eval('#p-fb .tile', ts => ts.every(t => getComputedStyle(t).animationName === 'none')));
       await pg.click('#p-hide'); await pg.fill('#p-in', 'receive'); await pg.press('#p-in', 'Enter');
@@ -1928,7 +1928,7 @@ const workWords = async page => {
       assert.equal(await pg.$$eval('#g-badges .badge:not(.locked)', b => b.length), 5);
       assert.equal(await pg.$$eval('#g-badges .badge.locked', b => b.length), 3, 'the next 3 to earn');
       assert.match(await pg.$eval('#g-badges .badge.locked', b => b.getAttribute('aria-label')), /, not yet: /);
-      assert.equal(await text(pg, '#g-badgemsg'), 'More to find as you go.');
+      assert.equal(await text(pg, '#g-badgemore'), 'More to find as you go.');
       await pg.click('[data-badge="fixed"]');
       assert.match(await text(pg, '#g-badgemsg'), /^Fixed it: You got \w+ right after missing it on an earlier day\. Earned /);
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts')).badgesIntro), 1, 'shown once: the flag is saved');
@@ -1946,6 +1946,10 @@ const workWords = async page => {
       assert.equal(await has(round(9, { rn: 10 }), 'perfect'), false, 'ended early');
       assert.equal(await has(round(10, { added: 9 }), 'perfect'), false, 'with an added row');
       assert.equal(await has(round(10, { miss: 3 }), 'perfect'), false, 'with a miss');
+      assert.equal(await has(round(11, { rn: 10, added: 10, words: W.slice(0, 11) }), 'perfect'), false, 'an added row after the round\'s own words');
+      assert.equal(await has(round(21, { rn: 20, added: 20 }), 'stuck'), false, 'Stuck with it: an added row after the 20');
+      const t1 = Date.now() - 3 * 864e5, row = (d, ok, h = 0) => ({ t: t1 + d * 864e5 + h * 36e5, w: 'rhythm', typed: ok ? 'rhythm' : 'rythm', ok, type: ok ? '' : 'Other', hints: 0 });
+      assert.equal(await has([row(0, false), row(1, false), row(1, true, 2)], 'fixed'), true, 'Fixed it: missed Monday and Tuesday, right later on Tuesday');
       assert.equal(await has(round(20), 'stuck'), true, 'a round of 20 finished');
       assert.equal(await has(round(20, { words: W.slice(0, 15) }), 'stuck'), false, '20 rows from requeued words, ended early');
       assert.equal(await has(round(20, { added: 5 }), 'stuck'), false, 'with an added row');
@@ -1986,6 +1990,101 @@ const workWords = async page => {
       await pg.clock.runFor(30000);
       assert.equal(await text(pg, '#g-streak'), '3-day streak · rested Wednesday', 'after midnight, yesterday (10 Feb) is a rest day');
       await ctx.close();
+    });
+
+    await check('Sprint: unlocks at exactly the 21st mastered word, stays after a miss, and is revealed in a round summary', async () => {
+      const unlocked = async (P, extra = []) => { const { rows } = sampleLog({ P }); const { ctx, pg } = await freshPage({ 'sb.log': [...rows, ...extra] }); const r = await pg.evaluate(() => !!sprintUnlocked()); await ctx.close(); return r; };
+      assert.equal(await unlocked(20), false, '20 mastered: not yet');
+      assert.equal(await unlocked(21), true, '21 mastered');
+      assert.equal(await unlocked(21, [{ t: Date.now() - 1000, w: 'necessary', typed: 'x', ok: false, type: 'Other', hints: 0 }]), true, 'a later miss does not lock it again');
+      const { rows } = sampleLog({ P: 21 });
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      assert.equal(await pg.isVisible('#p-sprintrow'), false, 'not mentioned before the reveal');
+      await pg.click('#tab-progress');
+      assert.equal(await pg.isVisible('#g-sprint'), false);
+      assert.equal(await pg.$('[data-badge="sprinter"]'), null, 'the secret badge stays hidden');
+      await pg.click('#tab-practice');
+      await pg.evaluate(() => startRound(['calendar'], 'word'));
+      await pg.fill('#p-in', 'calendar'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.match(await text(pg, '#p-badge'), /You've mastered more than 20 words, so here's something new: Sprint\./);
+      assert.equal(await pg.isVisible('#p-sprintrow'), true);
+      await pg.click('#tab-progress');
+      assert.equal(await pg.isVisible('[data-badge="sprinter"]'), true);
+      assert.equal(await text(pg, '#g-sprinttext'), "No sprints yet. It's on the Practice tab whenever you want it.");
+      await ctx.close();
+    });
+
+    const sprintPage = async (extra = [], clock = false) => {
+      const { rows } = sampleLog({ P: 21 });
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`sprint: ${e.message}`));
+      if (clock) await pg.clock.install();
+      await pg.addInitScript(r => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1, sprintRevealed: 1, badgesIntro: 1 })); localStorage.setItem('sb.log', JSON.stringify(r)); window.__spoken = []; if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text); }, [...rows, ...extra]);
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      return { ctx, pg };
+    };
+    const startSprintUI = async (pg, sl, clock) => { await pg.click(`[data-sprint="${sl}"]`); if (clock) await pg.clock.runFor(2500); await pg.waitForSelector('#sp-play:not([hidden])'); };
+
+    await check('Sprint: its answers change no stat, streak or reminder question, and No timer ends at 20', async () => {
+      const { ctx, pg } = await sprintPage();
+      const snap = () => pg.evaluate(() => JSON.stringify([stats(), streak(), learningLog().length, reminderQuiz().map(q => q.answer).sort()]));
+      const before = await snap();
+      await startSprintUI(pg, 0);
+      assert.equal(await pg.evaluate(() => roundRunning()), true, 'a sprint is a running round');
+      for (let i = 0; i < 20; i++) { await pg.fill('#sp-in', 'zz'); await pg.press('#sp-in', 'Enter'); }
+      await pg.waitForSelector('#p-done:not([hidden])');
+      const rows = (await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).filter(r => r.from === 'sprint');
+      assert.equal(rows.length, 20);
+      assert.ok(rows.every(r => r.sl === 0 && Number.isFinite(r.sc) && Number.isFinite(r.r)), JSON.stringify(rows[0]));
+      assert.equal(await snap(), before, 'nothing about learning changed');
+      assert.match(await text(pg, '#p-dtitle'), /^0\/20 in 0:\d\d$/);
+      assert.equal(await text(pg, '#p-retry'), 'Practice the 20 you missed'.replace('20', String(new Set(rows.map(r => r.w)).size)));
+      await ctx.close();
+    });
+
+    await check('Sprint: a sprint left early is never a best; No timer ranks right answers before time', async () => {
+      const r1 = Date.now() - 5 * 864e5, r2 = r1 + 3600e3, W = ['necessary', 'rhythm', 'separate', 'accommodate', 'definitely'];
+      const run = (r, right, time) => Array.from({ length: 20 }, (_, i) => ({ t: r + i * 1000, w: W[i % 5], typed: i < right ? W[i % 5] : 'x', ok: i < right, type: i < right ? '' : 'Other', hints: 0, from: 'sprint', r, sl: 0, sc: Math.round(time * (i + 1) / 20) }));
+      const { ctx, pg } = await sprintPage([...run(r1, 19, 100000), ...run(r2, 18, 60000)]);
+      assert.deepEqual(await pg.evaluate(() => { const b = sprintBest(0); return [b.right, b.time]; }), [19, 100000], '19 right in 1:40 beats 18 in 1:00');
+      await startSprintUI(pg, 60);
+      await pg.fill('#sp-in', await pg.evaluate(() => window.__spoken.at(-1))); await pg.press('#sp-in', 'Enter');
+      await pg.click('#sp-end');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await text(pg, '#p-dsub'), "Ended early, so it doesn't count as a best.");
+      assert.equal(await pg.evaluate(() => sprintBest(60)), null);
+      await ctx.close();
+    });
+
+    await check('Sprint: switching tabs, Settings and a look-up end it; showTab practice does not; time up logs one closing row', async () => {
+      const { ctx, pg } = await sprintPage();
+      const running = () => pg.evaluate(() => sprintRunning());
+      await startSprintUI(pg, 60);
+      await pg.evaluate(() => showTab('practice'));
+      assert.equal(await running(), true, 'showTab practice keeps it going');
+      await pg.click('#tab-wordbook');
+      assert.equal(await running(), false, 'a tab switch ends it');
+      await pg.click('#tab-practice'); await startSprintUI(pg, 60);
+      await pg.click('#gear');
+      assert.equal(await running(), false, 'opening Settings ends it');
+      await pg.click('#o-done');
+      await startSprintUI(pg, 60);
+      await pg.evaluate(() => runAction({ type: 'lookup', word: 'necessary' }));
+      assert.equal(await running(), false, 'a look-up from Siri or a share ends it');
+      await ctx.close();
+      const timed = await sprintPage([], true);
+      await startSprintUI(timed.pg, 60, true);
+      await timed.pg.fill('#sp-in', await timed.pg.evaluate(() => window.__spoken.at(-1))); await timed.pg.press('#sp-in', 'Enter');
+      await timed.pg.clock.runFor(61000);
+      await timed.pg.waitForSelector('#p-done:not([hidden])');
+      const last = (await timed.pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).at(-1);
+      assert.deepEqual([last.type, last.from, last.sl, last.sc, last.typed, last.ok], ['Time up', 'sprint', 60, 60000, '', false]);
+      assert.equal(await text(timed.pg, '#p-dtitle'), '1 word right');
+      assert.equal(await text(timed.pg, '#p-dsub'), 'New best');
+      assert.equal(await timed.pg.evaluate(() => learningLog().some(r => r.type === 'Time up' || r.from === 'sprint')), false);
+      await timed.ctx.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

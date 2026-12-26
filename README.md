@@ -5,7 +5,7 @@ Letterwise is a spelling recall trainer for people who know a word and can say i
 - **Look up:** say the word and see it spelled out large. Then type it once yourself before you copy it.
 - **Practice:** the app says words from a list of 500 commonly misspelled words and you type them. Words you miss come back on a spaced schedule.
 - **Track:** every answer, miss and look-up is logged, to your own Google Sheet or to your browser.
-- **Anki:** export spoken "listen and spell" flashcards for Anki in one file.
+- **Wordbook:** every word you've practiced, by how well you know it, with spoken "listen and spell" flashcards for Anki in one file.
 
 **Get it:**
 - **iPhone:** [Letterwise: Spelling Recall on the App Store](https://apps.apple.com/app/letterwise-spelling-recall/id6851325331), free.
@@ -44,7 +44,7 @@ More at https://letterwise.rickychang.com/.
 - A practice calendar (one square per day, darker for more answers) and a weekly accuracy chart with a table view.
 - Most-missed words and the kinds of mistakes you make. Tap any word for its full history, to hear it, look it up or practice just that word.
 
-**Anki export**
+**Anki export** (at the bottom of the Wordbook, and in Settings)
 - A tab-separated `.txt` file with Anki's import headers, so File → Import needs no settings.
 - *Listen and spell* cards: Anki's built-in text-to-speech says the word and you type it (note type *Basic (type in the answer)*).
 - *Fix it* cards for missed words: your own most recent misspelling is shown crossed out, and you type the correct spelling.
@@ -136,7 +136,7 @@ Keep that file to yourself; the public `index.html` contains no sheet ID.
 
 ## Importing into Anki
 
-1. In Letterwise, open **Anki**, choose which words (missed, looked up, both, or all 500), and press **Download Anki file**.
+1. In Letterwise, open **Wordbook → Export to Anki** (also in Settings, and on the end-of-round summary), choose which words (missed, looked up, both, or all 500), and press **Download Anki file**.
 2. In Anki on your computer, choose **File → Import** and pick the `.txt` file. The deck, note type and tags are set by the file.
 3. Sync to study on your phone (AnkiDroid or AnkiMobile).
 

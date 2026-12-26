@@ -239,7 +239,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   <nav id="tabs" role="tablist" aria-label="Sections">
     <button role="tab" id="tab-practice" data-tab="practice" aria-controls="practice" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7"/></svg>Practice</button>
     <button role="tab" id="tab-lookup" data-tab="lookup" aria-controls="lookup" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Look up</button>
-    <button role="tab" id="tab-anki" data-tab="anki" aria-controls="anki" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="1"/><path d="M7 3h14v14"/></svg>Anki</button>
+    <button role="tab" id="tab-wordbook" data-tab="wordbook" aria-controls="wordbook" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h10v11H5zM9 9V5h10v11h-4"/></svg>Wordbook</button>
     <button role="tab" id="tab-progress" data-tab="progress" aria-controls="progress" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</button>
   </nav>
   <div class="tools">
@@ -366,41 +366,11 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   </div>
 </section>
 
-<!-- ANKI -->
-<section id="anki" role="tabpanel" aria-labelledby="tab-anki" hidden>
-  <h2>Make Anki cards</h2>
-  <p class="sub">Creates a file Anki imports in one step. Each card says the word aloud using Anki's built-in voice, and you type the spelling. For words you missed, you can also get a card that shows your own misspelling to fix.</p>
-  <div class="grid">
-    <div class="opts">
-      <label>Which words
-        <select id="a-which">
-          <option value="missed">Words I've missed</option>
-          <option value="lookups">Words I've looked up</option>
-          <option value="both">Missed and looked up</option>
-          <option value="all">All 500 list words</option>
-        </select>
-      </label>
-      <label>Deck name<input id="a-deck" value="Spelling"></label>
-      <label class="check"><input type="checkbox" id="a-fix" checked> Add a "fix my misspelling" card for missed words</label>
-      <p class="msg" id="a-count"></p>
-      <div class="row">
-        <button class="primary" id="a-dl">Download Anki file</button>
-        <button class="quiet" id="a-copy">Copy file text</button>
-      </div>
-      <p class="msg" id="a-msg"></p>
-      <pre id="a-preview" tabindex="0" aria-label="Preview of the Anki file"></pre>
-    </div>
-    <aside>
-      <h3 style="margin-top:0">Import it into Anki</h3>
-      <ol>
-        <li>Open Anki on your computer.</li>
-        <li>Choose <b>File → Import</b> and pick the downloaded <b>.txt</b> file.</li>
-        <li>Click <b>Import</b>. Settings are already in the file.</li>
-        <li>Sync to use the cards on your phone (AnkiDroid or AnkiMobile).</li>
-      </ol>
-      <p class="note">If you used Copy instead, paste into a plain text file and save it with a .txt ending first. Cards are spoken by your device's voice, so make sure an English voice is installed.</p>
-    </aside>
-  </div>
+<!-- WORDBOOK -->
+<section id="wordbook" role="tabpanel" aria-labelledby="tab-wordbook" hidden>
+  <h2>Wordbook</h2>
+  <div id="wb-body"></div>
+  <div class="row" style="margin-top:22px"><button class="quiet" id="wb-anki" aria-haspopup="dialog">Export to Anki</button></div>
 </section>
 
 <!-- PROGRESS -->
@@ -454,6 +424,40 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
   </div>
 </div></dialog>
 
+<!-- Anki export -->
+<dialog id="ankiDlg" aria-labelledby="a-title"><div class="dlg">
+  <h2 id="a-title" tabindex="-1" autofocus>Make Anki cards</h2>
+  <p class="sub">Creates a file Anki imports in one step. Each card says the word aloud using Anki's built-in voice, and you type the spelling. For words you missed, you can also get a card that shows your own misspelling to fix.</p>
+  <div class="opts">
+    <label>Which words
+      <select id="a-which">
+        <option value="missed">Words I've missed</option>
+        <option value="lookups">Words I've looked up</option>
+        <option value="both">Missed and looked up</option>
+        <option value="all">All 500 list words</option>
+      </select>
+    </label>
+    <label>Deck name<input id="a-deck" value="Spelling"></label>
+    <label class="check"><input type="checkbox" id="a-fix" checked> Add a "fix my misspelling" card for missed words</label>
+    <p class="msg" id="a-count"></p>
+    <div class="row">
+      <button class="primary" id="a-dl">Download Anki file</button>
+      <button class="quiet" id="a-copy">Copy file text</button>
+    </div>
+    <p class="msg" id="a-msg" aria-live="polite"></p>
+    <pre id="a-preview" tabindex="0" aria-label="Preview of the Anki file"></pre>
+  </div>
+  <h3>Import it into Anki</h3>
+  <ol>
+    <li>Open Anki on your computer.</li>
+    <li>Choose <b>File → Import</b> and pick the downloaded <b>.txt</b> file.</li>
+    <li>Click <b>Import</b>. Settings are already in the file.</li>
+    <li>Sync to use the cards on your phone (AnkiDroid or AnkiMobile).</li>
+  </ol>
+  <p class="note">If you used Copy instead, paste into a plain text file and save it with a .txt ending first. Cards are spoken by your device's voice, so make sure an English voice is installed.</p>
+  <div class="row end"><button class="primary" id="a-close">Close</button></div>
+</div></dialog>
+
 <!-- save details -->
 <dialog id="saveDlg" aria-labelledby="sv-title"><div class="dlg">
   <h2 id="sv-title" tabindex="-1" autofocus>Where your results go</h2>
@@ -502,6 +506,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <h3>Your data</h3>
     <p class="msg" id="o-datatext">Download a backup of your practice and look-up history, or restore one. Restoring adds to what's here; nothing is deleted.</p>
     <div id="o-cloudbox" hidden><label class="check"><input type="checkbox" id="o-cloud"> <span id="o-cloudlbl">Keep a copy in the cloud</span></label><p class="msg" id="o-cloudmsg" aria-live="polite"></p><button class="quiet" id="o-clouddel" hidden>Delete the copy there</button><button class="quiet" id="o-cloudforget" hidden>I deleted it</button></div>
+    <div class="row"><button class="quiet" id="o-anki" aria-haspopup="dialog">Export to Anki</button></div>
     <div class="row"><button class="quiet" id="o-backup">Download a backup</button><button class="quiet" id="o-restorebtn">Restore from a backup</button><input type="file" id="o-restore" class="vh" tabindex="-1" aria-hidden="true" accept=".json,application/json"></div>
     <div class="row"><button class="quiet" id="o-wipe">Delete everything on this device</button></div>
     <div id="o-wipeconfirm" class="note" hidden>
@@ -532,7 +537,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <ul>
       <li><b>Look up:</b> say a word and see it spelled out.</li>
       <li><b>Practice:</b> hear words and type them. Missed words come back until they stick.</li>
-      <li><b>Progress</b> and <b>Anki:</b> see how you're doing and make flashcards.</li>
+      <li><b>Wordbook</b> and <b>Progress:</b> the words you know, and how you're doing. Anki export is in the Wordbook.</li>
     </ul>
   </div>
   <div data-step="1" hidden>
@@ -1569,6 +1574,16 @@ function renderAnki(){
   $('a-dl').disabled = $('a-copy').disabled = !f.words;
   $('a-preview').textContent = f.text.split('\n').slice(0, 9).join('\n') + (f.cards > 4 ? '\n…' : '');
 }
+// The Anki dialog: each opening sets the word choice afresh, and closing it returns focus to whatever opened it
+// (over Settings, Settings stays open underneath).
+let ankiOpener = null;
+function openAnki(which){
+  ankiOpener = document.activeElement;
+  $('a-which').value = which; $('a-msg').textContent = '';
+  renderAnki();
+  $('ankiDlg').showModal();
+}
+$('ankiDlg').addEventListener('close', () => { const o = ankiOpener; ankiOpener = null; if (o?.isConnected && !o.closest('[hidden]')) o.focus(); });
 let downloads = null;
 // Saves a text file: native shell first, then the Claude runtime, then a browser download.
 async function saveFile(name, text, type = 'application/json'){
@@ -1582,7 +1597,7 @@ async function saveFile(name, text, type = 'application/json'){
 }
 async function ankiDownload(){
   const ok = await saveFile(`${($('a-deck').value.replace(/[^\w -]/g, '').trim() || 'Spelling')} - Anki import.txt`, ankiFile().text, 'text/plain');
-  $('a-msg').textContent = ok ? 'Saved. Now import it in Anki (steps alongside).' : 'Not saved. Use Copy file text instead.';
+  $('a-msg').textContent = ok ? 'Saved. Now import it in Anki (steps below).' : 'Not saved. Use Copy file text instead.';
 }
 async function ankiCopy(){
   try { if (can('copy')) { if (await safe(() => PLATFORM.copy(ankiFile().text), false) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(ankiFile().text); $('a-msg').textContent = 'Copied. Paste into a plain text file saved as .txt, then import.'; }
@@ -1724,15 +1739,16 @@ function renderProgress(){
   $('g-bars').innerHTML = tl.length ? tl.map(([k, v]) => `<div class="barrow"><span>${esc(k)}</span><i style="width:${(100 * v / max).toFixed(1)}%"></i><span>${v}</span></div>`).join('') : '<span class="msg">No mistakes logged yet.</span>';
   if (!$('progress').hidden) { renderCal(); drawAcc(); }
 }
-function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderAnki(); renderSave(); }
+function renderAll(){ renderSide(); renderRecent(); renderProgress(); renderSave(); }
 
 /* ---------- tabs ---------- */
+const TABS = ['practice', 'lookup', 'wordbook', 'progress'];
 function showTab(name){
+  if (!TABS.includes(name)) name = 'practice'; // an old saved tab, such as 'anki', which is now a dialog
   if (name !== 'lookup') settleLookup();
   const changed = $(name).hidden;
   for (const b of document.querySelectorAll('#tabs button')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
-  for (const s of ['practice','lookup','anki','progress']) $(s).hidden = s !== name;
-  if (name === 'anki') renderAnki();
+  for (const s of TABS) $(s).hidden = s !== name;
   if (name === 'progress') renderProgress();
   hideTip();
   if (changed) window.scrollTo(0, 0);
@@ -2206,7 +2222,7 @@ $('p-skip').onclick = skip;
 $('p-hide').onclick = hideStudy;
 $('p-end').onclick = () => { if (session && session.phase !== 'done') finish(); };
 $('p-showagain').onclick = () => session && showStudy(cur(), '', '', 'Here it is again');
-$('p-toanki').onclick = () => { $('a-which').value = 'missed'; showTab('anki'); };
+$('p-toanki').onclick = () => openAnki('missed');
 $('p-in').addEventListener('keydown', e => {
   if (!session) return;
   if (e.key === ' ') { e.preventDefault(); e.shiftKey ? sayText(cur(), 0.6) : sayText(spoken(cur())); }
@@ -2259,6 +2275,9 @@ $('l-case').onclick = () => { if (!current) return; const w = current.w, f = w[0
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && !current.logged) logLookup(current.ok ? 'Yes' : opts.lookMode === 'quick' ? 'Quick' : 'No'); });
 $('a-which').onchange = renderAnki; $('a-deck').oninput = renderAnki; $('a-fix').onchange = renderAnki;
 $('a-dl').onclick = ankiDownload; $('a-copy').onclick = ankiCopy;
+$('a-close').onclick = () => $('ankiDlg').close();
+$('o-anki').onclick = () => openAnki('both');
+$('wb-anki').onclick = () => openAnki('both');
 window.addEventListener('online', flush);
 setInterval(flush, 60000);
 setInterval(renderSave, 30000);

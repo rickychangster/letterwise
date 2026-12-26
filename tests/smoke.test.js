@@ -333,8 +333,9 @@ const visible = (page, sel) => page.isVisible(sel);
     });
 
     await check('Anki export has import headers and spoken cards', async () => {
-      await page.click('#tab-anki');
-      await page.selectOption('#a-which', 'both');
+      await page.click('#tab-wordbook');
+      await page.click('#wb-anki');
+      assert.equal(await page.inputValue('#a-which'), 'both', 'the Wordbook opens it with missed and looked up');
       await page.click('#a-dl');
       const saved = await page.evaluate(() => window.__saved);
       assert.match(saved.filename, /\.txt$/);
@@ -343,12 +344,14 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.ok(lines.some(l => l.startsWith('[anki:tts lang=en_US]necessary[/anki:tts]')));
       const fix = lines.find(l => l.endsWith(' fixit') && l.includes('[anki:tts lang=en_US]necessary[/anki:tts]\tnecessary\t'));
       assert.ok(fix && fix.startsWith('<div>Fix this spelling:</div>'), 'fix-it card for a missed word');
+      await page.click('#a-close');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'wb-anki', 'focus returns to Export to Anki');
     });
 
     await check('phone: tabs sit in one row at the bottom and nothing scrolls sideways', async () => {
       await page.setViewportSize({ width: 360, height: 780 });
       // The end of every page can be scrolled clear of the bottom tab bar.
-      for (const tab of ['practice', 'lookup', 'anki', 'progress']) {
+      for (const tab of ['practice', 'lookup', 'wordbook', 'progress']) {
         await page.click(`#tab-${tab}`);
         await page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
         const m = await page.evaluate(t => { const sec = document.getElementById(t), kids = [...sec.querySelectorAll('*')].filter(e => e.offsetParent); const bottom = Math.max(...kids.map(e => e.getBoundingClientRect().bottom)); return { bottom, tabsTop: document.getElementById('tabs').getBoundingClientRect().top }; }, tab);
@@ -357,10 +360,18 @@ const visible = (page, sel) => page.isVisible(sel);
       const ys = await page.$$eval('#tabs button', bs => bs.map(b => Math.round(b.getBoundingClientRect().top)));
       assert.equal(new Set(ys).size, 1, 'one row');
       assert.ok(ys[0] > 700, 'at the bottom');
-      for (const tab of ['practice', 'lookup', 'anki', 'progress']) {
+      for (const tab of ['practice', 'lookup', 'wordbook', 'progress']) {
         await page.click(`#tab-${tab}`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360), `${tab} is wider than the screen`);
       }
+      // The Anki dialog sits above the tab bar and scrolls on its own: its last control and Close can be reached.
+      await page.click('#tab-wordbook'); await page.click('#wb-anki');
+      for (const id of ['a-preview', 'a-close']) {
+        await page.$eval(`#${id}`, e => e.scrollIntoView({ block: 'nearest' }));
+        const r = await page.$eval(`#${id}`, e => { const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, right: b.right, hit: document.elementFromPoint(b.left + 5, b.top + 5)?.closest('dialog')?.id }; });
+        assert.ok(r.top >= 0 && r.bottom <= 780 && r.right <= 360 && r.hit === 'ankiDlg', `${id} can be reached at 360 px (${JSON.stringify(r)})`);
+      }
+      await page.click('#a-close');
     });
 
     await check('restores a round saved by an older version after a reload', async () => {
@@ -525,8 +536,8 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.waitForFunction(() => document.getElementById('l-copy').textContent === 'Copied');
       assert.deepEqual((await n()).copied, ['rhythm']);
       // files through the adapter
-      await pg.click('#tab-anki'); await pg.selectOption('#a-which', 'missed'); await pg.click('#a-dl');
       await pg.click('#gear');
+      await pg.click('#o-anki'); await pg.selectOption('#a-which', 'missed'); await pg.click('#a-dl'); await pg.click('#a-close');
       await pg.click('#o-backup');
       const files = (await n()).files;
       assert.deepEqual(files.map(f => f.type), ['text/plain', 'application/json']);
@@ -1392,6 +1403,68 @@ const visible = (page, sel) => page.isVisible(sel);
         const a = performance.now(); replayNow(); renderAll(); return performance.now() - a; // the replay, then every screen from a fresh cache
       });
       assert.ok(ms < 400, `replay took ${ms.toFixed(0)} ms`);
+      await ctx.close();
+    });
+
+    await check('tabs: Practice, Look up, Wordbook, Progress, and an old saved Anki tab opens Practice', async () => {
+      const { ctx, pg } = await freshPage();
+      assert.deepEqual(await pg.$$eval('#tabs button', bs => bs.map(b => [b.id, b.textContent.trim()])), [['tab-practice', 'Practice'], ['tab-lookup', 'Look up'], ['tab-wordbook', 'Wordbook'], ['tab-progress', 'Progress']]);
+      assert.equal(await pg.$('#anki'), null, 'no Anki tab');
+      assert.match(await text(pg, '#intro'), /Wordbook and Progress: the words you know, and how you're doing\. Anki export is in the Wordbook\./);
+      await ctx.close();
+      // A snapshot from 0.11 saved with the Anki tab open, and a round in progress: the round still comes back.
+      const old = await browser.newPage();
+      old.on('pageerror', e => errors.push(`old anki tab: ${e.message}`));
+      await old.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        window.claude = { use: async () => null, hot: { snapshot() {}, ready(cb) { setTimeout(() => cb({ tab: 'anki', session: { words: ['rhythm', 'liaison'], i: 0, res: [], first: {}, helped: {}, answered: {}, hints: 0, score: 0, requeued: {}, phase: 'ask', fb: '' } }), 0); } } };
+      });
+      await old.goto(url);
+      await old.waitForSelector('#p-run:not([hidden])');
+      assert.equal(await old.$eval('#tab-practice', b => b.getAttribute('aria-selected')), 'true');
+      assert.equal(await old.$eval('#ankiDlg', d => d.open), false, 'the dialog is not reopened');
+      assert.equal(await text(old, '#p-count'), '1 of 2');
+      await old.close();
+    });
+
+    await check('Anki dialog: opens from the summary and from Settings with the right words, and gives focus back', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.click('#p-go');
+      await pg.fill('#p-in', 'qq'); await pg.press('#p-in', 'Enter');
+      await pg.click('#p-end');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      await pg.$eval('#a-which', e => { e.value = 'all'; }); // a choice left from before is not kept
+      await pg.focus('#p-toanki'); await pg.click('#p-toanki');
+      assert.equal(await pg.$eval('#ankiDlg', d => d.open), true);
+      assert.equal(await pg.inputValue('#a-which'), 'missed', 'the summary opens it with Words I\'ve missed');
+      assert.match(await text(pg, '#a-count'), /^2 cards from 1 word\.$/);
+      await pg.keyboard.press('Escape');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'p-toanki');
+      await pg.click('#gear');
+      await pg.click('#o-anki');
+      assert.equal(await pg.inputValue('#a-which'), 'both', 'Settings opens it with missed and looked up');
+      assert.deepEqual(await pg.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.id).sort()), ['ankiDlg', 'settings'], 'over Settings, which stays open');
+      await pg.click('#a-close');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'o-anki', 'focus goes back inside Settings');
+      assert.equal(await pg.$eval('#settings', d => d.open), true);
+      await pg.click('#o-done');
+      await ctx.close();
+    });
+
+    await check('Anki dialog: the export file is byte for byte the one 0.11.11 made', async () => {
+      const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'anki-0.11.11.json'), 'utf8'));
+      const { ctx, pg } = await freshPage({ 'sb.log': gold.log, 'sb.lookups': gold.lookups });
+      await pg.addInitScript(() => { window.claude = { use: async n => n === 'downloads' ? { save: async r => { window.__saved = r; return { status: 'saved' }; } } : null }; });
+      await pg.reload(); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.click('#tab-wordbook'); await pg.click('#wb-anki');
+      for (const [key, want] of Object.entries(gold.files)) {
+        const [which, nofix] = key.split('-');
+        await pg.selectOption('#a-which', which); await pg.setChecked('#a-fix', !nofix);
+        await pg.click('#a-dl');
+        const got = await pg.evaluate(() => window.__saved);
+        assert.equal(got.filename, want.filename, `${key}: file name`);
+        assert.ok(got.data === want.data, `${key}: file differs from 0.11.11`);
+      }
       await ctx.close();
     });
 

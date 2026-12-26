@@ -23,7 +23,7 @@ More at https://letterwise.rickychang.com/.
 ## Features
 
 **Practice**
-- Rounds of 10 to 50 words, spoken aloud, in one focused card with a row of dots showing your progress through the round. For sound-alike words a short example phrase is spoken too ("principle, as in: a moral principle").
+- Rounds of 5 to 30 words, spoken aloud, in one focused card with a row of dots showing your progress through the round. For sound-alike words a short example phrase is spoken too ("principle, as in: a moral principle").
 - A wrong answer shows letter tiles: dashed tiles are letters you missed and crossed-out tiles are letters you added. A plain explanation says what went wrong ("accommodate has double c and double m", "It ends in -ible, not -able").
 - **Look, cover, write:** after a miss, study the word (split into parts, tricky spots underlined) for as long as you like, then hide it and type it from memory. Get it wrong and it comes back to study again.
 - **Hints in steps:** number of letters, then the first letter, then the tricky parts, then the whole word. Hints used are logged, and a word answered with two or more hints doesn't count toward learning it.

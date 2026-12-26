@@ -64,6 +64,14 @@ function fakeClaude() {
 const appends = (page, tab) => page.evaluate(t => window.__calls.filter(c => c.tool === 'append_values' && c.input.range === `${t}!A1`).map(c => c.input.values[0]), tab);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim());
 const visible = (page, sel) => page.isVisible(sel);
+// The words in the Wordbook's Words to work on (it replaced the sidebar's trickiest words), then back to where you were.
+const workWords = async page => {
+  const was = await page.$eval('#tabs [aria-selected=true]', b => b.id);
+  await page.click('#tab-wordbook');
+  const ws = await page.$$eval('#wb-work [data-word]', bs => bs.map(b => b.dataset.word).join(' '));
+  await page.click(`#${was}`);
+  return ws;
+};
 
 (async () => {
   const server = await serve();
@@ -101,7 +109,7 @@ const visible = (page, sel) => page.isVisible(sel);
       await page.click('#o-save');
       await page.click('#o-done');
       await page.waitForFunction(() => document.getElementById('status').textContent.includes('Connected to your Google Sheet'));
-      assert.equal(await text(page, '#s-tricky'), 'necessary');
+      assert.equal(await workWords(page), 'necessary');
       assert.match(await text(page, '#save-text'), /Connected to your sheet|Saved/);
       await page.click('#save');
       assert.equal(await text(page, '#sv-where'), 'Your Google Sheet');
@@ -125,7 +133,8 @@ const visible = (page, sel) => page.isVisible(sel);
     });
 
     await check('practice: wrong answer explains, shows tiles, then look-cover-write', async () => {
-      await page.click('#s-tricky [data-word="necessary"]');
+      await page.click('#tab-wordbook');
+      await page.click('#wb-work [data-word="necessary"]'); // a Wordbook row opens the word's history
       assert.match(await text(page, '#wd-parts'), /nec · es · sary/);
       await page.click('#wd-practice'); // a one-word round
       assert.equal(await text(page, '#p-count'), '1 of 1');
@@ -465,7 +474,7 @@ const visible = (page, sel) => page.isVisible(sel);
       await pb.setInputFiles('#o-restore', file);
       await pb.waitForFunction(() => /Nothing new/.test(document.getElementById('o-datamsg').textContent));
       await pb.click('#o-done');
-      assert.equal(await text(pb, '#s-tricky'), 'necessary');
+      assert.equal(await workWords(pb), 'necessary');
       await a.close(); await b.close();
     });
 
@@ -499,7 +508,7 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.waitForFunction(() => !document.querySelector("main").inert);
       const n = () => pg.evaluate(() => window.__native);
       // migration and storage
-      assert.equal(await text(pg, '#s-tricky'), 'necessary', 'web-view history migrated');
+      assert.equal(await workWords(pg), 'necessary', 'web-view history migrated');
       assert.equal((await n()).store['sb.migrated'], '1');
       assert.ok((await n()).store['sb.log'].includes('neccesary'));
       // speech for practice words, haptics for answers
@@ -631,7 +640,7 @@ const visible = (page, sel) => page.isVisible(sel);
       assert.deepEqual(saved.log.map(r => r.w), ['rhythm', 'believe', 'separate'], 'merged without duplicates, in time order, with this phone\'s own answer saved back');
       assert.equal(saved.log[2].from, 'reminder', 'where an answer came from is kept');
       assert.deepEqual(saved.lookups.map(l => [l.w, l.mode]), [['liaison', 'siri']]);
-      assert.match(await text(pg, '#s-tricky'), /separate/);
+      assert.match(await workWords(pg), /separate/);
       // Settings: both switches, on by default
       await pg.click('#gear');
       assert.equal(await pg.isChecked('#o-system'), true);
@@ -831,8 +840,9 @@ const visible = (page, sel) => page.isVisible(sel);
       for (const qz of set.quiz) assert.ok(!qz.ask.toLowerCase().includes(qz.answer.toLowerCase()), `question gives the word away: ${qz.ask}`);
       assert.ok(set.quiz.slice(1).every(qz => /^Fill in the gaps: [a-z'-]*_+/i.test(qz.ask)));
       // answers typed into the reminder
+      await pg.click('#tab-wordbook'); // an open Wordbook updates live
       await pg.evaluate(() => { window.__q.push({ type: 'answered', word: 'necessary', typed: 'Necessary ', t: Date.now() - 1000 }, { type: 'answered', word: 'rhythm', typed: 'rythm' }, { type: 'answered', word: '<b>', typed: 'x' }, { type: 'answered', word: 'separate', typed: '' }, { type: 'answered', word: "o'clock", typed: 'o\u2019clock' }); window.__ping(); });
-      await pg.waitForFunction(() => document.getElementById('s-tricky').textContent.includes('rhythm'));
+      await pg.waitForFunction(() => document.getElementById('wb-work').textContent.includes('rhythm'));
       await pg.waitForFunction(() => (window.__s['sb.log'] || '').includes('rythm'), null, { timeout: 3000 });
       const rec = (await pg.evaluate(() => JSON.parse(window.__s['sb.log']))).filter(r => r.from === 'reminder').map(r => [r.w, r.typed, r.ok, r.type]);
       assert.deepEqual(rec, [['necessary', 'Necessary', true, ''], ['rhythm', 'rythm', false, 'Silent / missing letter'], ["o'clock", 'o\u2019clock', true, '']], 'right and wrong answers recorded (curly apostrophes match); empty answers and junk ignored');
@@ -1095,7 +1105,8 @@ const visible = (page, sel) => page.isVisible(sel);
         await pg.goto(url);
         await pg.waitForFunction(() => !document.querySelector('main').inert);
         assert.equal(await pg.$eval('#intro', d => d.open), false, `${ver}: existing users skip the introduction`);
-        const words = await pg.$$eval('#s-tricky button', b => b.map(x => x.textContent));
+        await pg.click('#tab-wordbook');
+        const words = await pg.$$eval('#wordbook [data-word]', b => b.map(x => x.dataset.word));
         assert.ok(words.length >= 1, `${ver}: history shows (${words})`);
         await pg.click('#tab-progress');
         assert.match(await text(pg, '#g-nums'), new RegExp(`^${data['sb.log'].length}answers`), `${ver}: answers counted`);
@@ -1157,7 +1168,7 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.evaluate(() => startRound(['necessary'])); // a given list: r, but no rn
       await pg.fill('#p-in', 'necessary');
       await pg.click('#p-check');
-      const rows = { built, list: (await saved()).at(-1), size: +(await pg.inputValue('#p-size')) };
+      const rows = { built, list: (await saved()).at(-1), size: await pg.evaluate(() => roundSize()) };
       const [a, b] = rows.built;
       assert.ok(Number.isFinite(a.r) && a.r === b.r, 'same r on every answer in a round');
       assert.equal(a.rn, rows.size, 'rn on the first answer');
@@ -1420,13 +1431,15 @@ const visible = (page, sel) => page.isVisible(sel);
       old.on('pageerror', e => errors.push(`old anki tab: ${e.message}`));
       await old.addInitScript(() => {
         localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
-        window.claude = { use: async () => null, hot: { snapshot() {}, ready(cb) { setTimeout(() => cb({ tab: 'anki', session: { words: ['rhythm', 'liaison'], i: 0, res: [], first: {}, helped: {}, answered: {}, hints: 0, score: 0, requeued: {}, phase: 'ask', fb: '' } }), 0); } } };
+        window.claude = { use: async () => null, hot: { snapshot(f) { window.__snap = f; }, ready(cb) { setTimeout(() => cb({ tab: 'anki', session: { words: ['rhythm', 'liaison'], i: 0, res: [], first: {}, helped: {}, answered: {}, hints: 0, score: 0, requeued: {}, phase: 'ask', fb: '' } }), 0); } } };
       });
       await old.goto(url);
       await old.waitForSelector('#p-run:not([hidden])');
       assert.equal(await old.$eval('#tab-practice', b => b.getAttribute('aria-selected')), 'true');
       assert.equal(await old.$eval('#ankiDlg', d => d.open), false, 'the dialog is not reopened');
       assert.equal(await text(old, '#p-count'), '1 of 2');
+      assert.equal(await old.evaluate(() => window.__snap().session.kind), 'round', 'a round saved without a kind is a round');
+      assert.equal(await old.isVisible('#p-home'), false, 'hidden while the restored round runs');
       await old.close();
     });
 
@@ -1547,6 +1560,74 @@ const visible = (page, sel) => page.isVisible(sel);
       const last = (await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).at(-1);
       assert.ok(groups.L.includes(last.w), 'a word from the list');
       assert.equal(last.rn, undefined, 'a list round has no round size');
+      await ctx.close();
+    });
+
+    await check('Practice tab: round sizes, the plan line, and the two numbers, hidden only during a round', async () => {
+      const { rows } = sampleLog({ G: 2, L: 3 });
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      assert.equal(await pg.$('#p-side'), null, 'no sidebar');
+      assert.equal(await text(pg, '#p-go'), 'Start 20 words');
+      assert.deepEqual(await pg.$$eval('[name=psize]', rs => rs.map(r => [r.value, r.checked])), [['5', false], ['10', false], ['20', true], ['30', false]]);
+      for (const n of [5, 10, 30, 20]) {
+        await pg.click(`label:has([name=psize][value="${n}"])`);
+        assert.equal(await text(pg, '#p-go'), `Start ${n} words`);
+        const plan = await text(pg, '#p-plan');
+        assert.equal(plan.match(/\d+/g).reduce((a, b) => a + +b, 0), n, `plan line adds up to ${n}: ${plan}`);
+      }
+      assert.match(await text(pg, '#p-plan'), /^This round: 3 words you missed before, 2 you got right before, and 15 new\.$/);
+      assert.equal(await text(pg, '#s-todaybox'), '–Not practiced yet today');
+      assert.equal(await text(pg, '#s-reviewbtn'), '3words to review ›');
+      await pg.click('#s-reviewbtn');
+      assert.equal(await pg.isVisible('#wordbook'), true);
+      assert.equal(await pg.evaluate(() => document.activeElement.textContent), 'Words to work on', 'opens at Words to work on');
+      assert.equal(await pg.$$eval('#wb-work .wb-row', r => r.length), 3, 'the number is the list');
+      await pg.click('#tab-practice');
+      await pg.click('label:has([name=psize][value="5"])');
+      await pg.click('#p-go');
+      assert.equal(await text(pg, '#p-count'), '1 of 5');
+      assert.equal(await pg.isVisible('#p-home'), false, 'hidden during a round');
+      await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
+      assert.equal((await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).at(-1).rn, 5, 'rn is the size chosen');
+      await pg.click('#p-end');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await pg.isVisible('#p-home'), true, 'shown on the summary');
+      assert.equal(await text(pg, '#s-todaybox'), '1practiced today');
+      await ctx.close();
+    });
+
+    await check('Practice tab: an added word is logged as added; the moved-up and retry lines', async () => {
+      const t0 = Date.now() - 10 * 864e5;
+      const rows = [0, 2].map(d => ({ t: t0 + d * 864e5, w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0 })); // 2 rings
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      const log = () => pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')));
+      await pg.evaluate(() => openWord('rhythm')); await pg.click('#wd-practice');
+      assert.equal(await text(pg, '#p-count'), '1 of 1');
+      await pg.evaluate(() => openWord('liaison'));
+      assert.equal(await text(pg, '#wd-practice'), 'Add to this round');
+      await pg.click('#wd-practice');
+      assert.equal(await text(pg, '#p-count'), '1 of 2');
+      await pg.fill('#p-in', 'rhythm'); await pg.press('#p-in', 'Enter');
+      await pg.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 2');
+      await pg.fill('#p-in', 'liaison'); await pg.press('#p-in', 'Enter');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.deepEqual((await log()).slice(-2).map(r => [r.w, r.from]), [['rhythm', undefined], ['liaison', 'added']]);
+      assert.equal(await text(pg, '#p-up'), '2 words moved up · rhythm is now mastered');
+      assert.equal(await text(pg, '#p-dsub'), 'Nice work. New words next round.');
+      // A retry round that goes right says so.
+      await pg.evaluate(() => openWord('separate')); await pg.click('#wd-practice');
+      await pg.fill('#p-in', 'seperate'); await pg.press('#p-in', 'Enter');
+      await pg.click('#p-hide');
+      await pg.fill('#p-in', 'separate'); await pg.press('#p-in', 'Enter');
+      await pg.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 2');
+      await pg.fill('#p-in', 'separate'); await pg.press('#p-in', 'Enter');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await pg.isVisible('#p-up'), false, 'nothing moved up: no line');
+      assert.equal(await text(pg, '#p-retry'), 'Practice this word again now');
+      await pg.click('#p-retry');
+      await pg.fill('#p-in', 'separate'); await pg.press('#p-in', 'Enter');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await text(pg, '#p-dsub'), 'Right this time. It comes back on later days to lock in.');
       await ctx.close();
     });
 

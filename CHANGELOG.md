@@ -11,12 +11,18 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Words you got right the first time come back after 1 day and 3 days until they're mastered, at most 2 a round, after the words you missed.
 - After 5 days away, the first round opens with a few words you've mastered.
 - The plan line says what the round holds: "This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new."
-- A word's history says its rings and when it comes back: "Practiced 7 times · missed 3 · 2 of 5 rings, getting there. Comes back Thursday."
+- A word's history says its rings and when it comes back: "Practiced 7 times, missed 3. 2 of 5 rings, getting there. Comes back Thursday."
+- **Wordbook** tab, in place of the Anki tab: every word you've practiced, by its rings. Words to work on (missed and not yet mastered, with when each comes back, and Practice these to run up to 20 of them), Needs a refresh, the Mastered, Getting there and Learning groups, and Words you've turned around.
+- Anki export is a dialog, opened from the Wordbook, from Settings, or from "Make Anki cards from misses" on the round summary. The file it makes is unchanged.
+- The Practice tab: a start card with the plan line and round sizes of 5, 10, 20 or 30 words, and two numbers beside it, practiced today and words to review. The round summary says which words moved up.
 
 ### Fixed
 - Restoring a backup in the Claude version wrote every answer to the Google Sheet as practice, so answers first typed into an iPhone reminder counted as practice after the next Sheet reload. The Sheet now gets each answer's real source and reads it back. A sheet trimmed to columns A–F keeps working.
 
 ### Changed
+- The Practice sidebar is gone: its numbers are on the Practice tab and in Progress, and Your trickiest words gives way to the Wordbook. The Progress word table moves to the Wordbook too.
+- Rounds of 50 words are dropped; 5 is new.
+- Progress shows words mastered and the last 7 days' accuracy.
 - Privacy page: drops a line about iPhone tips (Letterwise has no tips, purchases or payments) and says the home page, letterwise.rickychang.com, has no analytics. Support page: the phone apps' voice look-up works offline where the phone recognises speech on the phone itself, and the Android app turns keyboard suggestions off by itself.
 
 ## [0.11.11] - 2026-12-25

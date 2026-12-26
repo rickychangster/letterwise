@@ -212,11 +212,19 @@ const workWords = async page => {
       const before = await page.$$eval('#p-dots i', d => d.length);
       await page.click('#tab-wordbook');
       assert.equal(await text(page, '#wb-practice'), 'Back to your round', 'a running round is never thrown away');
+      await page.click('#wb-practice');
+      assert.equal(await page.$$eval('#p-dots i', d => d.length), before, 'Back to your round starts nothing');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'p-in', 'and puts you back in the answer box');
+      await page.click('#tab-wordbook');
       await page.click('#wb-work [data-word="necessary"]');
       assert.equal(await text(page, '#wd-practice'), 'Add to this round');
       await page.click('#wd-practice');
+      assert.equal(await text(page, '#p-ctx'), 'necessary is already in this round.', 'a missed word is in the round already');
+      assert.equal(await page.$$eval('#p-dots i', d => d.length), before);
+      await page.evaluate(() => openWord('zeitgeist'));
+      await page.click('#wd-practice');
       assert.equal(await page.$$eval('#p-dots i', d => d.length), before + 1);
-      assert.match(await text(page, '#p-ctx'), /necessary is coming up next/);
+      assert.match(await text(page, '#p-ctx'), /zeitgeist is coming up next/);
       await page.fill('#p-in', 'qq'); await page.press('#p-in', 'Enter');
       await page.click('#p-end');
       assert.equal(await text(page, '#p-dtitle'), '0 of 1 right first time', 'only answered words count');
@@ -337,7 +345,7 @@ const workWords = async page => {
       assert.ok(await page.$$eval('#g-acctable tr', r => r.length) >= 1);
       await page.hover('#g-hit');
       assert.equal(await page.isVisible('#tip'), true);
-      assert.match(await text(page, '#g-week'), /^Last 7 days: \d+% right, from \d+ answers\. All time: \d+%\.$/);
+      assert.match(await text(page, '#g-week'), /^Last 7 days: \d+% right, from \d+ answers\.$/);
       await page.click('#tab-wordbook');
       await page.click('#wordbook [data-word="necessary"]');
       assert.ok(await page.$$eval('#wd-hist tr', r => r.length) >= 3);
@@ -357,7 +365,7 @@ const workWords = async page => {
       const fix = lines.find(l => l.endsWith(' fixit') && l.includes('[anki:tts lang=en_US]necessary[/anki:tts]\tnecessary\t'));
       assert.ok(fix && fix.startsWith('<div>Fix this spelling:</div>'), 'fix-it card for a missed word');
       await page.click('#a-close');
-      assert.equal(await page.evaluate(() => document.activeElement.id), 'wb-anki', 'focus returns to Export to Anki');
+      await page.waitForFunction(() => document.activeElement.id === 'wb-anki'); // focus returns to Export to Anki
     });
 
     await check('phone: tabs sit in one row at the bottom and nothing scrolls sideways', async () => {
@@ -1450,18 +1458,18 @@ const workWords = async page => {
       await pg.click('#p-end');
       await pg.waitForSelector('#p-done:not([hidden])');
       await pg.$eval('#a-which', e => { e.value = 'all'; }); // a choice left from before is not kept
-      await pg.focus('#p-toanki'); await pg.click('#p-toanki');
+      await pg.focus('#p-again'); await pg.$eval('#p-toanki', b => b.click()); // a tap that doesn't move focus, as in WebKit
       assert.equal(await pg.$eval('#ankiDlg', d => d.open), true);
       assert.equal(await pg.inputValue('#a-which'), 'missed', 'the summary opens it with Words I\'ve missed');
       assert.match(await text(pg, '#a-count'), /^2 cards from 1 word\.$/);
       await pg.keyboard.press('Escape');
-      assert.equal(await pg.evaluate(() => document.activeElement.id), 'p-toanki');
+      await pg.waitForFunction(() => document.activeElement.id === 'p-toanki');
       await pg.click('#gear');
       await pg.click('#o-anki');
       assert.equal(await pg.inputValue('#a-which'), 'both', 'Settings opens it with missed and looked up');
       assert.deepEqual(await pg.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(d => d.id).sort()), ['ankiDlg', 'settings'], 'over Settings, which stays open');
       await pg.click('#a-close');
-      assert.equal(await pg.evaluate(() => document.activeElement.id), 'o-anki', 'focus goes back inside Settings');
+      await pg.waitForFunction(() => document.activeElement.id === 'o-anki'); // focus goes back inside Settings
       assert.equal(await pg.$eval('#settings', d => d.open), true);
       await pg.click('#o-done');
       await ctx.close();
@@ -1514,7 +1522,7 @@ const workWords = async page => {
       const { ctx, pg } = await freshPage({ 'sb.log': rows });
       await pg.click('#tab-wordbook');
       assert.equal(await text(pg, '.wb-sum'), '12 mastered · 2 getting there · 4 learning');
-      assert.equal(await pg.$eval('.wb-bar', e => e.getAttribute('aria-label')), '12 mastered, 2 getting there, 4 learning');
+      assert.equal(await pg.$eval('.wb-bar', e => e.getAttribute('aria-hidden')), 'true', 'the line below says it');
       assert.equal(await text(pg, '.wb-more'), '482 more to discover');
       // Words to work on: the 4 missed words not yet mastered (learning, then the dropped one), each with when it comes back.
       const work = await pg.$$eval('#wb-work .wb-row', bs => bs.map(b => [b.dataset.word, b.querySelector('small').textContent]));
@@ -1576,6 +1584,10 @@ const workWords = async page => {
         assert.equal(plan.match(/\d+/g).reduce((a, b) => a + +b, 0), n, `plan line adds up to ${n}: ${plan}`);
       }
       assert.match(await text(pg, '#p-plan'), /^This round: 3 words you missed before, 2 you got right before, and 15 new\.$/);
+      await pg.focus('[name=psize][value="20"]'); await pg.keyboard.press('ArrowRight');
+      assert.equal(await text(pg, '#p-go'), 'Start 30 words', 'sizes work from the keyboard');
+      assert.equal(await pg.$eval('[name=psize][value="30"]', r => r.labels[0].textContent), '30 words');
+      await pg.keyboard.press('ArrowLeft');
       assert.equal(await text(pg, '#s-todaybox'), '–Not practiced yet today');
       assert.equal(await text(pg, '#s-reviewbtn'), '3words to review ›');
       await pg.click('#s-reviewbtn');
@@ -1607,6 +1619,9 @@ const workWords = async page => {
       assert.equal(await text(pg, '#wd-practice'), 'Add to this round');
       await pg.click('#wd-practice');
       assert.equal(await text(pg, '#p-count'), '1 of 2');
+      await pg.evaluate(() => openWord('rhythm')); await pg.click('#wd-practice'); // the word being asked
+      assert.equal(await text(pg, '#p-ctx'), 'rhythm is already in this round.');
+      assert.equal(await text(pg, '#p-count'), '1 of 2', 'nothing added');
       await pg.fill('#p-in', 'rhythm'); await pg.press('#p-in', 'Enter');
       await pg.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 2');
       await pg.fill('#p-in', 'liaison'); await pg.press('#p-in', 'Enter');
@@ -1629,6 +1644,34 @@ const workWords = async page => {
       await pg.waitForSelector('#p-done:not([hidden])');
       assert.equal(await text(pg, '#p-dsub'), 'Right this time. It comes back on later days to lock in.');
       await ctx.close();
+    });
+
+    await check('large text on a 320 px phone: the new tabs wrap instead of scrolling sideways', async () => {
+      const { rows } = sampleLog({ P: 12, T: 10, G: 2, L: 3, R: 1 });
+      rows.push({ t: Date.now() - 864e5, w: 'conscientiousnessless', typed: 'x', ok: false, type: 'Other', hints: 0 });
+      const { ctx, pg } = await freshPage({ 'sb.log': rows, 'sb.opts': { intro: 1, scale: 2.4 } });
+      await pg.setViewportSize({ width: 320, height: 700 });
+      assert.equal(await pg.evaluate(() => document.documentElement.hasAttribute('data-big')), true);
+      for (const tab of ['practice', 'wordbook']) { // Progress already scrolled sideways here in 0.11.11; slice 4 rebuilds it
+        await pg.click(`#tab-${tab}`);
+        const over = await pg.evaluate(t => [...document.querySelectorAll(`#${t} *`)].filter(e => e.offsetParent && !e.classList.contains('vh') && (e.getBoundingClientRect().right > 321 || e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'hidden')).map(e => e.tagName + '.' + e.className).slice(0, 5), tab);
+        assert.deepEqual(over, [], `${tab}: something runs off the screen or is clipped`);
+        assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= 320), `${tab} scrolls sideways`);
+      }
+      await ctx.close();
+    });
+
+    await check('a round restored while the Wordbook was open says Back to your round', async () => {
+      const pg = await browser.newPage();
+      pg.on('pageerror', e => errors.push(`restore wordbook: ${e.message}`));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        localStorage.setItem('sb.log', JSON.stringify([{ t: Date.now() - 2 * 864e5, w: 'rhythm', typed: 'rythm', ok: false, type: 'Other', hints: 0 }]));
+        window.claude = { use: async () => null, hot: { snapshot() {}, ready(cb) { setTimeout(() => cb({ tab: 'wordbook', session: { kind: 'list', words: ['rhythm', 'liaison'], i: 0, res: [], first: {}, helped: {}, answered: {}, hints: 0, score: 0, requeued: {}, phase: 'ask', fb: '' } }), 0); } } };
+      });
+      await pg.goto(url);
+      await pg.waitForFunction(() => document.getElementById('wb-practice')?.textContent === 'Back to your round');
+      await pg.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

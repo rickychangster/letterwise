@@ -1107,6 +1107,100 @@ const visible = (page, sel) => page.isVisible(sel);
       }
     });
 
+    // 1.3: answers carry round fields (r, rn, d, sl, sc, from) that must survive every way history travels.
+    const freshPage = async (store = {}, sheetRows = null) => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`fields: ${e.message}`));
+      await pg.addInitScript(([d, rows]) => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+        for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v));
+        window.__appended = []; window.__spoken = [];
+        if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text);
+        if (rows) window.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, input) => {
+          if (tool === 'append_values') { window.__appended.push(...input.values); return { payload: {} }; }
+          const tab = input.range.split('!')[0];
+          return { payload: rows[tab] ? { range: input.range, values: rows[tab] } : { range: input.range } };
+        } } : null };
+      }, [store, sheetRows]);
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      return { ctx, pg };
+    };
+
+    await check('history fields: a round writes r on every answer and rn on its first, to the log and the Sheet', async () => {
+      const { ctx, pg } = await freshPage({ 'sb.sheet': 'FIELDS_SHEET' }, { Practice: [], Lookups: [] });
+      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
+      const saved = () => pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log') || '[]'));
+      const heard = () => pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
+      await pg.evaluate(() => startRound()); // built by buildRound: has rn
+      await pg.fill('#p-in', await heard());
+      await pg.click('#p-check');
+      await pg.waitForFunction(() => /^2 of/.test(document.getElementById('p-count').textContent));
+      await pg.fill('#p-in', 'zzz');
+      await pg.click('#p-check');
+      const built = (await saved()).slice(-2);
+      await pg.evaluate(() => startRound(['necessary'])); // a given list: r, but no rn
+      await pg.fill('#p-in', 'necessary');
+      await pg.click('#p-check');
+      const rows = { built, list: (await saved()).at(-1), size: +(await pg.inputValue('#p-size')) };
+      const [a, b] = rows.built;
+      assert.ok(Number.isFinite(a.r) && a.r === b.r, 'same r on every answer in a round');
+      assert.equal(a.rn, rows.size, 'rn on the first answer');
+      assert.equal(b.rn, undefined, 'rn only once');
+      assert.ok(Number.isFinite(rows.list.r) && rows.list.r !== a.r && rows.list.rn === undefined, 'a list round has its own r and no rn');
+      await pg.waitForFunction(() => window.__appended.length >= 3);
+      const sent = await pg.evaluate(() => window.__appended.filter(r => r.length === 8));
+      assert.equal(sent[0][5], `practice, round of ${rows.size}`, 'source column says the round size');
+      assert.equal(sent[0][6], `'${a.r}`, 'round start written as text, so Sheets keeps every digit');
+      assert.equal(sent[0][7], '', 'no sprint clock');
+      await ctx.close();
+    });
+
+    await check('history fields: backups and merges keep valid fields and drop bad ones', async () => {
+      const { ctx, pg } = await freshPage();
+      const t = Date.now() - 5000;
+      const out = await pg.evaluate(t => {
+        const good = { t, w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0, from: 'daily', r: t - 10, rn: 5, d: 12 };
+        const sprint = { t: t + 1, w: 'receive', typed: 'receive', ok: true, type: '', hints: 0, from: 'sprint', r: t - 5, sl: 120, sc: 4300 };
+        const bad = { t: t + 2, w: 'separate', typed: 'seperate', ok: false, type: 'x', hints: 0, from: 'evil', r: 'soon', rn: 2.5, d: -1, sl: 30, sc: Infinity };
+        mergeBackup({ app: 'letterwise', version: 1, log: [good, sprint, bad], lookups: [] });
+        const mine = JSON.parse(localStorage.getItem('sb.log'));
+        const again = mergeBackup({ app: 'letterwise', version: 1, log: mine, lookups: [] }); // this device's own history adds nothing new
+        return { log: mine, again: again.addP.length, stored: mine.length };
+      }, t);
+      const [g, sp, b] = out.log;
+      assert.deepEqual([g.from, g.r, g.rn, g.d], ['daily', t - 10, 5, 12], 'daily fields kept');
+      assert.deepEqual([sp.from, sp.sl, sp.sc], ['sprint', 120, 4300], 'sprint fields kept');
+      for (const k of ['from', 'r', 'rn', 'd', 'sl', 'sc']) assert.equal(b[k], undefined, `bad ${k} dropped`);
+      assert.equal(out.again, 0, 'backup round trip adds nothing');
+      assert.equal(out.stored, 3);
+      await ctx.close();
+    });
+
+    await check('history fields: the Sheet reads the source, round and sprint clock back', async () => {
+      const sheet = { Practice: [
+        ['2026-12-20 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'daily #12, 1 hint', "'1798200000000", ''],
+        ['2026-12-20 9:01:00', 'receive', 'receive', 'Correct', '', 'sprint 2 min', "'1798200050000", "'4300"],
+        ['2026-12-20 9:02:00', 'necessary', 'necessary', 'Correct', '', 'reminder', '', ''],
+        ['2026-12-20 9:03:00', 'separate', 'seperate', 'Wrong', 'Vowel sounds', 'practice, round of 20, 2 hints', "'1798200100000", ''],
+        ['2026-12-20 9:04:00', 'library', 'library', 'Correct', '', 'practice'],
+      ], Lookups: [] };
+      const { ctx, pg } = await freshPage({ 'sb.sheet': 'READ_SHEET' }, sheet);
+      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
+      const got = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).map(({ w, from, r, rn, d, sl, sc, hints }) => ({ w, from, r, rn, d, sl, sc, hints })));
+      const by = Object.fromEntries(got.map(r => [r.w, r]));
+      assert.deepEqual([by.rhythm.from, by.rhythm.d, by.rhythm.r, by.rhythm.hints], ['daily', 12, 1798200000000, 1]);
+      assert.deepEqual([by.receive.from, by.receive.sl, by.receive.sc], ['sprint', 120, 4300]);
+      assert.equal(by.necessary.from, 'reminder', 'reminder answers keep their source after a Sheet reload');
+      assert.deepEqual([by.separate.from, by.separate.rn, by.separate.hints, by.separate.r], [undefined, 20, 2, 1798200100000]);
+      assert.deepEqual([by.library.from, by.library.r], [undefined, undefined], 'a six-column row from an older sheet still reads');
+      // Sprint answers and the row that ends a Sprint never count towards learning.
+      const counts = await pg.evaluate(() => ({ all: JSON.parse(localStorage.getItem('sb.log')).length, learning: learningLog().length, receive: stats().receive }));
+      assert.deepEqual([counts.all, counts.learning, counts.receive], [5, 4, undefined]);
+      await ctx.close();
+    });
+
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

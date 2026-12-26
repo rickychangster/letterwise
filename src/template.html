@@ -666,18 +666,23 @@ const ICON = {
 /* ---------- state ---------- */
 const DEFAULT_OPTS = {voice:'device', voiceId:'', rate:1, followSystem:true, cloud:true, font:'standard', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0};
 let sheetId = DEFAULT_SHEET;
-let log = [];      // {t,w,typed,ok,type,hints}
+let log = [];      // {t,w,typed,ok,type,hints, from?, r?, rn?, d?, sl?, sc?}
 let lookups = [];  // {t,w,ok,mode}
 let pending = [];  // {tab,row,t}
 let mcp = null, sheetOK = false;
 let opts = {...DEFAULT_OPTS};
 const saveOpts = () => store.set('opts', opts);
 let session = null;
+// Bumped wherever log is replaced or added to; the caches below key on it (and on log.length, as a safety net).
+let logGen = 0;
+const bumpLog = () => { logGen++; };
+const memo = f => { let key = '', val; return () => { const k = `${logGen}|${log.length}`; if (k !== key) { key = k; val = f(); } return val; }; };
 const save = {mode:'local', err:false, last:0};
 const arr = v => Array.isArray(v) ? v : [];
 function loadState(){
   sheetId = String(store.get('sheet', DEFAULT_SHEET) || '');
   log = arr(store.get('log', [])).filter(r => r && typeof r.w === 'string');
+  bumpLog();
   lookups = arr(store.get('lookups', [])).filter(r => r && typeof r.w === 'string');
   pending = arr(store.get('pending', []));
   const o = store.get('opts', {});
@@ -885,15 +890,63 @@ function wordParts(word){
 }
 const partsText = w => { const p = wordParts(w); return p.length > 1 ? p.join(' · ') : ''; };
 
+/* ---------- answer rows ---------- */
+// Optional fields from 1.3 on: r (round start), rn (round size, on a round's first row), d (Daily five number),
+// sl (Sprint length: 60, 120, or 0 for no timer), sc (Sprint clock in ms), and from (where the answer came from).
+const FROMS = ['reminder', 'daily', 'sprint', 'added'];
+const posInt = v => Number.isInteger(v) && v > 0;
+function rowExtras(r){
+  const x = {};
+  if (FROMS.includes(r.from)) x.from = r.from;
+  if (Number.isFinite(r.r)) x.r = r.r;
+  if (posInt(r.rn)) x.rn = r.rn;
+  if (posInt(r.d)) x.d = r.d;
+  if ([0, 60, 120].includes(r.sl)) x.sl = r.sl;
+  if (Number.isFinite(r.sc)) x.sc = r.sc;
+  return x;
+}
+// The Sheet's Practice row: time, word, typed, result, mistake, source (F), round start (G), sprint clock (H).
+// G and H are written as text, so Sheets doesn't round a 13-digit time to 1.79828E+12.
+const SL_TEXT = {60: '60s', 120: '2 min', 0: 'no timer'};
+function sourceText(r){
+  const from = r.from || 'practice';
+  const base = from === 'daily' ? `daily #${r.d ?? ''}`.trim() : from === 'sprint' ? `sprint ${SL_TEXT[r.sl] ?? ''}`.trim() : from;
+  const parts = [base];
+  if (r.rn) parts.push(`round of ${r.rn}`);
+  if (r.hints) parts.push(plural(r.hints, 'hint'));
+  return parts.join(', ');
+}
+function practiceRow(r){
+  return [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, sourceText(r), r.r == null ? '' : txt(r.r), r.sc == null ? '' : txt(r.sc)];
+}
+// Reads column F back: "reminder", "daily #12, 2 hints", "sprint 2 min", "practice, round of 20".
+function parseSource(src, g, h){
+  const s = String(src ?? '').trim().toLowerCase(), x = {};
+  const m = s.match(/^(practice|reminder|daily|sprint|added)\b/);
+  if (m && m[1] !== 'practice') x.from = m[1];
+  const d = s.match(/^daily #(\d+)/); if (d) x.d = +d[1];
+  const sl = s.match(/^sprint (60s|2 min|no timer)/); if (sl) x.sl = {'60s': 60, '2 min': 120, 'no timer': 0}[sl[1]];
+  const rn = s.match(/round of (\d+)/); if (rn) x.rn = +rn[1];
+  const num = v => v === '' || v == null ? NaN : Number(unq(v));
+  x.r = num(g); x.sc = num(h);
+  return rowExtras(x);
+}
+
 /* ---------- word stats ---------- */
 const isWord = w => /^[A-Za-z][A-Za-z'-]*$/.test(w);
 function pool(){
   const extra = lookups.map(l => l.w).filter(w => isWord(w) && !WORDS.includes(w));
   return [...new Set([...WORDS, ...extra])];
 }
-function stats(){
+// Everything that counts towards learning: Sprint answers and the row marking a Sprint's end are kept apart.
+// (Plain function declarations, so tests and the console can call them.)
+const learningMemo = memo(() => log.filter(r => r.from !== 'sprint' && r.type !== 'Time up'));
+function learningLog(){ return learningMemo(); }
+const statsMemo = memo(statsNow);
+function stats(){ return statsMemo(); }
+function statsNow(){
   const s = {};
-  for (const r of [...log].sort((x, y) => x.t - y.t)) {
+  for (const r of [...learningLog()].sort((x, y) => x.t - y.t)) {
     const k = r.w, o = s[k] || (s[k] = {w:k, box:0, last:0, miss:0, tries:0, lastTyped:'', lastMiss:-Infinity});
     o.tries++; o.last = r.t;
     // A right answer typed into a reminder doesn't move the word on: iOS may have autocorrected it there.
@@ -1040,7 +1093,7 @@ function reminderQuiz(n = 30){
   // anyone can answer, and a later wild guess shouldn't hide an earlier useful misspelling.
   const close = (typed, w) => { const a = norm(typed), b = norm(w); return a !== b && isWord(typed) && lev(a, b) <= Math.max(2, Math.ceil(b.length / 3)); };
   const latest = new Map();
-  for (const r of log) if (!r.ok && r.typed && isWord(r.w) && close(r.typed, r.w) && !(latest.get(r.w)?.t > r.t)) latest.set(r.w, r);
+  for (const r of learningLog()) if (!r.ok && r.typed && isWord(r.w) && close(r.typed, r.w) && !(latest.get(r.w)?.t > r.t)) latest.set(r.w, r);
   const misses = [...latest.values()].filter(r => (st[r.w]?.box ?? 0) < 5).sort((a, b) => b.t - a.t);
   for (const r of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; out.push({ask: `Fix the spelling: ${r.typed}`, answer: r.w}); seen.add(r.w); }
   // Same order all day (seeded by the date), so an unchanged history doesn't reschedule the reminders.
@@ -1078,13 +1131,13 @@ async function loadSheet(){
   if (!sheetId) { sheetOK = false; save.mode = 'local'; setStatus('', 'Add your Google Sheet ID in Settings (the gear) to save there.'); renderAll(); return; }
   save.mode = 'sheet'; setStatus('', 'Reading your Google Sheet…');
   try {
-    const [prac, look] = await Promise.all([readTab('Practice!A2:F'), readTab('Lookups!A2:C')]);
+    const [prac, look] = await Promise.all([readTab('Practice!A2:H'), readTab('Lookups!A2:C')]);
     const seen = new Set(), once = k => !seen.has(k) && seen.add(k);
-    const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? ''), hints: hintsFrom(r[5])})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
+    const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? ''), hints: hintsFrom(r[5]), ...parseSource(r[5], r[6], r[7])})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
     const lk = look.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), ok: /^yes/i.test(r[2] || ''), mode: /^quick/i.test(r[2] || '') ? 'quick' : 'learn'})).filter(r => once(`l|${r.t}|${r.w}`));
-    const pendP = pending.filter(p => p.tab === 'Practice').map(p => ({t: p.t, w: unq(p.row[1]), typed: unq(p.row[2]), ok: p.row[3] === 'Correct', type: p.row[4], hints: hintsFrom(p.row[5])}));
+    const pendP = pending.filter(p => p.tab === 'Practice').map(p => ({t: p.t, w: unq(p.row[1]), typed: unq(p.row[2]), ok: p.row[3] === 'Correct', type: p.row[4], hints: hintsFrom(p.row[5]), ...parseSource(p.row[5], p.row[6], p.row[7])}));
     const pendL = pending.filter(p => p.tab === 'Lookups').map(p => ({t: p.t, w: unq(p.row[1]), ok: p.row[2] === 'Yes', mode: p.row[2] === 'Quick' ? 'quick' : 'learn'}));
-    log = [...fromSheet, ...pendP]; lookups = [...lk, ...pendL];
+    log = [...fromSheet, ...pendP]; lookups = [...lk, ...pendL]; bumpLog();
     store.set('log', log); store.set('lookups', lookups);
     sheetOK = true;
     setStatus('ok', 'Connected to your Google Sheet. New results are added as you go.');
@@ -1136,10 +1189,11 @@ const cur = () => session.words[session.i];
 let nextTimer = 0;
 function startRound(list){
   let words;
-  if (Array.isArray(list) && list.length) words = shuffle([...list]);
+  const built = !(Array.isArray(list) && list.length);
+  if (!built) words = shuffle([...list]);
   else words = buildRound(+$('p-size').value).words;
   clearTimeout(nextTimer);
-  session = {words, i:0, res:[], first:{}, helped:{}, answered:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:''};
+  session = {words, i:0, res:[], first:{}, helped:{}, answered:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: words.length} : {}), rnDone: false};
   document.body.classList.add('running');
   $('p-start').hidden = true; $('p-done').hidden = true; $('p-run').hidden = false;
   showAsk(true);
@@ -1173,11 +1227,18 @@ function showAsk(speak){
   $('p-in').value = ''; $('p-in').focus();
   if (speak) sayText(spoken(w));
 }
-function record(w, typed, ok, type, hints, t = Date.now(), from = 'practice'){
-  log.push({t, w, typed, ok, type, hints, ...(from === 'practice' ? {} : {from})}); store.set('log', log);
-  const src = hints ? `${from}, ${plural(hints, 'hint')}` : from;
-  queue('Practice', [txt(stamp(new Date(t))), txt(w), txt(typed), ok ? 'Correct' : 'Wrong', type, src], t);
+function record(w, typed, ok, type, hints, t = Date.now(), from = 'practice', extra = {}){
+  const row = {t, w, typed, ok, type, hints, ...rowExtras({...extra, from})};
+  log.push(row); bumpLog(); store.set('log', log);
+  queue('Practice', practiceRow(row), t);
   if (!ok) queue('Missed', [txt(stamp(new Date(t))), txt(w), txt(typed), type], t);
+}
+// The round fields for the answer being recorded now: r on every answer, rn on the round's first answer only.
+function roundFields(){
+  if (!session?.r) return {};
+  const x = {r: session.r};
+  if (session.rn && !session.rnDone) { x.rn = session.rn; session.rnDone = true; }
+  return x;
 }
 function hint(){
   if (session?.phase !== 'ask') return;
@@ -1211,7 +1272,7 @@ function check(){
   if (session.phase !== 'ask') return;
   const ok = norm(typed) === norm(w), type = ok ? '' : mistakeType(typed, w);
   session.answered[w] = 1;
-  record(w, typed, ok, type, session.hints);
+  record(w, typed, ok, type, session.hints, Date.now(), 'practice', roundFields());
   if (ok) {
     session.res[session.i] = session.hints ? 'help' : 'ok';
     if (session.hints) session.helped[w] = session.hints; else session.score++;
@@ -1248,7 +1309,7 @@ function hideStudy(){
 function skip(){
   if (session?.phase !== 'ask') return;
   const w = cur();
-  record(w, '', false, 'Did not know', session.hints);
+  record(w, '', false, 'Did not know', session.hints, Date.now(), 'practice', roundFields());
   session.answered[w] = 1;
   session.res[session.i] = 'bad';
   if (!session.first[w]) session.first[w] = {typed:'', type:'Did not know'};
@@ -1441,7 +1502,7 @@ async function ankiCopy(){
 let detailWord = '';
 function openWord(w){
   detailWord = w;
-  const st = stats()[w], hist = log.filter(r => r.w === w).sort((a, b) => b.t - a.t).slice(0, 8);
+  const st = stats()[w], hist = learningLog().filter(r => r.w === w).sort((a, b) => b.t - a.t).slice(0, 8);
   const looked = lookups.filter(l => l.w.toLowerCase() === w.toLowerCase()).length;
   setWord($('wd-word'), w);
   $('wd-parts').textContent = partsText(w);
@@ -1464,7 +1525,7 @@ let calWeeks = 12;
 function renderCal(){
   const wrap = $('g-calwrap'), width = wrap.clientWidth || 600;
   const weeks = Math.max(8, Math.min(53, Math.floor((width + 2) / 14)));
-  const counts = {}; for (const r of log) counts[dayKey(r.t)] = (counts[dayKey(r.t)] || 0) + 1;
+  const counts = {}; for (const r of learningLog()) counts[dayKey(r.t)] = (counts[dayKey(r.t)] || 0) + 1;
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const start = new Date(today); start.setDate(start.getDate() - today.getDay() - (weeks - 1) * 7);
   const lvl = n => !n ? 0 : n <= 5 ? 1 : n <= 15 ? 2 : n <= 30 ? 3 : 4;
@@ -1492,7 +1553,7 @@ function weekly(n = 12){
   const out = [];
   for (let i = 0; i < n; i++) {
     const s = new Date(d); s.setDate(d.getDate() + i * 7); const e = new Date(s); e.setDate(s.getDate() + 7);
-    const rs = log.filter(r => r.t >= s.getTime() && r.t < e.getTime());
+    const rs = learningLog().filter(r => r.t >= s.getTime() && r.t < e.getTime());
     out.push({start: s.getTime(), n: rs.length, right: rs.filter(r => r.ok).length, acc: rs.length ? Math.round(100 * rs.filter(r => r.ok).length / rs.length) : null});
   }
   return out;
@@ -1537,8 +1598,9 @@ chartRO.observe($('g-calwrap'));
 /* ---------- render ---------- */
 function renderSide(){
   const st = stats(), now = Date.now(), today = dayKey(now);
-  $('s-today').textContent = log.filter(r => dayKey(r.t) === today).length;
-  const wk = log.filter(r => now - r.t < 7 * DAY);
+  const ll = learningLog();
+  $('s-today').textContent = ll.filter(r => dayKey(r.t) === today).length;
+  const wk = ll.filter(r => now - r.t < 7 * DAY);
   $('s-acc').textContent = wk.length ? Math.round(100 * wk.filter(r => r.ok).length / wk.length) + '%' : '–';
   $('s-fix').textContent = Object.values(st).filter(o => o.miss > 0 && o.box < 2).length;
   const top = Object.values(st).filter(o => o.miss > 0).sort((a, b) => b.miss - a.miss || b.last - a.last).slice(0, 12);
@@ -1555,7 +1617,7 @@ function renderRecent(){
   $('l-recent').querySelectorAll('[data-recent]').forEach(b => b.onclick = () => showLookup([b.dataset.recent]));
 }
 function renderProgress(){
-  const st = stats(), arr = Object.values(st), now = Date.now();
+  const st = stats(), arr = Object.values(st), now = Date.now(), log = learningLog(); // Sprint answers don't count here
   const days = new Set(log.map(r => dayKey(r.t)));
   let streak = 0; const cd = new Date(now); if (!days.has(dayKey(cd.getTime()))) cd.setDate(cd.getDate() - 1);
   while (days.has(dayKey(cd.getTime())) && streak < 5000) { streak++; cd.setDate(cd.getDate() - 1); }
@@ -1737,13 +1799,13 @@ function mergeBackup(d){
   if (+d.version > 1) throw new Error('saved by a newer version');
   const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length <= 80;
   const haveP = new Set(log.map(pKey)), haveL = new Set(lookups.map(lKey));
-  const addP = d.log.filter(valid).filter(r => !haveP.has(pKey(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...(r.from === 'reminder' ? {from: 'reminder'} : {})}));
+  const addP = d.log.filter(valid).filter(r => !haveP.has(pKey(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...rowExtras(r)}));
   let upgraded = 0;
   const mine = new Map(lookups.map(l => [lKey(l), l]));
   for (const r of d.lookups) if (valid(r) && r.ok && mine.get(lKey(r))?.ok === false) { mine.get(lKey(r)).ok = true; upgraded++; }
   if (upgraded) store.set('lookups', lookups);
   const addL = d.lookups.filter(valid).filter(r => !haveL.has(lKey(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri', 'shared'].includes(r.mode) ? r.mode : 'learn'}));
-  log.push(...addP); lookups.push(...addL);
+  log.push(...addP); lookups.push(...addL); if (addP.length) bumpLog();
   if (addP.length) { log.sort((a, b) => a.t - b.t); store.set('log', log); }
   if (addL.length) { lookups.sort((a, b) => a.t - b.t); store.set('lookups', lookups); }
   return {addP, addL, upgraded};
@@ -1986,7 +2048,7 @@ $('o-restore').onchange = async e => {
     const {addP, addL, upgraded} = mergeBackup(JSON.parse(await f.text()));
     store.set('log', log); store.set('lookups', lookups);
     for (const r of addP) {
-      queue('Practice', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, r.hints ? `practice, ${plural(r.hints, 'hint')}` : 'practice'], r.t);
+      queue('Practice', practiceRow(r), r.t);
       if (!r.ok) queue('Missed', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.type], r.t);
     }
     for (const r of addL) queue('Lookups', [txt(stamp(new Date(r.t))), txt(r.w), r.ok ? 'Yes' : r.mode === 'quick' ? 'Quick' : 'No'], r.t);

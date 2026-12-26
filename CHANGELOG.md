@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- Answers can carry where they came from and which round they belong to (round start, round size, Daily five number, Sprint length and clock). Backups, iCloud copies, restores and the Google Sheet keep these fields; a backup's values are checked and anything odd is dropped. The Sheet gains two optional columns, G (Round) and H (Sprint clock); older sheets keep working.
+
+### Fixed
+- Answers typed into a reminder kept that source only on the device: after a Google Sheet reload they counted as practice. The Sheet's source column is now read back.
+
 ### Changed
 - Privacy page: drops a line about iPhone tips (Letterwise has no tips, purchases or payments) and says the home page, letterwise.rickychang.com, has no analytics. Support page: the phone apps' voice look-up works offline where the phone recognises speech on the phone itself, and the Android app turns keyboard suggestions off by itself.
 

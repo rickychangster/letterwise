@@ -114,11 +114,13 @@ Without the artifact runtime, every one of these features turns off on its own a
 2. Make three tabs named exactly **Practice**, **Missed** and **Lookups**.
 3. Put these headers in row 1 of each:
 
-   | Tab | A | B | C | D | E | F |
-   |---|---|---|---|---|---|---|
-   | Practice | Timestamp | Word | You typed | Result | Mistake type | Source |
-   | Missed | Timestamp | Word | You typed | Mistake type | | |
-   | Lookups | Timestamp | Word | Typed it back | | | |
+   | Tab | A | B | C | D | E | F | G | H |
+   |---|---|---|---|---|---|---|---|---|
+   | Practice | Timestamp | Word | You typed | Result | Mistake type | Source | Round | Sprint clock |
+   | Missed | Timestamp | Word | You typed | Mistake type | | | | |
+   | Lookups | Timestamp | Word | Typed it back | | | | | |
+
+   Round (G) and Sprint clock (H) were added in 0.12; a sheet made earlier works without them.
 
 4. Open **Settings** (the gear at the top), paste the sheet's URL or ID under **Google Sheet**, and press **Save and reload data**.
 

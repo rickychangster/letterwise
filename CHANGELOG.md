@@ -6,7 +6,6 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 - Answers can carry where they came from and which round they belong to (round start, round size, Daily five number, Sprint length and clock). Backups, iCloud copies, restores and the Google Sheet keep these fields; a backup's values are checked and anything odd is dropped. The Sheet gains two optional columns, G (Round) and H (Sprint clock); older sheets keep working.
-
 - Rings: each word's level is its box, 0 to 5 rings. Three rings is **mastered** (the old "solid"); five is locked in. From this version on, a word gains at most one ring per occasion, 20 hours apart, so "Practice this word" can't push a word to five rings in an afternoon. Earlier answers keep the old rule, so nobody's levels change on update.
 - Words you got right the first time come back after 1 day and 3 days until they're mastered, at most 2 a round, after the words you missed.
 - After 5 days away, the first round opens with a few words you've mastered.
@@ -15,19 +14,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - **Wordbook** tab, in place of the Anki tab: every word you've practiced, by its rings. Words to work on (missed and not yet mastered, with when each comes back, and Practice these to run up to 20 of them), Needs a refresh, the Mastered, Getting there and Learning groups, and Words you've turned around.
 - Anki export is a dialog, opened from the Wordbook, from Settings, or from "Make Anki cards from misses" on the round summary. The file it makes is unchanged.
 - The Practice tab: a start card with the plan line and round sizes of 5, 10, 20 or 30 words, and two numbers beside it, practiced today and words to review. The round summary says which words moved up.
+- A streak that forgives: one rest day in any 7 keeps it alive ("12-day streak · rested Tuesday"); two missed days in a row end it. The calendar outlines rest days, and with no streak now, Progress shows your best one instead of 0.
+- Letter tiles flip into place after a right answer, with a light tap per tile on phones (at most 12) and a chime that rises with each right answer in a row. On a miss, the correct letters slide into the gaps. With Reduce Motion they simply appear.
+- After a right answer the answer box stays open, so the keyboard stays up: start typing the next word, press Enter, or tap Next to move on.
 
 ### Fixed
 - Restoring a backup in the Claude version wrote every answer to the Google Sheet as practice, so answers first typed into an iPhone reminder counted as practice after the next Sheet reload. The Sheet now gets each answer's real source and reads it back. A sheet trimmed to columns A–F keeps working.
 
-- A streak that forgives: one rest day in any 7 keeps it alive ("12-day streak · rested Tuesday"); two missed days in a row end it. The calendar outlines rest days, and with no streak now, Progress shows your best one instead of 0.
-
-- Letter tiles flip into place after a right answer, with a light tap per tile on phones (at most 12) and a chime that rises with each right answer in a row. On a miss, the correct letters slide into the gaps. With Reduce Motion they simply appear.
-- After a right answer the answer box stays open, so the keyboard stays up: start typing the next word, press Enter, or tap Next to move on.
-
 ### Changed
 - The Practice sidebar is gone: its numbers are on the Practice tab and in Progress, and Your trickiest words gives way to the Wordbook. The Progress word table moves to the Wordbook too.
 - Rounds of 50 words are dropped; 5 is new.
-- A miss plays one soft, neutral note instead of a low tone. Letter tiles are read by screen readers as one label ("You typed recieve; correct: receive") instead of letter by letter.
+- A miss plays one soft, neutral note instead of a low tone. Letter tiles are read by screen readers as one label ("You typed recieve; correct: receive, i and e swapped") instead of letter by letter.
 - Progress shows words mastered and the last 7 days' accuracy.
 - Privacy page: drops a line about iPhone tips (Letterwise has no tips, purchases or payments) and says the home page, letterwise.rickychang.com, has no analytics. Support page: the phone apps' voice look-up works offline where the phone recognises speech on the phone itself, and the Android app turns keyboard suggestions off by itself.
 

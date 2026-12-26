@@ -897,12 +897,20 @@ function explain(typed, word, type){
   if (type === 'Extra letter') return `Leave out the extra ${andList(extra)}.`;
   return 'Several letters are different. Compare the tiles below.';
 }
+// What differs, in words, for the tiles' label: "i and e swapped", or "missing c, extra s".
+function diffText(typed, word){
+  const a = norm(typed), b = word.toLowerCase();
+  for (let i = 0; i < a.length - 1; i++) if (a[i] !== a[i + 1] && a.slice(0, i) + a[i + 1] + a[i] + a.slice(i + 2) === b) return `${a[i]} and ${a[i + 1]} swapped`;
+  const ops = lcsOps(a, b), miss = ops.filter(o => o[0] === '+').map(o => o[1]), extra = ops.filter(o => o[0] === '-').map(o => o[1]);
+  return [miss.length ? `missing ${andList(miss)}` : '', extra.length ? `extra ${andList(extra)}` : ''].filter(Boolean).join(', ');
+}
+const diffLabel = (typed, w) => { const d = diffText(typed, w); return `You typed ${typed}; correct: ${w}${d ? `, ${d}` : ''}`; };
 function tilesHTML(typed, word){
   const ops = lcsOps(norm(typed), word.toLowerCase()); let k = 0;
   return ops.map(o => {
-    if (o[0] === '-') return `<span class="tile extra" title="extra letter">${esc(o[1])}</span>`;
+    if (o[0] === '-') return `<span class="tile extra" aria-hidden="true">${esc(o[1])}</span>`;
     const ch = esc(word[k++]);
-    return o[0] === '+' ? `<span class="tile miss" title="missing letter">${ch}</span>` : `<span class="tile">${ch}</span>`;
+    return o[0] === '+' ? `<span class="tile miss" aria-hidden="true">${ch}</span>` : `<span class="tile" aria-hidden="true">${ch}</span>`;
   }).join('');
 }
 const tilesOK = w => [...w].map((c, i) => `<span class="tile" style="--i:${i}" aria-hidden="true">${esc(c)}</span>`).join('');
@@ -1110,7 +1118,12 @@ function plannedRound(n){
   return planned.rd;
 }
 // "This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new."
-// Redrawn when the app comes back into view, so one left open overnight shows today's plan and streak.
+// Redrawn at local midnight and when the app comes back into view, so one left open overnight shows today's plan
+// and streak.
+(function atMidnight(){
+  const t = new Date(); t.setHours(24, 0, 5, 0);
+  setTimeout(() => { if (typeof renderHome === 'function') { renderHome(); renderProgress(); } atMidnight(); }, Math.min(t - Date.now(), 2 ** 31 - 1));
+})();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && typeof renderHome === 'function') { renderHome(); if (!$('progress').hidden) renderProgress(); } });
 function planLine(c){
   const parts = [[c.missed, 'you missed before'], [c.right, 'you got right before'], [c.looked, 'you looked up'], [c.fresh, 'new']].filter(([k]) => k > 0);
@@ -1368,7 +1381,7 @@ function startRound(list, kind = Array.isArray(list) && list.length ? 'list' : '
   let words;
   if (!built) words = shuffle([...list]);
   else { words = plannedRound(roundSize()).words; planned = null; }
-  clearTimeout(nextTimer);
+  clearTimeout(nextTimer); stopTaps();
   const st = stats();
   session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: words.length} : {}), rnDone: false,
     startBox: Object.fromEntries(words.map(w => [w, st[w]?.box ?? 0]))};
@@ -1391,7 +1404,7 @@ function setMode(m){
   $('p-check').hidden = m !== 'ask' && m !== 'recall';
   $('p-inlbl').textContent = m === 'recall' ? 'Now type it from memory' : 'Type the word you heard';
   $('p-next').hidden = m !== 'right'; // the answer box stays editable, so the keyboard stays up and a typed letter carries on
-  $('p-keys').innerHTML = m === 'study' ? '<kbd>Enter</kbd> hide it and type' : m === 'recall' ? '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>Esc</kbd> show it again' : '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>?</kbd> hint &nbsp; <kbd>Esc</kbd> show me';
+  $('p-keys').innerHTML = m === 'right' ? '<kbd>Enter</kbd> next, or start typing the next word' : m === 'study' ? '<kbd>Enter</kbd> hide it and type' : m === 'recall' ? '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>Esc</kbd> show it again' : '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>?</kbd> hint &nbsp; <kbd>Esc</kbd> show me';
 }
 function showAsk(speak, keep = ''){
   const w = cur();
@@ -1468,8 +1481,10 @@ function check(){
   renderHome();
 }
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let tapTimers = [];
+const stopTaps = () => { tapTimers.forEach(clearTimeout); tapTimers = []; }; // taps never run on into the next word or the summary
 function right(w, afterStudy){
-  setMode('right'); session.rightAt = Date.now();
+  setMode('right'); session.rightAt = Date.now(); session.awaitUp = true; // until the key that checked is let go
   $('p-in').value = '';
   const step = tileStep(w.length), taps = can('haptic') && opts.haptics && !reduceMotion();
   beep(true, {step: session.run || 0, buzz: !taps});
@@ -1478,14 +1493,15 @@ function right(w, afterStudy){
   $('p-fb').innerHTML = `<p class="verdict ok">${afterStudy ? 'Got it' : 'Correct'}</p>` + tilesBox(tilesOK(w), w.length, 'ok flip', w, `;--step:${step}ms`);
   if (taps) { // a light tap per tile, at most 12, then the usual "right" vibration
     const n = Math.min(12, w.length);
-    for (let i = 0; i < n; i++) setTimeout(() => safe(() => PLATFORM.haptic('tap')), i * step);
-    setTimeout(() => safe(() => PLATFORM.haptic('right')), n * step + 60);
+    stopTaps();
+    for (let i = 0; i < n; i++) tapTimers.push(setTimeout(() => safe(() => PLATFORM.haptic('tap')), i * step));
+    tapTimers.push(setTimeout(() => safe(() => PLATFORM.haptic('right')), n * step + 60));
   }
   clearTimeout(nextTimer); nextTimer = setTimeout(next, 1000);
 }
 function showStudy(w, typed, type, lead){
   const fb = `<p class="verdict bad">${esc(lead || (typed ? 'Not quite' : 'Here it is'))}</p><p class="explain">${esc(explain(typed, w, type))}</p>` +
-    (typed ? tilesBox(tilesHTML(typed, w), lcsOps(norm(typed), w.toLowerCase()).length, 'fix', `You typed ${typed}; correct: ${w}`) + `<p class="legend"><span class="tile miss sm">a</span> missing letter &nbsp; <span class="tile extra sm">a</span> extra letter</p>` : '');
+    (typed ? tilesBox(tilesHTML(typed, w), lcsOps(norm(typed), w.toLowerCase()).length, 'fix', diffLabel(typed, w)) + `<p class="legend"><span class="tile miss sm">a</span> missing letter &nbsp; <span class="tile extra sm">a</span> extra letter</p>` : '');
   session.fb = fb;
   $('p-fb').innerHTML = fb;
   setWord($('p-sword'), w);
@@ -1503,6 +1519,7 @@ function skip(){
   if (session?.phase !== 'ask') return;
   const w = cur();
   record(w, '', false, 'Did not know', session.hints, Date.now(), rowFrom(w), roundFields());
+  session.run = 0;
   session.answered[w] = 1;
   session.res[session.i] = 'bad';
   if (!session.first[w]) session.first[w] = {typed:'', type:'Did not know'};
@@ -1512,13 +1529,13 @@ function skip(){
 }
 // keep: letters typed during the pause after a right answer, carried into the next word's box.
 function next({keep = ''} = {}){
-  clearTimeout(nextTimer);
+  clearTimeout(nextTimer); stopTaps();
   session.i++;
   if (session.i >= session.words.length) return finish();
   showAsk(true, keep);
 }
 function finish(){
-  clearTimeout(nextTimer);
+  clearTimeout(nextTimer); stopTaps();
   session.phase = 'done';
   syncRunning();
   const total = Object.keys(session.answered || {}).length;
@@ -1535,7 +1552,7 @@ function finish(){
   $('p-up').innerHTML = up.length ? `<b>${esc(plural(up.length, 'word'))} moved up</b>${nowMastered.length ? ` · ${nowMastered.length === 1 ? `<i>${esc(nowMastered[0])}</i> is` : nowMastered.length === 2 ? `<i>${esc(nowMastered[0])}</i> and <i>${esc(nowMastered[1])}</i> are` : `${nowMastered.length} are`} now mastered` : ''}` : '';
   const rows = [...missed.map(w => [w, session.first[w]]), ...helped.map(w => [w, null])];
   $('p-review').hidden = !rows.length;
-  $('p-rbody').innerHTML = rows.map(([w, f]) => `<tr><td><button class="link" data-word="${esc(w)}">${esc(w)}</button></td><td>${f ? (f.typed ? `<div class="tiles">${tilesHTML(f.typed, w)}</div>` : 'Shown') : 'Right, with hints'}</td><td>${f ? esc(f.typed ? explain(f.typed, w, f.type) : 'You asked to see it.') : `${plural(session.helped[w], 'hint')} used`}</td></tr>`).join('');
+  $('p-rbody').innerHTML = rows.map(([w, f]) => `<tr><td><button class="link" data-word="${esc(w)}">${esc(w)}</button></td><td>${f ? (f.typed ? tilesBox(tilesHTML(f.typed, w), 0, '', diffLabel(f.typed, w)) : 'Shown') : 'Right, with hints'}</td><td>${f ? esc(f.typed ? explain(f.typed, w, f.type) : 'You asked to see it.') : `${plural(session.helped[w], 'hint')} used`}</td></tr>`).join('');
   session.retry = [...missed, ...helped];
   $('p-retry').hidden = !session.retry.length;
   $('p-retry').textContent = `Practice ${session.retry.length === 1 ? 'this word' : `these ${session.retry.length}`} again now`;
@@ -2448,7 +2465,8 @@ $('p-again').onclick = () => startRound(null, 'round');
 $('p-retry').onclick = () => startRound(session?.retry, 'retry');
 document.querySelectorAll('[name=psize]').forEach(r => r.onchange = renderHome);
 // Enter after a right answer moves on, but not a second submit from the same key press (some phone keyboards send two).
-$('p-askbox').onsubmit = e => { e.preventDefault(); if (session?.phase === 'right') { if (Date.now() - session.rightAt > 400) next(); } else check(); };
+$('p-askbox').onsubmit = e => { e.preventDefault(); if (session?.phase === 'right') { if (!session.awaitUp || Date.now() - session.rightAt > 400) next(); } else check(); };
+$('p-in').addEventListener('keyup', () => { if (session) session.awaitUp = false; });
 $('p-next').onclick = () => { if (session?.phase === 'right') next(); };
 $('p-next').addEventListener('mousedown', e => e.preventDefault()); // keeps the answer box focused, so the keyboard stays up
 $('p-in').addEventListener('input', () => { if (session?.phase === 'right' && $('p-in').value) next({keep: $('p-in').value}); });

@@ -1693,6 +1693,9 @@ const workWords = async page => {
       assert.deepEqual(await run(span(990, 998, [997])), [0, 8, null], 'missed yesterday with a rest day 3 days ago: no streak now');
       assert.deepEqual(await run(span(990, 997)), [0, 8, null], 'last practice 3 days ago');
       assert.deepEqual(await run([]), [0, 0, null], 'no history');
+      // Left open past midnight: the same cached pass, a new today.
+      await pg.evaluate(() => mergeBackup({ app: 'letterwise', version: 1, log: [2, 1, 0].map(n => ({ t: Date.now() - n * 864e5, w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0 })), lookups: [] }));
+      assert.deepEqual(await pg.evaluate(() => [0, 1, 2, 3].map(k => streak(Date.now() + k * 864e5).n)), [3, 3, 3, 0], 'tomorrow keeps it, the day after rests, then it ends');
       // Calendar days through a daylight-saving change (14 Mar 2027 in Los Angeles) are one apart.
       assert.deepEqual(await pg.evaluate(() => [12, 13, 14, 15].map(d => dayNum(new Date(2027, 2, d, 23, 30).getTime())).map((n, i, a) => i ? n - a[i - 1] : 0)), [0, 1, 1, 1]);
       assert.equal(await pg.evaluate(() => numDate(dayNum(new Date(2027, 2, 14, 0, 30).getTime())).getDate()), 14);
@@ -1741,8 +1744,7 @@ const workWords = async page => {
       assert.equal(await text(pg, '#p-count'), '2 of 3');
       assert.equal(await pg.inputValue('#p-in'), 's', 'the letter carries on');
       await pg.fill('#p-in', await word()); await pg.press('#p-in', 'Enter');
-      await pg.waitForTimeout(450);
-      await pg.press('#p-in', 'Enter');
+      await pg.press('#p-in', 'Enter'); // a fresh press, straight away
       assert.equal(await text(pg, '#p-count'), '3 of 3', 'Enter moves on straight away');
       await pg.fill('#p-in', await word()); await pg.press('#p-in', 'Enter');
       await pg.click('#p-next');
@@ -1758,11 +1760,41 @@ const workWords = async page => {
       await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
       await pg.evaluate(() => startRound(['receive', 'receive'], 'list'));
       await pg.fill('#p-in', 'recieve'); await pg.press('#p-in', 'Enter');
-      assert.equal(await pg.$eval('#p-fb .tiles', e => e.getAttribute('aria-label')), 'You typed recieve; correct: receive');
+      assert.equal(await pg.$eval('#p-fb .tiles', e => e.getAttribute('aria-label')), 'You typed recieve; correct: receive, i and e swapped');
+      assert.equal(await pg.evaluate(() => [diffText('neccesary', 'necessary'), diffText('rythm', 'rhythm')].join(' | ')), 'missing s, extra c | missing h');
       assert.ok(await pg.$$eval('#p-fb .tile', ts => ts.every(t => getComputedStyle(t).animationName === 'none')));
       await pg.click('#p-hide'); await pg.fill('#p-in', 'receive'); await pg.press('#p-in', 'Enter');
       assert.ok(await pg.$$eval('#p-fb .tile', ts => ts.length > 0 && ts.every(t => getComputedStyle(t).animationName === 'none')), 'no flip with Reduce Motion');
       await ctx.close();
+    });
+
+    await check('tiles: a long word stays under 600 ms, with at most 12 taps then one right vibration', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`taps: ${e.message}`));
+      await pg.addInitScript(() => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1, haptics: true }));
+        window.__h = [];
+        window.LetterwisePlatform = { api: 1, name: 'test', haptic: k => { window.__h.push(k); } };
+      });
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.evaluate(() => startRound(['characteristic'], 'list'));
+      await pg.evaluate(() => { window.__h = []; });
+      await pg.fill('#p-in', 'characteristic'); await pg.press('#p-in', 'Enter');
+      await pg.waitForTimeout(700);
+      const taps = await pg.evaluate(() => window.__h);
+      const n = taps.filter(k => k === 'tap').length;
+      assert.ok(n === 12 && taps.at(-1) === 'right' && taps.filter(k => k === 'right').length === 1, JSON.stringify(taps));
+      await ctx.close();
+      const slow = await browser.newContext({ serviceWorkers: 'block' });
+      const p2 = await slow.newPage();
+      await p2.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await p2.goto(url); await p2.waitForFunction(() => !document.querySelector('main').inert);
+      await p2.evaluate(() => startRound(['characteristic'], 'list'));
+      await p2.fill('#p-in', 'characteristic'); await p2.press('#p-in', 'Enter');
+      const last = await p2.evaluate(() => { const t = [...document.querySelectorAll('#p-fb .tile')]; return parseFloat(getComputedStyle(t.at(-1)).animationDelay) * 1000 + parseFloat(getComputedStyle(t.at(-1)).animationDuration) * 1000; });
+      assert.ok(last <= 600, `characteristic finishes at ${last} ms`);
+      await slow.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

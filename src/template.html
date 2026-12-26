@@ -956,8 +956,13 @@ function explain(typed, word, type){
   // "double m" when both letters of a pair are missing; "a second s" when one is; a letter at a real silent
   // spot (knife, write, gnaw, psalm, rhythm, thumb, doubt, autumn, night) is called silent, and only that.
   const need = [], silent = [];
-  const silentAt = k => { const c = b[k], n = b[k + 1], p = b[k - 1]; return (k === 0 && ((c === 'k' && n === 'n') || (c === 'w' && n === 'r') || (c === 'g' && n === 'n') || (c === 'p' && (n === 's' || n === 'n'))))
-    || (c === 'h' && p === 'r') || (c === 'b' && (k === b.length - 1 && p === 'm' || n === 't')) || (c === 'n' && k === b.length - 1 && p === 'm') || (c === 'g' && n === 'h') || (c === 'h' && p === 'g'); };
+  // gh is silent after a vowel at the end or before t (night, though), except where it says f (laugh, enough);
+  // rh only at the start or end (rhythm, myrrh); bt only in doubt, debt and subtle.
+  const ghSilent = g => /[aeiouy]/.test(b[g - 1] || '') && (g + 2 === b.length || b[g + 2] === 't') && !/(lau|cou|enou|rou|tou|trou)gh/.test(b);
+  const silentAt = k => { const c = b[k], n = b[k + 1], p = b[k - 1], end = k === b.length - 1;
+    return (k === 0 && ((c === 'k' && n === 'n') || (c === 'w' && n === 'r') || (c === 'g' && n === 'n') || (c === 'p' && (n === 's' || n === 'n'))))
+      || (c === 'h' && p === 'r' && (k === 1 || end)) || (c === 'b' && ((end && p === 'm') || (n === 't' && /^(un)?doubt|^debt|^subtl/.test(b))))
+      || (c === 'n' && end && p === 'm') || (c === 'g' && n === 'h' && ghSilent(k)) || (c === 'h' && p === 'g' && ghSilent(k - 1)); };
   for (let i = 0, k = 0; i < ops.length; i++) {
     const [op, c] = ops[i];
     if (op === '-') continue;
@@ -967,8 +972,10 @@ function explain(typed, word, type){
     else need.push((ops[i - 1]?.[0] === '=' && ops[i - 1][1] === c) || (ops[i + 1]?.[0] === '=' && ops[i + 1][1] === c) ? `a second ${c}` : q(c));
     k++;
   }
-  const missingType = type === 'Missing letter' || type === 'Silent / missing letter';
+  const missingType = (type === 'Missing letter' || type === 'Silent / missing letter') && !ops.some(o => o[0] === '-'); // with extra letters too (an older stored type): the general tip
+  { const n = {}; need.forEach(x => n[x] = (n[x] || 0) + 1); need.splice(0, need.length, ...Object.entries(n).map(([x, k]) => k > 1 && x.startsWith('"') ? `${x} twice` : x)); } // "e" twice, not "e" and "e"
   if (missingType && silent.length) return `${word} has ${silent.length > 1 ? `silent ${andList(silent)}` : `a silent ${silent[0]}`}${need.length ? `, and also ${andList(need)}` : ''}. Silent letters are easy to miss.`;
+  // "needs ... too" is reached only from a stored type: today a single dropped double letter is typed 'Double letters'.
   if (missingType && need.length) return need.every(x => x.startsWith('a second')) ? `${word} needs ${andList(need)} too.` : `${word} also has ${andList(need)}.`;
   if (type === 'Extra letter') return `Leave out the extra ${andList(extra)}.`;
   return 'This one has a few tricky spots. Compare the tiles below.';

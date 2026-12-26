@@ -396,7 +396,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
       <div id="p-sprint" class="card" hidden>
         <div class="sbar" aria-hidden="true"><i id="sp-bar" style="width:100%"></i></div>
         <div class="dotsrow"><span class="count" id="sp-left"></span><span class="count" id="sp-score" style="margin-left:auto"></span><button class="link" id="sp-end">End</button></div>
-        <p class="verdict" id="sp-count"></p>
+        <p class="verdict" id="sp-count" role="status"></p>
         <div id="sp-play">
           <div class="row center"><button class="speak" id="sp-say" aria-label="Say the word again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button></div>
           <form id="sp-form" autocomplete="off">
@@ -1052,7 +1052,7 @@ function rowExtras(r){
 }
 // The Sheet's Practice row: time, word, typed, result, mistake, source (F), round start (G), sprint clock (H).
 // G and H are written as text, so Sheets doesn't round a 13-digit time to 1.79828E+12.
-const SL_TEXT = {60: '60s', 120: '2 min', 0: 'no timer'};
+const SL_TEXT = {60: '60s', 120: '120s', 0: 'no timer'};
 function sourceText(r){
   const from = r.from || 'practice';
   const base = from === 'daily' ? `daily #${r.d ?? ''}`.trim() : from === 'sprint' ? `sprint ${SL_TEXT[r.sl] ?? ''}`.trim() : from;
@@ -1070,7 +1070,7 @@ function parseSource(src, g, h, t){
   const m = s.match(/^(practice|reminder|daily|sprint|added)\b/);
   if (m && m[1] !== 'practice') x.from = m[1];
   const d = s.match(/^daily #(\d+)/); if (d) x.d = +d[1];
-  const sl = s.match(/^sprint (60s|2 min|no timer)/); if (sl) x.sl = {'60s': 60, '2 min': 120, 'no timer': 0}[sl[1]];
+  const sl = s.match(/^sprint (60s|120s|2 min|no timer)/); if (sl) x.sl = {'60s': 60, '120s': 120, '2 min': 120, 'no timer': 0}[sl[1]]; // '2 min': 1.3 test builds
   const rn = s.match(/round of (\d+)/); if (rn) x.rn = +rn[1];
   const num = v => v === '' || v == null ? NaN : Number(unq(v));
   x.r = num(g); x.sc = num(h); x.t = t;
@@ -2074,7 +2074,7 @@ function renderBadges(){
   const got = {...badges()}, un = sprintOn() && sprintUnlocked();
   if (un) got.sprinter = {t: un.t, why: 'You unlocked Sprint by mastering more than 20 words.'}; // the secret one, shown once revealed
   const earned = [...BADGES, ...(un ? [SPRINTER] : [])].filter(b => got[b.id]), next = BADGES.filter(b => !got[b.id]).slice(0, 3);
-  const fmt = t => badgeDay(t), key = [...earned, '|', ...next].map(b => b.id || b).join();
+  const fmt = t => badgeDay(t), key = [...earned.map(b => `${b.id}@${got[b.id].t}`), '|', ...next.map(b => b.id)].join();
   if ($('g-badges').dataset.k !== key) $('g-badges').dataset.k = key, $('g-badges').innerHTML = [...earned.map(b => `<button class="badge" data-badge="${b.id}" aria-pressed="false" aria-label="${esc(`${b.name}, earned ${fmt(got[b.id].t)}`)}">${badgeSVG(b)}<span aria-hidden="true">${esc(b.name)}</span></button>`),
     ...next.map(b => `<button class="badge locked" data-badge="${b.id}" aria-pressed="false" aria-label="${esc(`${b.name}, not yet: ${b.how}`)}">${badgeSVG(b, true)}<span aria-hidden="true">${esc(b.name)}</span></button>`)].join('');
   $('g-badgemore').textContent = BADGES.some(b => !got[b.id] && !next.includes(b)) ? 'More to find as you go.' : '';
@@ -2124,7 +2124,7 @@ const sprintMemo = memo(() => {
 });
 function sprintRuns(){ return sprintMemo(); }
 const betterRun = (a, b) => a.right - b.right || (b.time ?? 0) - (a.time ?? 0); // more right, then (No timer) faster
-function sprintBest(sl, except){ return sprintRuns().filter(x => x.done && x.sl === sl && x.r !== except).sort((a, b) => betterRun(b, a))[0] || null; }
+function sprintBest(sl, except){ return sprintRuns().filter(x => x.done && x.right > 0 && x.sl === sl && x.r !== except).sort((a, b) => betterRun(b, a))[0] || null; }
 const fmtClock = ms => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const runText = x => x.sl ? `${x.right} right in ${x.sl === 60 ? '60 seconds' : '2 minutes'}` : `${x.right}/${SPRINT_WORDS} in ${fmtClock(x.time)}`;
 function renderSprintRow(){
@@ -2156,16 +2156,17 @@ function startSprint(sl){
     res: [], first: {}, helped: {}, answered: {}, added: {}, requeued: {}, startBox: {}, hints: 0, score: 0, fb: ''};
   syncRunning();
   for (const id of ['p-start', 'p-run', 'p-done']) $(id).hidden = true;
-  $('p-sprint').hidden = false; $('sp-play').hidden = true; $('sp-fb').innerHTML = ''; $('sp-in').value = ''; $('sp-live').textContent = '';
-  $('sp-bar').style.width = '100%'; $('sp-left').textContent = sl ? `${sl === 60 ? '1:00' : '2:00'}` : `0 of ${SPRINT_WORDS}`; $('sp-score').textContent = '';
+  // The answer box is focused now, inside the tap, so iOS raises the keyboard; read-only until the count-in ends.
+  $('p-sprint').hidden = false; $('sp-play').hidden = false; $('sp-fb').innerHTML = ''; $('sp-in').value = ''; $('sp-in').readOnly = true; $('sp-live').textContent = '';
+  $('sp-bar').style.width = '100%'; $('sp-left').textContent = sl ? `${sl === 60 ? '1:00' : '2:00'}` : `Word 1 of ${SPRINT_WORDS}`; $('sp-score').textContent = '';
   [3, 2, 1].forEach((k, i) => spTimers.push(setTimeout(() => { $('sp-count').textContent = String(k); }, i * 800)));
   $('sp-count').textContent = '3';
   spTimers.push(setTimeout(() => {
     if (session?.kind !== 'sprint' || session.phase !== 'count') return;
-    session.r = Date.now(); $('sp-count').textContent = ''; $('sp-play').hidden = false;
+    session.r = Date.now(); $('sp-count').textContent = ''; $('sp-in').readOnly = false;
     spResume(); spWord(); spTick = setInterval(spUpdate, 100); spUpdate();
   }, 2400));
-  $('sp-end').focus();
+  $('sp-in').focus();
 }
 function spWord(keep = ''){
   if (!session.bag.length) session.bag = shuffle(session.pool.filter(w => w !== session.cur)); // reshuffled once the pool runs out
@@ -2173,13 +2174,13 @@ function spWord(keep = ''){
   $('sp-fb').innerHTML = ''; $('sp-in').value = keep; $('sp-in').focus();
   if (keep) $('sp-in').setSelectionRange(keep.length, keep.length);
   // "10 seconds left" goes between words, so it doesn't talk over the spoken word
-  if (session.tenSay) { session.tenSay = false; $('sp-live').textContent = '10 seconds left'; setTimeout(() => session?.kind === 'sprint' && session.phase === 'ask' && sayText(session.cur), 900); }
+  if (session.tenSay) { session.tenSay = false; $('sp-live').textContent = '10 seconds left'; spPause(); setTimeout(() => { if (session?.kind === 'sprint' && session.phase === 'ask') { spResume(); sayText(session.cur); } }, 900); }
   else sayText(session.cur);
 }
 function spUpdate(){
   if (session?.kind !== 'sprint' || session.phase === 'done' || session.phase === 'count') return;
   const t = spClock();
-  if (!session.sl) { $('sp-left').textContent = `${session.n} of ${SPRINT_WORDS} · ${fmtClock(t)}`; return; }
+  if (!session.sl) { $('sp-left').textContent = `Word ${Math.min(SPRINT_WORDS, session.n + 1)} of ${SPRINT_WORDS} · ${fmtClock(t)}`; return; }
   const left = Math.max(0, session.sl * 1000 - t);
   $('sp-bar').style.width = `${(100 * left / (session.sl * 1000)).toFixed(1)}%`;
   $('sp-left').textContent = fmtClock(Math.ceil(left / 1000) * 1000);
@@ -2191,13 +2192,14 @@ function spUpdate(){
 }
 function spCheck(){
   if (session?.kind !== 'sprint' || session.phase !== 'ask') return;
+  if (session.sl && spClock() >= session.sl * 1000) return spUpdate(); // too late: time is up
   const typed = $('sp-in').value.trim();
   if (!typed) return $('sp-in').focus();
   const w = session.cur, ok = norm(typed) === norm(w);
   record(w, typed, ok, ok ? '' : mistakeType(typed, w), 0, Date.now(), 'sprint', {r: session.r, sl: session.sl, sc: Math.round(spClock())});
   session.n++;
   if (ok) session.right++; else if (!session.misses.includes(w)) session.misses.push(w);
-  $('sp-score').textContent = `${session.right} right`;
+  $('sp-score').textContent = session.right ? `${session.right} right` : ''; // never "0 right"
   beep(ok);
   if (!session.sl && session.n >= SPRINT_WORDS) return endSprint(true);
   if (ok) return spWord();
@@ -2207,9 +2209,9 @@ function spCheck(){
   session.pauseTimer = setTimeout(() => { if (session?.kind === 'sprint' && session.phase === 'pause') { spResume(); spWord(); } }, 800);
 }
 // Ends a sprint: completed (time up, or 20 answers with no timer), or left early, which is logged but never a best.
-function endSprint(completed){
+function endSprint(completed, moveFocus = true){
   if (session?.kind !== 'sprint' || session.phase === 'done') return;
-  clearInterval(spTick); spTimers.splice(0).forEach(clearTimeout); clearTimeout(session.pauseTimer);
+  clearInterval(spTick); spTimers.splice(0).forEach(clearTimeout); clearTimeout(session.pauseTimer); $('sp-in').readOnly = false;
   spPause();
   const sp = session, prev = sprintBest(sp.sl, sp.r), run = sprintRuns().find(x => x.r === sp.r);
   sp.phase = 'done'; syncRunning();
@@ -2217,25 +2219,24 @@ function endSprint(completed){
   for (const id of ['p-review', 'p-up', 'p-wotd', 'p-toanki']) $(id).hidden = true;
   $('p-badge').innerHTML = ''; $('p-dline').textContent = ''; $('p-rightchips').innerHTML = '';
   const started = !!sp.r;
-  $('p-dtitle').textContent = !started ? 'Sprint ended' : run && !sp.sl && completed ? runText(run) : `${plural(sp.right, 'word')} right`;
-  $('p-dsub').textContent = !started ? 'Ready when you are.' : !completed ? 'Ended early, so it doesn\'t count as a best.'
+  $('p-dtitle').textContent = !started || !sp.right ? (completed && sp.sl ? 'Time\'s up' : 'Sprint ended') : run && !sp.sl && completed ? runText(run) : `${plural(sp.right, 'word')} right`;
+  $('p-dsub').textContent = !started || !sp.right ? 'Ready for another go whenever you like.' : !completed ? 'Ended early, so it doesn\'t count as a best.'
     : !prev || betterRun(run, prev) > 0 ? 'New best' : `Your best: ${runText(prev)}`;
   sp.retry = sp.misses;
   $('p-retry').hidden = !sp.misses.length;
   $('p-retry').textContent = `Practice ${sp.misses.length === 1 ? 'the word' : `the ${sp.misses.length}`} you missed`;
   renderAll();
-  $(sp.misses.length ? 'p-retry' : 'p-again').focus();
+  if (moveFocus) $(sp.misses.length ? 'p-retry' : 'p-again').focus();
 }
 $('sp-form').onsubmit = e => { e.preventDefault(); spCheck(); };
 $('sp-say').onclick = () => session?.kind === 'sprint' && session.cur && sayText(session.cur);
 $('sp-end').onclick = () => endSprint(false);
-$('sp-check').addEventListener('mousedown', e => e.preventDefault());
 $('sp-in').addEventListener('input', () => { if (session?.kind === 'sprint' && session.phase === 'pause' && $('sp-in').value) { clearTimeout(session.pauseTimer); spResume(); spWord($('sp-in').value); } });
 $('sp-in').addEventListener('keydown', e => { if (e.key === ' ' && session?.kind === 'sprint') { e.preventDefault(); if (session.cur) sayText(session.cur); } });
 function sprintRunning(){ return session?.kind === 'sprint' && session.phase !== 'done'; }
 // Leaving the app, switching tabs or opening any dialog ends a sprint as left early: its clock can't run behind them.
 document.addEventListener('visibilitychange', () => { if (document.hidden && sprintRunning()) endSprint(false); });
-new MutationObserver(ms => { if (sprintRunning() && ms.some(m => m.target.open)) endSprint(false); }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open']});
+new MutationObserver(ms => { if (sprintRunning() && ms.some(m => m.target.tagName === 'DIALOG' && m.target.open)) endSprint(false, false); }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open']});
 // The reveal, in the first round summary after the unlock.
 function revealSprint(){
   if (opts.sprintRevealed || !sprintUnlocked()) return '';
@@ -2488,7 +2489,7 @@ function renderAll(){ renderHome(); renderRecent(); renderProgress(); renderWord
 const TABS = ['practice', 'lookup', 'wordbook', 'progress'];
 function showTab(name){
   if (!TABS.includes(name)) name = 'practice'; // an old saved tab, such as 'anki', which is now a dialog
-  if (name !== 'practice' && sprintRunning()) endSprint(false);
+  if (name !== 'practice' && sprintRunning()) endSprint(false, false);
   if (name !== 'lookup') settleLookup();
   const changed = $(name).hidden;
   for (const b of document.querySelectorAll('#tabs button')) { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }
@@ -3021,7 +3022,7 @@ $('l-form').onsubmit = e => {
 };
 // Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode
 // doesn't switch off and on, and the tab bar doesn't flash back above the keyboard).
-for (const [id, box] of [['p-check', 'p-in'], ['l-check', 'l-in']]) {
+for (const [id, box] of [['p-check', 'p-in'], ['l-check', 'l-in'], ['sp-check', 'sp-in']]) {
   $(id).addEventListener('mousedown', e => e.preventDefault());
   // The box can be focused with no keyboard showing (Android's back key; on iPhone, the next word's
   // automatic focus), so focus() alone wouldn't bring one up: Check with nothing typed blurs first.

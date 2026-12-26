@@ -1855,10 +1855,10 @@ const workWords = async page => {
       await pg.click('#d-play');
       assert.equal(await text(pg, '#p-count'), '1 of 3', 'carries on with the words not yet answered');
       // Add to this round during a Daily five keeps the word for the next round.
-      await pg.evaluate(() => openWord('rhythm'));
+      await pg.evaluate(() => openWord('zeitgeist')); // not a list word, so never in the planned round
       assert.equal(await text(pg, '#wd-practice'), 'Add to your next round');
       await pg.click('#wd-practice');
-      assert.equal(await text(pg, '#p-ctx'), 'rhythm will be in your next round.');
+      assert.equal(await text(pg, '#p-ctx'), 'zeitgeist will be in your next round.');
       for (const w of five.words.slice(2)) { await pg.fill('#p-in', w); await pg.press('#p-in', 'Enter'); await pg.click('#p-next'); }
       await pg.waitForSelector('#p-done:not([hidden])');
       assert.equal(await text(pg, '#p-dsub'), 'New five tomorrow.');
@@ -2025,7 +2025,7 @@ const workWords = async page => {
       await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
       return { ctx, pg };
     };
-    const startSprintUI = async (pg, sl, clock) => { await pg.click(`[data-sprint="${sl}"]`); if (clock) await pg.clock.runFor(2500); await pg.waitForSelector('#sp-play:not([hidden])'); };
+    const startSprintUI = async (pg, sl, clock) => { await pg.click(`[data-sprint="${sl}"]`); if (clock) await pg.clock.runFor(2500); await pg.waitForFunction(() => !document.getElementById('sp-in').readOnly && window.__spoken?.length); };
 
     await check('Sprint: its answers change no stat, streak or reminder question, and No timer ends at 20', async () => {
       const { ctx, pg } = await sprintPage();
@@ -2039,7 +2039,7 @@ const workWords = async page => {
       assert.equal(rows.length, 20);
       assert.ok(rows.every(r => r.sl === 0 && Number.isFinite(r.sc) && Number.isFinite(r.r)), JSON.stringify(rows[0]));
       assert.equal(await snap(), before, 'nothing about learning changed');
-      assert.match(await text(pg, '#p-dtitle'), /^0\/20 in 0:\d\d$/);
+      assert.equal(await text(pg, '#p-dtitle'), 'Sprint ended', 'nothing right: no 0/20');
       assert.equal(await text(pg, '#p-retry'), 'Practice the 20 you missed'.replace('20', String(new Set(rows.map(r => r.w)).size)));
       await ctx.close();
     });
@@ -2055,6 +2055,12 @@ const workWords = async page => {
       await pg.waitForSelector('#p-done:not([hidden])');
       assert.equal(await text(pg, '#p-dsub'), "Ended early, so it doesn't count as a best.");
       assert.equal(await pg.evaluate(() => sprintBest(60)), null);
+      await pg.click('[data-sprint="60"]');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'sp-in', 'the answer box is focused from the tap, so the phone keyboard comes up');
+      assert.equal(await pg.$eval('#sp-in', e => e.readOnly), true, 'read-only during the 3-2-1');
+      await pg.waitForFunction(() => !document.getElementById('sp-in').readOnly);
+      await pg.click('#sp-end');
+      assert.equal(await text(pg, '#p-dtitle'), 'Sprint ended', 'nothing right: no 0');
       await ctx.close();
     });
 
@@ -2145,6 +2151,38 @@ const workWords = async page => {
       await pg.click('label:has([name=psize][value="5"])');
       await pg.click('#p-go');
       assert.equal(await text(pg, '#p-count'), '1 of 5', 'warm-ups stay within the round size');
+      await ctx.close();
+    });
+
+    await check('privacy: a round, a Daily five and its share, a Sprint, the Wordbook, Progress and the Anki dialog request nothing new', async () => {
+      const { rows } = sampleLog({ P: 21 });
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`requests: ${e.message}`));
+      const seen = [];
+      pg.on('request', r => seen.push(r.url()));
+      await pg.clock.setFixedTime(new Date(2027, 0, 12, 10));
+      await pg.addInitScript(r => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1, sprintRevealed: 1, badgesIntro: 1 })); localStorage.setItem('sb.log', JSON.stringify(r)); window.__spoken = []; if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text); Object.defineProperty(navigator, 'share', { value: undefined }); }, rows);
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      const say = () => pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
+      await pg.click('label:has([name=psize][value="5"])'); await pg.click('#p-go');
+      for (let i = 0; i < 5; i++) { await pg.fill('#p-in', await say()); await pg.press('#p-in', 'Enter'); await pg.click('#p-next'); }
+      await pg.waitForSelector('#p-done:not([hidden])');
+      await pg.click('#d-play');
+      for (let i = 0; i < 5; i++) { await pg.fill('#p-in', await say()); await pg.press('#p-in', 'Enter'); await pg.click('#p-next'); }
+      await pg.waitForSelector('#p-done:not([hidden])');
+      await pg.click('#d-share'); await pg.waitForFunction(() => /Copied/.test(document.getElementById('d-msg')?.textContent || ''));
+      await pg.click('[data-sprint="0"]'); await pg.waitForSelector('#sp-play:not([hidden])', { timeout: 5000 }).catch(() => {});
+      await pg.click('#sp-end');
+      await pg.click('#tab-wordbook'); await pg.click('#wb-anki'); await pg.click('#a-close');
+      await pg.click('#tab-progress'); await pg.click('#tab-lookup'); await pg.click('#tab-practice');
+      const own = new URL(url).host, ok = u => { const h = new URL(u).host; return h === own || h === 'fonts.googleapis.com' || h === 'fonts.gstatic.com' || u.startsWith('data:') || u.startsWith('blob:'); };
+      assert.deepEqual(seen.filter(u => !ok(u)), [], 'requests to other hosts');
+      // The guard itself works: a request anywhere else is seen.
+      await pg.evaluate(() => fetch('https://example.invalid/probe').catch(() => {}));
+      await pg.waitForTimeout(200);
+      assert.ok(seen.some(u => !ok(u)), 'the request recorder would catch a new outside request');
       await ctx.close();
     });
 

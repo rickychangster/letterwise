@@ -1166,7 +1166,7 @@ const visible = (page, sel) => page.isVisible(sel);
         window.__appended = [];
         window.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, input) => {
           if (tool === 'append_values') { window.__appended.push(...input.values); return { payload: {} }; }
-          if (/!A2:H$/.test(input.range)) throw { code: 'tool_error' }; // past the grid
+          if (/!A2:H$/.test(input.range)) throw { code: 'tool_error', message: 'Range (Practice!A2:H) exceeds grid limits. Max rows: 1000, max columns: 6' };
           const rows = { Practice: [['2026-12-20 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'practice']] }[input.range.split('!')[0]];
           return { payload: rows ? { range: input.range, values: rows } : { range: input.range } };
         } } : null };
@@ -1177,6 +1177,38 @@ const visible = (page, sel) => page.isVisible(sel);
       await pg.fill('#p-in', 'necessary'); await pg.click('#p-check');
       await pg.waitForFunction(() => window.__appended.length >= 1);
       assert.equal(await pg.evaluate(() => window.__appended[0].length), 6);
+      await ctx.close();
+    });
+
+    await check('history fields: a brief Sheet error keeps all eight columns, and a reload keeps local round fields', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`transient: ${e.message}`));
+      const r = 1798200000123;
+      await pg.addInitScript(r => {
+        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.sheet', JSON.stringify('FULL'));
+        // on this device: a 1.3 answer with its round; the sheet holds the same answer without G and H
+        localStorage.setItem('sb.log', JSON.stringify([{ t: r + 4567, w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0, r }]));
+        window.__appended = []; window.__failed = 0;
+        window.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, input) => {
+          if (tool === 'append_values') { window.__appended.push(...input.values); return { payload: {} }; }
+          if (/^Practice/.test(input.range) && !window.__failed++) throw { code: 'timeout' }; // once
+          const d = new Date(r + 4567), p = n => String(n).padStart(2, '0');
+          const rows = { Practice: [[`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`, 'rhythm', 'rhythm', 'Correct', '', 'practice']] }[input.range.split('!')[0]];
+          return { payload: rows ? { range: input.range, values: rows } : { range: input.range } };
+        } } : null };
+      }, r);
+      await pg.goto(url);
+      await pg.waitForFunction(() => window.__failed >= 1);
+      await pg.evaluate(() => startRound(['necessary']));
+      await pg.fill('#p-in', 'necessary'); await pg.click('#p-check');
+      await pg.waitForFunction(() => window.__appended.length >= 1);
+      assert.equal(await pg.evaluate(() => window.__appended[0].length), 8, 'no fallback on a timeout');
+      // Reload from the sheet (now working): the local round field survives.
+      await pg.click('#gear'); await pg.click('#o-save'); await pg.click('#o-done');
+      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
+      const kept = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).find(x => x.w === 'rhythm'));
+      assert.equal(kept.r, r);
       await ctx.close();
     });
 
@@ -1333,15 +1365,14 @@ const visible = (page, sel) => page.isVisible(sel);
       const warm = await pg.evaluate(b => {
         mergeBackup(b);
         const st = stats(), a = buildRound(5), c = buildRound(20);
-        const front = rd => rd.words.map(w => (st[w]?.box ?? 0) >= 3).join('') === '1'.repeat(rd.warm).padEnd(rd.words.length, '0').replace(/1/g, 'true').replace(/0/g, 'false');
         const at = rd => rd.words.map((w, i) => (st[w]?.box ?? 0) >= 3 ? i : -1).filter(i => i >= 0).join(',');
         return { five: a.words.length, fiveWarm: a.warm, fiveAt: at(a), twenty: c.words.length, twentyWarm: c.warm, twentyAt: at(c) };
       }, backup(rows));
       assert.deepEqual(warm, { five: 5, fiveWarm: 1, fiveAt: '0', twenty: 20, twentyWarm: 3, twentyAt: '0,1,2' }, 'mastered words only as the warm-up, at the front');
       await pg.evaluate(() => openWord('library'));
-      assert.match(await text(pg, '#wd-sum'), /^Practiced 1 time · missed 1 · 0 of 5 rings, learning\. Ready for review\./);
+      assert.match(await text(pg, '#wd-sum'), /^Practiced 1 time, missed 1\. 0 of 5 rings, learning\. Ready for review\./);
       await pg.evaluate(() => { document.getElementById('wordDlg').close(); openWord('necessary'); });
-      assert.match(await text(pg, '#wd-sum'), /^Practiced 3 times · 3 of 5 rings, mastered\. Mastered: no review needed\./);
+      assert.match(await text(pg, '#wd-sum'), /^Practiced 3 times\. 3 of 5 rings, mastered\. Mastered: no review needed\./);
       await ctx.close();
     });
 
@@ -1351,7 +1382,7 @@ const visible = (page, sel) => page.isVisible(sel);
         const rows = [], t0 = Date.now() - 3 * 365 * 864e5, P = pool();
         for (let i = 0; i < 33000; i++) rows.push({ t: t0 + i * 2860e3, w: P[i % 500], typed: 'x', ok: i % 3 > 0, type: '', hints: 0, r: t0 + Math.floor(i / 20) * 57200e3 });
         mergeBackup({ app: 'letterwise', version: 1, log: rows, lookups: [] });
-        const a = performance.now(); replayNow(); return performance.now() - a;
+        const a = performance.now(); replayNow(); renderAll(); return performance.now() - a; // the replay, then every screen from a fresh cache
       });
       assert.ok(ms < 400, `replay took ${ms.toFixed(0)} ms`);
       await ctx.close();

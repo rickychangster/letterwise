@@ -1028,6 +1028,13 @@ function buildRound(n, now = Date.now()){
     warm: warm.length, known: known.length
   };
 }
+// The round the plan line describes is the round Start gives, until history, size, look-ups or the hour change.
+let planned = null;
+function plannedRound(n){
+  const k = `${logGen}|${log.length}|${n}|${lookups.length}|${Math.floor(Date.now() / 36e5)}`;
+  if (!planned || planned.k !== k) planned = {k, rd: buildRound(n)};
+  return planned.rd;
+}
 // "This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new."
 function planLine(c){
   const parts = [[c.missed, 'you missed before'], [c.right, 'you got right before'], [c.looked, 'you looked up'], [c.fresh, 'new']].filter(([k]) => k > 0);
@@ -1199,14 +1206,21 @@ async function loadSheet(){
   if (!sheetId) { sheetOK = false; save.mode = 'local'; setStatus('', 'Add your Google Sheet ID in Settings (the gear) to save there.'); renderAll(); return; }
   save.mode = 'sheet'; setStatus('', 'Reading your Google Sheet…');
   try {
-    // A sheet trimmed to columns A–F can't be read (or written) past F: fall back to the six columns 0.11 used.
-    const readPractice = () => readTab('Practice!A2:H').then(v => { sheetCols = 8; return v; }, e => readTab('Practice!A2:F').then(v => { sheetCols = 6; return v; }, () => { throw e; }));
+    // A sheet trimmed to columns A–F can't be read (or written) past F: only then fall back to the six columns
+    // 0.11 used. Any other error (network, permission, too large) is reported as before.
+    sheetCols = 8;
+    const pastGrid = e => /exceeds grid limits|unable to parse range/i.test(JSON.stringify(e ?? '') + String(e?.message ?? ''));
+    const readPractice = () => readTab('Practice!A2:H').catch(e => { if (!pastGrid(e)) throw e; return readTab('Practice!A2:F').then(v => { sheetCols = 6; return v; }, () => { throw e; }); });
     const [prac, look] = await Promise.all([readPractice(), readTab('Lookups!A2:C')]);
     const seen = new Set(), once = k => !seen.has(k) && seen.add(k);
     const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? ''), hints: hintsFrom(r[5]), ...parseSource(r[5], r[6], r[7])})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
     const lk = look.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), ok: /^yes/i.test(r[2] || ''), mode: /^quick/i.test(r[2] || '') ? 'quick' : 'learn'})).filter(r => once(`l|${r.t}|${r.w}`));
     const pendP = pending.filter(p => p.tab === 'Practice').map(p => ({t: p.t, w: unq(p.row[1]), typed: unq(p.row[2]), ok: p.row[3] === 'Correct', type: p.row[4], hints: hintsFrom(p.row[5]), ...parseSource(p.row[5], p.row[6], p.row[7])}));
     const pendL = pending.filter(p => p.tab === 'Lookups').map(p => ({t: p.t, w: unq(p.row[1]), ok: p.row[2] === 'Yes', mode: p.row[2] === 'Quick' ? 'quick' : 'learn'}));
+    // Keep the round fields this device already has for rows the Sheet returns without them (a sheet trimmed
+    // to A–F, or rows written before a column was added). The Sheet's stamp has whole seconds only.
+    const sec = r => `${Math.floor(r.t / 1000)}|${r.w}|${r.typed}`, mine = new Map(log.map(r => [sec(r), r]));
+    for (const r of fromSheet) { const m = mine.get(sec(r)); if (m) Object.assign(r, {...rowExtras(m), ...rowExtras(r)}); }
     log = [...fromSheet, ...pendP]; lookups = [...lk, ...pendL]; bumpLog();
     store.set('log', log); store.set('lookups', lookups);
     sheetOK = true;
@@ -1261,7 +1275,7 @@ function startRound(list){
   let words;
   const built = !(Array.isArray(list) && list.length);
   if (!built) words = shuffle([...list]);
-  else words = buildRound(+$('p-size').value).words;
+  else { words = plannedRound(+$('p-size').value).words; planned = null; }
   clearTimeout(nextTimer);
   const st = stats();
   session = {words, i:0, res:[], first:{}, helped:{}, answered:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: words.length} : {}), rnDone: false,
@@ -1578,7 +1592,7 @@ function openWord(w){
   const looked = lookups.filter(l => l.w.toLowerCase() === w.toLowerCase()).length;
   setWord($('wd-word'), w);
   $('wd-parts').textContent = partsText(w);
-  $('wd-sum').textContent = (st ? `Practiced ${plural(st.tries, 'time')}${st.miss ? ` · missed ${st.miss}` : ''} · ${ringsText(st)}. ${comesBack(st)}`.trim() : 'Not practiced yet.') + (looked ? ` Looked up ${plural(looked, 'time')}.` : '');
+  $('wd-sum').textContent = (st ? `Practiced ${plural(st.tries, 'time')}${st.miss ? `, missed ${st.miss}` : ''}. ${ringsText(st)}. ${comesBack(st)}`.trim() : 'Not practiced yet.') + (looked ? ` Looked up ${plural(looked, 'time')}.` : '');
   const hs = HOMO[w.toLowerCase()];
   $('wd-homo').innerHTML = hs ? hs.map(([x, g]) => `<span class="msg" style="margin:0 12px 0 0"><b>${esc(x)}</b>: ${esc(g)}</span>`).join('') : '';
   $('wd-histwrap').hidden = !hist.length;
@@ -1678,7 +1692,7 @@ function renderSide(){
   const top = Object.values(st).filter(o => o.miss > 0).sort((a, b) => b.miss - a.miss || b.last - a.last).slice(0, 12);
   $('s-tricky').innerHTML = top.length ? top.map(o => `<button class="quiet${o.box < 2 ? ' sel' : ''}" data-word="${esc(o.w)}">${esc(o.w)}</button>`).join('') : '<span class="msg">Nothing missed yet.</span>';
   if (!session || session.phase === 'done') {
-    $('p-plan').textContent = planLine(buildRound(+$('p-size').value).counts);
+    $('p-plan').textContent = planLine(plannedRound(+$('p-size').value).counts);
   }
 }
 function renderRecent(){

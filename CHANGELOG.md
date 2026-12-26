@@ -25,6 +25,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Restoring a backup in the Claude version wrote every answer to the Google Sheet as practice, so answers first typed into an iPhone reminder counted as practice after the next Sheet reload. The Sheet now gets each answer's real source and reads it back. A sheet trimmed to columns A–F keeps working.
 
 ### Changed
+- Encouragement: the round summary leads with what went right ("17 of 20 spelled right", then first try and hints, what moved up, and the words spelled right); a tough round says so kindly; the first round, a best round of a size and a retry that goes right each get their own line. Right answers can say "Fixed it", "Correct · now mastered" or "Got it, with a hint", and 5 and 10 in a row are noted. After two wrong retypes, Move on appears. After 3 misses in a row, one calm line, and a word you've mastered comes next. After 5 days away, the start card says Welcome back. Explanations say what the word has ("necessary needs a second s too") rather than what you left out, and a wrong answer's verdict is no longer amber.
+- Daily reminders no longer show your own misspelling on the lock screen: missed words come up as gaps to fill.
 - The Practice sidebar is gone: its numbers are on the Practice tab and in Progress, and Your trickiest words gives way to the Wordbook. The Progress word table moves to the Wordbook too.
 - Rounds of 50 words are dropped; 5 is new.
 - A miss plays one soft, neutral note instead of a low tone. Letter tiles are read by screen readers as one label ("You typed recieve; correct: receive, i and e swapped") instead of letter by letter.

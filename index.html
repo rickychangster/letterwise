@@ -75,7 +75,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{min-height:40px;padding:0 14px;background:var(--soft);border-color:var(--soft)}
 .verdict{font-family:var(--head);font-weight:800;font-size:1.5rem;margin:16px 0 4px;text-align:center}
-.verdict.bad{color:var(--miss)}.verdict.ok{color:var(--ok)}
+.verdict.bad{color:var(--ink)}.verdict.ok{color:var(--ok)} /* amber stays on the difference tiles */
 .explain{text-align:center;font-size:1.1rem;margin:4px auto 10px;max-width:46ch}
 
 /* practice */
@@ -354,7 +354,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <div>
       <div id="p-start" class="startcard">
         <div>
-          <h2>Listen, then spell it</h2>
+          <h2 id="p-title">Listen, then spell it</h2>
           <p id="p-plan"></p>
         </div>
         <div class="sizes" role="radiogroup" aria-label="Words this round">
@@ -388,6 +388,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
           <div class="row center"><button class="quiet" id="p-spell">Spell it out</button></div>
           <p class="msg">Take your time. When you're ready, hide it and type it from memory.</p>
           <button class="primary" id="p-hide">Hide it and type it</button>
+          <div class="row center" style="margin-top:10px"><button class="quiet" id="p-moveon" hidden>Move on</button></div>
         </div>
         <p class="keys" id="p-keys"><kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>?</kbd> hint &nbsp; <kbd>Esc</kbd> show me</p>
       </div>
@@ -410,11 +411,13 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 
       <div id="p-done" hidden>
         <h2 id="p-dtitle">Round done</h2>
+        <p class="msg" id="p-dline"></p>
         <p class="msg" id="p-up" hidden></p>
         <div id="p-badge"></div>
+        <div class="chips" id="p-rightchips" style="margin:12px 0 0"></div>
         <p class="sub" id="p-dsub"></p>
         <div class="wotd" id="p-wotd" hidden></div>
-        <table class="review stack" id="p-review"><thead><tr><th>Word</th><th>Your first try</th><th>What happened</th></tr></thead><tbody id="p-rbody"></tbody></table>
+        <table class="review stack" id="p-review"><thead><tr><th>Word</th><th>You typed</th><th>Tip</th></tr></thead><tbody id="p-rbody"></tbody></table>
         <div class="row" style="margin-top:22px">
           <button class="primary" id="p-retry">Practice these again now</button>
           <button class="quiet" id="p-again">New round</button>
@@ -656,7 +659,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
     <p>For the moments you know a word and can say it, but can't remember how it's spelled.</p>
     <ul>
       <li><b>Look up:</b> say a word and see it spelled out.</li>
-      <li><b>Practice:</b> hear words and type them. Missed words come back until they stick.</li>
+      <li><b>Practice:</b> hear words and type them. Missed words come back until they stick. Each right answer on a new day fills a ring. Three rings and a word is mastered.</li>
       <li><b>Wordbook</b> and <b>Progress:</b> the words you know, and how you're doing. Anki export is in the Wordbook.</li>
     </ul>
   </div>
@@ -948,10 +951,13 @@ function explain(typed, word, type){
     for (let i = 0; i < b.length - 1; i++) if (a[i] !== b[i]) return `The letters go ${q(b[i] + b[i + 1])}, not ${q(a[i] + a[i + 1])}.`;
   }
   const ops = lcsOps(a, b), miss = ops.filter(o => o[0] === '+').map(o => q(o[1])), extra = ops.filter(o => o[0] === '-').map(o => q(o[1]));
-  if (type === 'Silent / missing letter') return `You left out ${andList(miss)}. ${miss.length > 1 ? 'They are' : 'It is'} silent, so easy to miss.`;
-  if (type === 'Missing letter') return `You left out ${andList(miss)}.`;
+  // Says what the word has, not what "you" did: "necessary needs a second s too."
+  const need = ops.filter(o => o[0] === '+').map(o => o[1]).map(c => [...b].filter(x => x === c).length > 1 && a.includes(c) ? `a second ${c}` : q(c));
+  const raw = ops.filter(o => o[0] === '+').map(o => o[1]);
+  if (type === 'Silent / missing letter') return `${word} has ${raw.length > 1 ? `silent ${andList(raw)}` : `a silent ${raw[0]}`}. Silent letters are easy to miss.`;
+  if (type === 'Missing letter') return `${word} needs ${andList(need)} too.`;
   if (type === 'Extra letter') return `Leave out the extra ${andList(extra)}.`;
-  return 'Several letters are different. Compare the tiles below.';
+  return 'This one has a few tricky spots. Compare the tiles below.';
 }
 // What differs, in words, for the tiles' label: "i and e swapped", or "missing c, extra s".
 function diffText(typed, word){
@@ -1407,7 +1413,9 @@ function reminderQuiz(n = 30){
   const latest = new Map();
   for (const r of learningLog()) if (!r.ok && r.typed && isWord(r.w) && close(r.typed, r.w) && !(latest.get(r.w)?.t > r.t)) latest.set(r.w, r);
   const misses = [...latest.values()].filter(r => (st[r.w]?.box ?? 0) < 5).sort((a, b) => b.t - a.t);
-  for (const r of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; out.push({ask: `Fix the spelling: ${r.typed}`, answer: r.w}); seen.add(r.w); }
+  // Missed words first, as gaps to fill: never the learner's own misspelling, which others can see on the lock screen
+  // and which only reinforces the wrong form.
+  for (const r of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; const g = gapped(r.w); if (g) { out.push({ask: `Fill in the gaps: ${g}`, answer: r.w}); seen.add(r.w); } }
   // Same order all day (seeded by the date), so an unchanged history doesn't reschedule the reminders.
   let seed = Number(dayKey(Date.now()).replace(/\D/g, '')) || 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -1555,6 +1563,7 @@ function setMode(m){
   session.phase = m;
   $('p-askbox').hidden = m === 'study';
   $('p-study').hidden = m !== 'study';
+  if (m !== 'study') $('p-moveon').hidden = true;
   $('p-tools').hidden = m !== 'ask';
   $('p-hintview').hidden = m !== 'ask';
   $('p-showagain').hidden = m !== 'recall';
@@ -1568,7 +1577,10 @@ function showAsk(speak, keep = ''){
   session.hints = 0;
   renderDots();
   setMode('ask');
-  $('p-ctx').textContent = HINTS[w] ? `Sounds like another word: ${hintBlank(w)}` : '';
+  session.retypes = 0;
+  const calm = session.calmNext ? 'These are some of the hardest words in English. Slower and Hint are here if you want them.' : '';
+  session.calmNext = false;
+  $('p-ctx').textContent = [calm, HINTS[w] ? `Sounds like another word: ${hintBlank(w)}` : ''].filter(Boolean).join(' ');
   $('p-hintview').innerHTML = '';
   $('p-hintbtn').textContent = 'Hint';
   $('p-fb').innerHTML = '';
@@ -1601,11 +1613,21 @@ function hint(){
   if (session.hints >= 2) show.add(0);
   const tricky = trickyIdx(w);
   if (session.hints >= 3) tricky.forEach(i => show.add(i));
-  const what = ['', `${w.length} letters`, 'First letter shown', tricky.size ? 'Tricky parts shown' : 'No tricky parts in this word'][session.hints];
+  const what = ['', `${w.length} letters`, 'First letter shown', tricky.size ? 'Tricky parts shown' : 'This word has no usual tricky spots'][session.hints];
   const spoken = [...w].map((c, i) => show.has(i) ? c : 'blank').join(', ');
   $('p-hintview').innerHTML = `<div class="blanks" style="--n:${w.length}" role="img" aria-label="${esc(`${w.length} letters: ${spoken}`)}">${[...w].map((c, i) => `<span aria-hidden="true">${show.has(i) ? esc(c) : ''}</span>`).join('')}</div><p class="msg">${esc(what)}. ${session.hints < 3 ? 'Ask again for more help.' : 'The next hint shows the whole word.'}</p>`;
-  $('p-hintbtn').textContent = session.hints < 3 ? `Hint ${session.hints + 1} of 3` : 'Show word';
+  $('p-hintbtn').textContent = session.hints < 3 ? `Hint ${session.hints + 1} of 3` : 'Show me the word';
   $('p-in').focus();
+}
+// After 3 misses in a row: one calm line (once a round), and a mastered word comes next for a quick win (order only).
+function missedInARow(){
+  session.missRun = (session.missRun || 0) + 1;
+  if (session.missRun < 3) return;
+  session.missRun = 0;
+  if (!session.calmed) { session.calmed = true; session.calmNext = true; }
+  if (session.kind === 'daily') return; // the Daily five keeps its order
+  const ahead = session.words.slice(session.i + 1), j = ahead.findIndex(x => (session.startBox?.[x] ?? 0) >= MASTERED && !session.answered[x]);
+  if (j > 0) { const [x] = session.words.splice(session.i + 1 + j, 1); session.words.splice(session.i + 1, 0, x); }
 }
 function requeue(w){
   if (session.requeued[w] || session.kind === 'daily') return; // a Daily five asks each word once; misses go to review
@@ -1620,7 +1642,8 @@ function check(){
   if (session.phase === 'recall') {
     if (norm(typed) === norm(w)) return right(w, true);
     beep(false);
-    return showStudy(w, typed, mistakeType(typed, w), 'Not yet. Look once more.');
+    session.retypes = (session.retypes || 0) + 1;
+    return showStudy(w, typed, mistakeType(typed, w), session.retypes >= 2 ? 'Close. Look once more, or move on and it comes back later.' : 'Not yet. Look once more.');
   }
   if (session.phase !== 'ask') return;
   const ok = norm(typed) === norm(w), type = ok ? '' : mistakeType(typed, w);
@@ -1633,7 +1656,7 @@ function check(){
   } else {
     session.res[session.i] = 'bad';
     if (!session.first[w]) session.first[w] = {typed, type};
-    requeue(w); beep(false); session.run = 0;
+    requeue(w); beep(false); session.run = 0; missedInARow();
     showStudy(w, typed, type);
   }
   renderHome();
@@ -1648,8 +1671,14 @@ function right(w, afterStudy){
   const step = tileStep(w.length), taps = can('haptic') && opts.haptics && !reduceMotion();
   beep(true, {step: session.run || 0, buzz: !taps});
   if (!afterStudy) session.run = (session.run || 0) + 1; // a retype after a miss isn't a new answer
-  // One insert, so the live region reads "Correct" and the word once.
-  $('p-fb').innerHTML = `<p class="verdict ok">${afterStudy ? 'Got it' : 'Correct'}</p>` + tilesBox(tilesOK(w), w.length, 'ok flip', w, `;--step:${step}ms`);
+  if (!afterStudy && !session.hints) session.missRun = 0;
+  const o = stats()[w], today = dayNum(Date.now());
+  const fixedIt = !afterStudy && !session.hints && Number.isFinite(o?.lastMiss) && dayNum(o.lastMiss) < today;
+  const nowMastered = !afterStudy && (session.startBox?.[w] ?? 0) < MASTERED && o?.box >= MASTERED;
+  const verdict = afterStudy ? 'Got it' : session.hints ? `Got it, with ${session.hints > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
+  const run = session.run || 0, note = fixedIt ? 'You missed this one last time.' : !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : '';
+  // One insert, so the live region reads the verdict and the word once.
+  $('p-fb').innerHTML = `<p class="verdict ok">${verdict}</p>${note ? `<p class="msg" style="text-align:center;margin:0">${note}</p>` : ''}` + tilesBox(tilesOK(w), w.length, 'ok flip', w, `;--step:${step}ms`);
   if (taps) { // a light tap per tile, at most 12, then the usual "right" vibration
     const n = Math.min(12, w.length);
     stopTaps();
@@ -1667,6 +1696,7 @@ function showStudy(w, typed, type, lead){
   setWord($('p-sword'), w);
   $('p-sparts').textContent = partsText(w);
   setMode('study');
+  $('p-moveon').hidden = !(session.retypes >= 2);
   $('p-hide').focus();
 }
 function hideStudy(){
@@ -1679,7 +1709,7 @@ function skip(){
   if (session?.phase !== 'ask') return;
   const w = cur();
   record(w, '', false, 'Did not know', session.hints, Date.now(), rowFrom(w), roundFields());
-  session.run = 0;
+  session.run = 0; missedInARow();
   session.answered[w] = 1;
   session.res[session.i] = 'bad';
   if (!session.first[w]) session.first[w] = {typed:'', type:'Did not know'};
@@ -1694,6 +1724,14 @@ function next({keep = ''} = {}){
   if (session.i >= session.words.length) return finish();
   showAsk(true, keep);
 }
+// "Your best round of 20 yet.": more first-try right answers than any earlier built round of the same size.
+function bestRoundLine(sess, firstRight){
+  if (!sess.rn || sess.kind !== 'round') return '';
+  const rounds = {};
+  for (const r of learningLog()) if (Number.isFinite(r.r) && r.r !== sess.r) (rounds[r.r] || (rounds[r.r] = [])).push(r);
+  const scores = Object.values(rounds).filter(rs => rs.find(r => r.rn)?.rn === sess.rn).map(rs => { const first = new Map(); for (const r of rs.sort((a, b) => a.t - b.t)) if (!first.has(r.w)) first.set(r.w, r); return [...first.values()].filter(r => r.ok && !r.hints && r.from !== 'added').length; });
+  return scores.length && firstRight > Math.max(...scores) ? `Your best round of ${sess.rn} yet.` : '';
+}
 function finish(){
   clearTimeout(nextTimer); stopTaps(true);
   session.phase = 'done';
@@ -1702,9 +1740,18 @@ function finish(){
   const missed = Object.keys(session.first), helped = Object.keys(session.helped).filter(w => !session.first[w]);
   const firstRight = total - missed.length - helped.length;
   $('p-run').hidden = true; $('p-done').hidden = false;
-  $('p-dtitle').textContent = !total ? 'Round ended' : missed.length || helped.length ? `${firstRight} of ${total} right first time` : `All ${total} right first time`;
-  $('p-dsub').textContent = missed.length ? 'Missed words come back in later rounds until you get them right on different days.' : helped.length ? 'Words you needed hints for will come back soon.'
-    : session.kind === 'retry' && total ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`) : 'Nice work. New words next round.';
+  const right = firstRight + helped.length, tough = total >= 4 && firstRight * 2 < total;
+  const firstEver = total && !learningLog().some(r => r.t < session.r && r.from !== 'reminder');
+  $('p-dtitle').textContent = !total ? 'Round ended' : tough || !right ? `${plural(total, 'word')} practiced` : right === total ? (total === 1 ? 'Spelled right' : `All ${total} spelled right`) : `${right} of ${total} spelled right`;
+  $('p-dline').textContent = total && helped.length ? `${firstRight ? `${firstRight} on the first try, ` : ''}${helped.length} with ${helped.length === 1 && session.helped[helped[0]] === 1 ? 'a hint' : 'hints'}` : '';
+  const rightWords = Object.keys(session.answered).filter(w => !session.first[w]);
+  $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(w)}</button>`).join('')}` : '';
+  const best = bestRoundLine(session, firstRight);
+  $('p-dsub').textContent = !total ? 'Ready for another go whenever you like.'
+    : session.kind === 'retry' && !missed.length && !helped.length ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`)
+    : firstEver && missed.length ? 'Your first round. The words you missed come back tomorrow, and you\'ll see them get easier.'
+    : tough ? 'A tough set. The words you missed come back a few at a time, and they get easier each time.'
+    : [best, missed.length ? 'The words you missed come back on later days. Each time, they get a little easier.' : helped.length ? 'Words you needed hints for come back soon to try without hints.' : best ? '' : 'Nice work. New words next round.'].filter(Boolean).join(' ');
   // What moved up: words with more rings than when the round started.
   const st = stats(), sb = session.startBox || {};
   const up = Object.keys(sb).filter(w => (st[w]?.box ?? 0) > sb[w]), nowMastered = up.filter(w => sb[w] < MASTERED && st[w].box >= MASTERED);
@@ -1716,7 +1763,7 @@ function finish(){
   $('p-up').innerHTML = up.length ? `<b>${esc(plural(up.length, 'word'))} moved up</b>${nowMastered.length ? ` · ${nowMastered.length === 1 ? `<i>${esc(nowMastered[0])}</i> is` : nowMastered.length === 2 ? `<i>${esc(nowMastered[0])}</i> and <i>${esc(nowMastered[1])}</i> are` : `${nowMastered.length} are`} now mastered` : ''}` : '';
   const rows = [...missed.map(w => [w, session.first[w]]), ...helped.map(w => [w, null])];
   $('p-review').hidden = !rows.length;
-  $('p-rbody').innerHTML = rows.map(([w, f]) => `<tr><td><button class="link" data-word="${esc(w)}">${esc(w)}</button></td><td>${f ? (f.typed ? tilesBox(tilesHTML(f.typed, w), 0, '', diffLabel(f.typed, w)) : 'Shown') : 'Right, with hints'}</td><td>${f ? esc(f.typed ? explain(f.typed, w, f.type) : 'You asked to see it.') : `${plural(session.helped[w], 'hint')} used`}</td></tr>`).join('');
+  $('p-rbody').innerHTML = rows.map(([w, f]) => `<tr><td><button class="link" data-word="${esc(w)}">${esc(w)}</button></td><td>${f ? (f.typed ? tilesBox(tilesHTML(f.typed, w), 0, '', diffLabel(f.typed, w)) : 'Shown') : `Right with ${plural(session.helped[w], 'hint')}`}</td><td>${f ? esc(f.typed ? explain(f.typed, w, f.type) : 'You chose to see it first.') : 'Comes back soon to try without hints'}</td></tr>`).join('');
   session.retry = [...missed, ...helped];
   $('p-retry').hidden = !session.retry.length;
   $('p-retry').textContent = `Practice ${session.retry.length === 1 ? 'this word' : `these ${session.retry.length}`} again now`;
@@ -2168,7 +2215,7 @@ function endSprint(completed){
   sp.phase = 'done'; syncRunning();
   $('p-sprint').hidden = true; $('p-done').hidden = false;
   for (const id of ['p-review', 'p-up', 'p-wotd', 'p-toanki']) $(id).hidden = true;
-  $('p-badge').innerHTML = '';
+  $('p-badge').innerHTML = ''; $('p-dline').textContent = ''; $('p-rightchips').innerHTML = '';
   const started = !!sp.r;
   $('p-dtitle').textContent = !started ? 'Sprint ended' : run && !sp.sl && completed ? runText(run) : `${plural(sp.right, 'word')} right`;
   $('p-dsub').textContent = !started ? 'Ready when you are.' : !completed ? 'Ended early, so it doesn\'t count as a best.'
@@ -2402,8 +2449,9 @@ function renderHome(){
   $('s-todaybox').innerHTML = n ? `<b>${n}</b><span>practiced today</span>` : '<b aria-hidden="true">–</b><span>Not practiced yet today</span>';
   keepFocus($('s-review'), () => $('s-review').innerHTML = rv ? `<button class="hnum" id="s-reviewbtn"><b>${rv}</b><span>${rv === 1 ? 'word' : 'words'} to review <span aria-hidden="true">›</span></span></button>` : '<div class="hnum"><b aria-hidden="true">✓</b><span>Nothing to review</span></div>');
   if (!roundRunning()) { // the plan line describes the round Start gives, so it isn't rebuilt mid-round
-    const size = roundSize();
-    $('p-plan').textContent = planLine(plannedRound(size).counts);
+    const size = roundSize(), lastT = learningLog().reduce((m, r) => Math.max(m, r.t), 0), back = lastT && Date.now() - lastT >= WELCOME_AFTER;
+    $('p-title').textContent = back ? 'Welcome back' : 'Listen, then spell it'; // never how many days
+    $('p-plan').textContent = (back ? 'Your words are right where you left them. ' : '') + planLine(plannedRound(size).counts);
     $('p-go').textContent = `Start ${size} words`;
   }
 }
@@ -2933,6 +2981,7 @@ $('p-spell').onclick = () => session?.phase === 'study' && spellOut(cur());
 $('p-hintbtn').onclick = hint;
 $('p-skip').onclick = skip;
 $('p-hide').onclick = hideStudy;
+$('p-moveon').onclick = () => { if (session?.phase === 'study' || session?.phase === 'recall') next(); };
 $('p-end').onclick = () => { if (session && session.phase !== 'done') finish(); };
 $('p-showagain').onclick = () => session && showStudy(cur(), '', '', 'Here it is again');
 $('p-toanki').onclick = e => openAnki('missed', e.currentTarget);

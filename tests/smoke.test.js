@@ -198,7 +198,7 @@ const workWords = async page => {
       await page.press('#p-in', 'Enter');
       assert.equal((await appends(page, 'Practice')).at(-1)[5], 'practice, 2 hints');
       await page.waitForSelector('#p-done:not([hidden])');
-      assert.match(await text(page, '#p-dtitle'), /0 of 1 right first time/);
+      assert.equal(await text(page, '#p-dtitle'), '1 word practiced');
       assert.match(await text(page, '#p-rbody'), /necessary/);
       assert.match(await text(page, '#p-retry'), /Practice this word again now/);
       await page.click('#p-retry');
@@ -229,7 +229,7 @@ const workWords = async page => {
       assert.match(await text(page, '#p-ctx'), /zeitgeist is coming up next/);
       await page.fill('#p-in', 'qq'); await page.press('#p-in', 'Enter');
       await page.click('#p-end');
-      assert.equal(await text(page, '#p-dtitle'), '0 of 1 right first time', 'only answered words count');
+      assert.equal(await text(page, '#p-dtitle'), '1 word practiced', 'only answered words count, and never "0 right"');
     });
 
     await check('tabs: arrow keys move between sections', async () => {
@@ -845,7 +845,7 @@ const workWords = async page => {
       const set = await pg.evaluate(() => window.__sets[0]);
       assert.deepEqual([set.enabled, set.hour, set.minute], [true, 8, 30], 'refreshed with the saved time');
       assert.ok(set.quiz.length > 5 && set.quiz.length <= 30);
-      assert.deepEqual(set.quiz[0], { ask: 'Fix the spelling: neccesary', answer: 'necessary' }, 'own misspelling first');
+      assert.match(set.quiz[0].ask, /^Fill in the gaps: [a-z_]+$/); assert.equal(set.quiz[0].answer, 'necessary', 'a missed word first, without the misspelling on the lock screen');
       assert.ok(!set.quiz.some(qz => /zzz|sep arate/.test(qz.ask)), 'wild guesses and odd input are not questions');
       for (const qz of set.quiz) assert.ok(!qz.ask.toLowerCase().includes(qz.answer.toLowerCase()), `question gives the word away: ${qz.ask}`);
       assert.ok(set.quiz.slice(1).every(qz => /^Fill in the gaps: [a-z'-]*_+/i.test(qz.ask)));
@@ -2085,6 +2085,67 @@ const workWords = async page => {
       assert.equal(await text(timed.pg, '#p-dsub'), 'New best');
       assert.equal(await timed.pg.evaluate(() => learningLog().some(r => r.type === 'Time up' || r.from === 'sprint')), false);
       await timed.ctx.close();
+    });
+
+    await check('encouragement: verdicts that feel different, Move on, and a summary that leads with what went right', async () => {
+      const d = 864e5, t0 = Date.now() - 10 * d;
+      const rows = [
+        { t: t0, w: 'rhythm', typed: 'rythm', ok: false, type: 'Silent / missing letter', hints: 0 }, // missed on an earlier day
+        ...[0, 2].map(k => ({ t: t0 + (k + 1) * d, w: 'calendar', typed: 'calendar', ok: true, type: '', hints: 0 })), // 2 rings
+      ];
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      assert.equal(await pg.evaluate(() => [explain('nife', 'knife', 'Silent / missing letter'), explain('necesary', 'necessary', 'Missing letter'), explain('xqzt', 'rhythm', 'Other')].join(' | ')),
+        'knife has a silent k. Silent letters are easy to miss. | necessary needs a second s too. | This one has a few tricky spots. Compare the tiles below.');
+      await pg.evaluate(() => startRound(['rhythm', 'calendar', 'liaison', 'separate'], 'list'));
+      const ask = () => pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
+      const seen = {};
+      for (let i = 0; i < 4; i++) {
+        const w = await ask();
+        if (w === 'liaison') { await pg.click('#p-hintbtn'); await pg.fill('#p-in', w); await pg.press('#p-in', 'Enter'); seen[w] = await text(pg, '#p-fb .verdict'); }
+        else if (w === 'separate') {
+          await pg.fill('#p-in', 'seperate'); await pg.press('#p-in', 'Enter');
+          for (let k = 0; k < 2; k++) { await pg.click('#p-hide'); await pg.fill('#p-in', 'seperat'); await pg.press('#p-in', 'Enter'); }
+          assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or move on and it comes back later.');
+          assert.equal(await pg.isVisible('#p-moveon'), true, 'Move on after the second wrong retype');
+          await pg.click('#p-moveon');
+          continue;
+        } else { await pg.fill('#p-in', w); await pg.press('#p-in', 'Enter'); seen[w] = await text(pg, '#p-fb .verdict'); }
+        await pg.click('#p-next');
+      }
+      assert.deepEqual(seen, { rhythm: 'Fixed it', calendar: 'Correct · now mastered', liaison: 'Got it, with a hint' });
+      if (await pg.isVisible('#p-end')) await pg.click('#p-end'); // separate comes back later in the round; end here
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await text(pg, '#p-dtitle'), '3 of 4 spelled right');
+      assert.equal(await text(pg, '#p-dline'), '2 on the first try, 1 with a hint');
+      assert.match(await text(pg, '#p-rightchips'), /^Spelled right:/);
+      assert.equal(await pg.$$eval('#p-review th', t => t.map(x => x.textContent).join()), 'Word,You typed,Tip');
+      assert.match(await text(pg, '#p-rbody'), /Right with 1 hint.*Comes back soon to try without hints/);
+      assert.equal(await text(pg, '#p-dsub'), 'The words you missed come back on later days. Each time, they get a little easier.');
+      await ctx.close();
+    });
+
+    await check('encouragement: after 3 misses in a row, one calm line and a mastered word next (order only)', async () => {
+      const { rows } = sampleLog({ P: 3 });
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      const list = ['liaison', 'millennium', 'conscientious', 'embarrass', 'receive', 'believe', ...rows.filter(r => r.ok).map(r => r.w).filter((w, i, a) => a.indexOf(w) === i)];
+      await pg.evaluate(l => startRound(l, 'list'), list);
+      for (let k = 0; k < 3; k++) { await pg.click('#p-skip'); await pg.click('#p-hide'); await pg.fill('#p-in', await pg.evaluate(() => window.__spoken.at(-1).split('.')[0])); await pg.press('#p-in', 'Enter'); await pg.click('#p-next'); }
+      const next = await pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
+      assert.ok(['necessary', 'rhythm', 'separate'].includes(next), `a mastered word comes next (${next})`);
+      assert.match(await text(pg, '#p-ctx'), /These are some of the hardest words in English\. Slower and Hint are here if you want them\./);
+      assert.equal(await pg.$$eval('#p-dots i', d => d.length), list.length + 3, 'nothing added or taken away (3 missed words come back once each)');
+      await ctx.close();
+    });
+
+    await check('encouragement: Welcome back after 5 days away, without saying how many', async () => {
+      const { rows } = sampleLog({ P: 4 }); // last practice 53 days ago
+      const { ctx, pg } = await freshPage({ 'sb.log': rows });
+      assert.equal(await text(pg, '#p-title'), 'Welcome back');
+      assert.match(await text(pg, '#p-plan'), /^Your words are right where you left them\. This round: /);
+      await pg.click('label:has([name=psize][value="5"])');
+      await pg.click('#p-go');
+      assert.equal(await text(pg, '#p-count'), '1 of 5', 'warm-ups stay within the round size');
+      await ctx.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

@@ -177,7 +177,7 @@ const workWords = async page => {
       assert.equal(await page.inputValue('#p-in'), '', 'cleared, ready for the next word');
       assert.equal(await page.$eval('#p-fb .tiles', e => [e.getAttribute('role'), e.getAttribute('aria-label')].join()), 'img,necessary');
       assert.equal(await visible(page, '#p-check'), false, 'no Check button after a right answer');
-      await page.$eval('#p-askbox', f => f.requestSubmit()); // a late submit while "Got it" shows does nothing
+      await page.$eval('#p-askbox', f => f.requestSubmit()); // a second submit from the same press (before the key is let go) does nothing
       assert.equal(await text(page, '#p-fb .verdict'), 'Got it');
       assert.equal((await appends(page, 'Practice')).length, 1, 'only the first attempt is logged');
       await page.waitForFunction(() => document.getElementById('p-count').textContent === '2 of 2');
@@ -1762,6 +1762,8 @@ const workWords = async page => {
       await pg.fill('#p-in', 'recieve'); await pg.press('#p-in', 'Enter');
       assert.equal(await pg.$eval('#p-fb .tiles', e => e.getAttribute('aria-label')), 'You typed recieve; correct: receive, i and e swapped');
       assert.equal(await pg.evaluate(() => [diffText('neccesary', 'necessary'), diffText('rythm', 'rhythm')].join(' | ')), 'missing s, extra c | missing h');
+      assert.equal(await pg.evaluate(() => [whyHard('conceivable'), whyHard('conscious')].join(' | ')), 'ei after c, as the rhyme says, though ie looks just as likely. | The sc here sounds like sh.');
+      assert.equal(await pg.evaluate(() => [diffText('rec ieve', 'receive'), diffText('posesion', 'possession')].join(' | ')), 'missing i, extra a space and i | missing 2 s\'s');
       assert.ok(await pg.$$eval('#p-fb .tile', ts => ts.every(t => getComputedStyle(t).animationName === 'none')));
       await pg.click('#p-hide'); await pg.fill('#p-in', 'receive'); await pg.press('#p-in', 'Enter');
       assert.ok(await pg.$$eval('#p-fb .tile', ts => ts.length > 0 && ts.every(t => getComputedStyle(t).animationName === 'none')), 'no flip with Reduce Motion');
@@ -1864,6 +1866,8 @@ const workWords = async page => {
       assert.equal(await text(pg, '#p-daily p'), 'Daily five #12 done · 4/5');
       await pg.click('#p-again');
       assert.equal(await pg.$$eval('#p-dots i', d => d.length), 21, 'the added word joins the next round');
+      await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
+      assert.equal((await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).at(-1).rn, 20, 'rn is the size chosen, not counting the added word');
       await ctx.close();
     });
 
@@ -1893,12 +1897,95 @@ const workWords = async page => {
       await fail.pg.waitForFunction(() => /Copied/.test(document.getElementById('d-msg').textContent));
       assert.equal(await fail.pg.evaluate(() => window.__copied.length), 1, 'an error falls through to copying');
       await fail.ctx.close();
+      for (const [how, want] of [['resolve', ''], ['abort', ''], ['deny', 'Copied']]) {
+        const nav = await dailyPage(`window.__copied = []; window.LetterwisePlatform = { api: 1, name: 'test', copy: async t => { window.__copied.push(t); return true; } }; Object.defineProperty(navigator, 'share', { value: async () => { window.__navShared = 1; ${how === 'resolve' ? '' : `throw new DOMException('x', '${how === 'abort' ? 'AbortError' : 'NotAllowedError'}');`} } });`);
+        await play(nav.pg);
+        await nav.pg.click('#d-share');
+        await nav.pg.waitForFunction(() => window.__navShared === 1);
+        await nav.pg.waitForTimeout(100);
+        assert.match(await text(nav.pg, '#d-msg'), new RegExp(want ? `^${want}` : '^$'), `navigator.share ${how}`);
+        assert.equal(await nav.pg.evaluate(() => window.__copied.length), want ? 1 : 0, `navigator.share ${how}: copied?`);
+        await nav.ctx.close();
+      }
       const shown = await dailyPage("window.LetterwisePlatform = { api: 1, name: 'test', copy: async () => false }; Object.defineProperty(navigator, 'share', { value: undefined });");
       await play(shown.pg);
       await shown.pg.click('#d-share');
       await shown.pg.waitForSelector('#d-msg textarea');
       assert.match(await shown.pg.$eval('#d-msg textarea', t => t.value), /^Letterwise daily #12\n/);
       await shown.ctx.close();
+    });
+
+    await check('badges: worked out the same way every time from a sample history, with the intro line once', async () => {
+      const { rows } = sampleLog({ P: 12, T: 10, G: 2, L: 3, R: 1 });
+      const { ctx, pg } = await freshPage({ 'sb.log': rows, 'sb.opts': { intro: 1 } });
+      const got = () => pg.evaluate(() => Object.entries(badges()).map(([k, v]) => [k, v.t]).sort());
+      const a = await got();
+      assert.deepEqual(a.map(x => x[0]), ['first', 'fixed', 'mastered', 'ten', 'welcome'].sort(), 'Welcome back too: the sample has a 6-week gap');
+      await pg.reload(); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      assert.deepEqual(await got(), a, 'same badges and dates after a reload');
+      await pg.click('#tab-progress');
+      assert.equal(await text(pg, '#g-badgeintro'), "You've already earned 5 badges.");
+      assert.equal(await pg.$$eval('#g-badges .badge:not(.locked)', b => b.length), 5);
+      assert.equal(await pg.$$eval('#g-badges .badge.locked', b => b.length), 3, 'the next 3 to earn');
+      assert.match(await pg.$eval('#g-badges .badge.locked', b => b.getAttribute('aria-label')), /, not yet: /);
+      assert.equal(await text(pg, '#g-badgemsg'), 'More to find as you go.');
+      await pg.click('[data-badge="fixed"]');
+      assert.match(await text(pg, '#g-badgemsg'), /^Fixed it: You got \w+ right after missing it on an earlier day\. Earned /);
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts')).badgesIntro), 1, 'shown once: the flag is saved');
+      await ctx.close();
+      const fresh = await freshPage();
+      assert.equal(await fresh.pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts')).badgesIntro), 1, 'a new user never sees the line');
+      await fresh.ctx.close();
+    });
+
+    await check('badges: Perfect round and Stuck with it follow the exact round rules', async () => {
+      const t0 = Date.now() - 5 * 864e5, W = ['necessary', 'rhythm', 'separate', 'accommodate', 'definitely', 'occurrence', 'liaison', 'millennium', 'conscientious', 'embarrass', 'receive', 'believe', 'calendar', 'cemetery', 'committee', 'conscious', 'discipline', 'existence', 'foreign', 'government', 'harass'];
+      const round = (n, { rn = n, miss = -1, added = -1, words = W } = {}) => Array.from({ length: n }, (_, i) => ({ t: t0 + i * 1000, w: words[i % words.length], typed: i === miss ? 'x' : words[i % words.length], ok: i !== miss, type: i === miss ? 'Other' : '', hints: 0, r: t0, ...(i === 0 ? { rn } : {}), ...(i === added ? { from: 'added' } : {}) }));
+      const has = async (rows, id) => { const { ctx, pg } = await freshPage({ 'sb.log': rows }); const r = await pg.evaluate(b => !!badges()[b], id); await ctx.close(); return r; };
+      assert.equal(await has(round(10), 'perfect'), true, 'a finished round of 10, all right');
+      assert.equal(await has(round(9, { rn: 10 }), 'perfect'), false, 'ended early');
+      assert.equal(await has(round(10, { added: 9 }), 'perfect'), false, 'with an added row');
+      assert.equal(await has(round(10, { miss: 3 }), 'perfect'), false, 'with a miss');
+      assert.equal(await has(round(20), 'stuck'), true, 'a round of 20 finished');
+      assert.equal(await has(round(20, { words: W.slice(0, 15) }), 'stuck'), false, '20 rows from requeued words, ended early');
+      assert.equal(await has(round(20, { added: 5 }), 'stuck'), false, 'with an added row');
+    });
+
+    await check('badges: the round summary celebrates what this round earned, and a restore celebrates nothing', async () => {
+      const { rows } = sampleLog({ P: 12, T: 10 });
+      rows.push({ t: Date.now() - 864e5, w: 'calendar', typed: 'calendar', ok: true, type: '', hints: 0 }); // practised yesterday: no Welcome back
+      const { ctx, pg } = await freshPage();
+      await pg.evaluate(r => mergeBackup({ app: 'letterwise', version: 1, log: r, lookups: [] }), rows); // like a late iCloud merge
+      await pg.evaluate(() => startRound(['rhythm'], 'word'));
+      await pg.fill('#p-in', 'rhythm'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await text(pg, '#p-badge'), '', 'nothing earned in this round');
+      await ctx.close();
+      const p2 = await freshPage();
+      await p2.pg.click('label:has([name=psize][value="10"])');
+      await p2.pg.click('#p-go');
+      for (let i = 0; i < 10; i++) {
+        await p2.pg.fill('#p-in', await p2.pg.evaluate(() => window.__spoken.at(-1).split('.')[0])); await p2.pg.press('#p-in', 'Enter');
+        await p2.pg.click('#p-next');
+      }
+      await p2.pg.waitForSelector('#p-done:not([hidden])');
+      assert.match(await text(p2.pg, '#p-badge'), /New badge: First steps\..*New badge: Perfect round\. All 10 right first time, with no hints\./);
+      await p2.ctx.close();
+    });
+
+    await check('streak: a Progress tab left open past midnight redraws', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`midnight: ${e.message}`));
+      const D = new Date(2027, 1, 10, 23, 59, 50), noon = n => new Date(2027, 1, 10 - n, 12).getTime();
+      await pg.clock.install({ time: D });
+      await pg.addInitScript(rows => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.log', JSON.stringify(rows)); }, [3, 2, 1].map(n => ({ t: noon(n), w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0 })));
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.click('#tab-progress');
+      assert.equal(await text(pg, '#g-streak'), '3-day streak');
+      await pg.clock.runFor(30000);
+      assert.equal(await text(pg, '#g-streak'), '3-day streak · rested Wednesday', 'after midnight, yesterday (10 Feb) is a rest day');
+      await ctx.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

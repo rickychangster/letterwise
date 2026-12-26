@@ -190,6 +190,16 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 .streak b{font-family:var(--head);font-weight:800;color:var(--primary);font-size:clamp(2.2rem,7vw,3.2rem);line-height:1;margin-right:2px}
 .streak span{font-weight:700}
 .streak small{flex-basis:100%;color:var(--grey);font-size:.9rem}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:12px;max-width:760px}
+.badge{display:grid;justify-items:center;gap:6px;padding:6px 2px;border:0;border-radius:16px;background:none;min-height:auto;font-weight:600;font-size:.82rem;line-height:1.25;text-align:center}
+.badge svg{width:64px;height:64px;display:block}
+.badge.locked{color:var(--grey);font-weight:500}
+.badge[aria-pressed=true]{background:var(--soft)}
+.newbadge{display:flex;align-items:center;gap:14px;margin:14px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:18px;background:var(--surface);max-width:760px}
+.newbadge svg{width:56px;height:56px;flex:none}
+.newbadge.pop svg{animation:pop .45s cubic-bezier(.3,1.6,.6,1)}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+@media(prefers-reduced-motion:reduce){.newbadge.pop svg{animation:none}}
 .calkey{display:flex;align-items:center;gap:3px;font-size:.8rem;color:var(--grey);margin-top:8px}
 .calkey i{width:12px;height:12px;border-radius:2px;display:inline-block}
 #g-acc{width:100%;height:200px;display:block;overflow:visible}
@@ -300,6 +310,8 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 [data-big] dialog h2{font-size:min(2rem,48px)}
 [data-big] button{white-space:normal}
 [data-big] main h2{overflow-wrap:anywhere}
+[data-big] .badges{grid-template-columns:repeat(auto-fill,minmax(min(100%,120px),1fr))}
+[data-big] .badge span,[data-big] .newbadge p{overflow-wrap:anywhere;min-width:0}
 [data-big] .hnums{grid-template-columns:minmax(0,1fr)}
 [data-big] .sizes{grid-template-columns:repeat(2,minmax(0,1fr));border-radius:24px}
 [data-big] #wordbook h2,[data-big] .wb-row>span,[data-big] .wb-toggle,[data-big] .turned button,[data-big] .hnum b{overflow-wrap:anywhere;min-width:0}
@@ -376,6 +388,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
       <div id="p-done" hidden>
         <h2 id="p-dtitle">Round done</h2>
         <p class="msg" id="p-up" hidden></p>
+        <div id="p-badge"></div>
         <p class="sub" id="p-dsub"></p>
         <div class="wotd" id="p-wotd" hidden></div>
         <table class="review stack" id="p-review"><thead><tr><th>Word</th><th>Your first try</th><th>What happened</th></tr></thead><tbody id="p-rbody"></tbody></table>
@@ -477,6 +490,10 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
       <details><summary>Show as a table</summary><table class="stack"><thead><tr><th>Week of</th><th>Answers</th><th>Correct</th></tr></thead><tbody id="g-acctable"></tbody></table></details>
     </div>
   </div>
+  <h3 id="g-badgeh">Badges</h3>
+  <p class="msg" id="g-badgeintro" hidden></p>
+  <div class="badges" id="g-badges"></div>
+  <p class="msg" id="g-badgemsg" aria-live="polite"></p>
   <h3>Kinds of mistakes</h3>
   <div class="bars" id="g-bars" style="max-width:760px"><span class="msg">No mistakes logged yet.</span></div>
 </section>
@@ -914,8 +931,9 @@ function explain(typed, word, type){
 function diffText(typed, word){
   const a = norm(typed), b = word.toLowerCase();
   for (let i = 0; i < a.length - 1; i++) if (a[i] !== a[i + 1] && a.slice(0, i) + a[i + 1] + a[i] + a.slice(i + 2) === b) return `${a[i]} and ${a[i + 1]} swapped`;
-  const ops = lcsOps(a, b), miss = ops.filter(o => o[0] === '+').map(o => o[1]), extra = ops.filter(o => o[0] === '-').map(o => o[1]);
-  return [miss.length ? `missing ${andList(miss)}` : '', extra.length ? `extra ${andList(extra)}` : ''].filter(Boolean).join(', ');
+  const ops = lcsOps(a, b), say = cs => { const n = {}; cs.forEach(c => n[c] = (n[c] || 0) + 1); return andList(Object.entries(n).map(([c, k]) => c === ' ' ? (k > 1 ? `${k} spaces` : 'a space') : k > 1 ? `${k} ${c}'s` : c)); };
+  const miss = ops.filter(o => o[0] === '+').map(o => o[1]), extra = ops.filter(o => o[0] === '-').map(o => o[1]);
+  return [miss.length ? `missing ${say(miss)}` : '', extra.length ? `extra ${say(extra)}` : ''].filter(Boolean).join(', ');
 }
 const diffLabel = (typed, w) => { const d = diffText(typed, w); return `You typed ${typed}; correct: ${w}${d ? `, ${d}` : ''}`; };
 function tilesHTML(typed, word){
@@ -1045,7 +1063,7 @@ function replay(){ return replayMemo(); }
 function stats(){ return replay().words; }
 const MASTERED = 3, PACE = 20 * 36e5;
 function replayNow(){
-  const s = {}, highs = [];
+  const s = {}, highs = [], comebacks = [];
   let mastered = 0, high = 0;
   for (const r of [...learningLog()].sort((x, y) => x.t - y.t)) {
     const k = r.w, o = s[k] || (s[k] = {w:k, box:0, last:0, miss:0, tries:0, lastTyped:'', lastMiss:-Infinity, lastUp:-Infinity, peak:0, masteredAt:0, lastMasteredAt:0});
@@ -1060,11 +1078,11 @@ function replayNow(){
       if (allowed && paced && o.box < 5) { o.box++; o.lastUp = r.t; }
     } else { o.box = 0; o.miss++; o.lastTyped = r.typed; o.lastMiss = r.t; o.lastUp = -Infinity; if (r.typed) o.lastSpelling = r.typed; }
     if (o.box > o.peak) o.peak = o.box;
-    if (before < MASTERED && o.box >= MASTERED) { mastered++; o.lastMasteredAt = r.t; if (!o.masteredAt) o.masteredAt = r.t; }
+    if (before < MASTERED && o.box >= MASTERED) { mastered++; o.lastMasteredAt = r.t; if (!o.masteredAt) o.masteredAt = r.t; if (o.miss >= 3) comebacks.push({t: r.t, r: r.r, w: k, miss: o.miss}); }
     else if (before >= MASTERED && o.box < MASTERED) mastered--;
-    if (mastered > high) { high = mastered; highs.push({n: mastered, t: r.t}); }
+    if (mastered > high) { high = mastered; highs.push({n: mastered, t: r.t, r: r.r}); }
   }
-  return {words: s, highs};
+  return {words: s, highs, comebacks};
 }
 // When a word next comes up for review (0 = never). Missed words, and words only ever right with lots of help,
 // follow the box schedule below 5 rings. Words right the first time come back after 1 day, then 3 days, until
@@ -1183,7 +1201,7 @@ function whyHard(w){
   const x = m[0];
   if (/^(.)\1$/.test(x)) return `The double ${x[0]} is easy to write as one.`;
   if (x === 'ie') return 'ie, not ei: the old rhyme doesn\'t always help.';
-  if (x === 'ei') return 'ei, not ie: one of the words that breaks the rhyme.';
+  if (x === 'ei') return lw[m.index - 1] === 'c' ? 'ei after c, as the rhyme says, though ie looks just as likely.' : 'ei, not ie: one of the words that breaks the rhyme.';
   if (x === 'kn') return 'The k is silent.';
   if (x === 'wr') return 'The w is silent.';
   if (x === 'gn') return 'The g is silent.';
@@ -1192,7 +1210,7 @@ function whyHard(w){
   if (x === 'mb') return 'The b at the end is silent.';
   if (x === 'ough') return 'ough sounds different in almost every word that has it.';
   if (x === 'gh') return 'The gh makes no sound of its own here.';
-  if (/^sc/.test(x)) return 'The c after the s is silent.';
+  if (/^sc/.test(x)) return /^sci[aeiou]/.test(lw.slice(m.index)) ? 'The sc here sounds like sh.' : 'The c after the s is silent.';
   const pair = {ance: '-ence', ence: '-ance', ible: '-able', able: '-ible', ant: '-ent', ent: '-ant', ary: '-ery', ery: '-ary', ise: '-ize', ize: '-ise', tion: '-sion', sion: '-tion', ous: '-us'}[x];
   if (pair) return `It ends in -${x}, which sounds just like ${pair}.`;
   if (/cede|ceed|sede/.test(x)) return `It ends in -${x}: three endings sound the same (-cede, -ceed, -sede).`;
@@ -1213,9 +1231,12 @@ function renderDaily(){
   const st = dailyState(), el = $('p-daily');
   el.hidden = !st;
   if (!st) return; // before day 1 (a clock set early)
+  const k = `${st.n}|${st.res}`;
+  if (el.dataset.k === k) return; // unchanged: keep focus and any Copied note or shown text
+  el.dataset.k = k;
   if (st.done) {
     const right = st.res.filter(r => r === 'ok' || r === 'help').length;
-    el.innerHTML = `<div class="top"><p><b>Daily five #${st.n} done</b> · ${right}/5</p><button class="quiet" id="d-share">Share</button></div><p class="msg" id="d-msg" aria-live="polite"></p>`;
+    el.innerHTML = `<div class="top"><p><b>Daily five #${st.n} done</b>${right ? ` · ${right}/5` : ''}</p><button class="quiet" id="d-share" data-n="${st.n}">Share</button></div><p class="msg" id="d-msg" aria-live="polite"></p>`;
     return;
   }
   const started = st.left.length < 5;
@@ -1225,7 +1246,7 @@ function renderDaily(){
 $('p-daily').addEventListener('click', async e => {
   if (e.target.closest('#d-play')) { if (roundRunning()) return; const st = dailyState(); if (st && !st.done) startRound(st.left, 'daily', {d: st.n}); }
   else if (e.target.closest('#d-share')) {
-    const st = dailyState(); if (!st) return;
+    const st = dailyState(+e.target.closest('#d-share').dataset.n); if (!st) return;
     const text = shareTextOf(st), how = await shareDaily(text), msg = $('d-msg');
     if (!msg) return;
     if (how === 'copied') msg.textContent = 'Copied. Paste it wherever you like.';
@@ -1480,19 +1501,21 @@ function startRound(list, kind = Array.isArray(list) && list.length ? 'list' : '
   if (!KINDS.includes(kind)) kind = 'round';
   const built = kind === 'round';
   if (!built && !(Array.isArray(list) && list.length)) return;
-  let words;
+  let words, size = 0;
+  const pushed = [];
   if (kind === 'daily') words = [...list];
   else if (!built) words = shuffle([...list]);
   else {
     words = plannedRound(roundSize()).words; planned = null;
-    // Words added during a Daily five come in this round, as added words.
-    for (const w of laterWords) if (!words.includes(w)) words.push(w);
+    // Words added during a Daily five come in this round, on top of its size, as added words.
+    size = words.length;
+    for (const w of laterWords) if (!words.includes(w)) { words.push(w); pushed.push(w); }
   }
   clearTimeout(nextTimer); stopTaps();
   const st = stats();
-  session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: words.length} : {}), rnDone: false,
+  session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: size} : {}), rnDone: false,
     startBox: Object.fromEntries(words.map(w => [w, st[w]?.box ?? 0])), ...(kind === 'daily' ? {d: extra.d} : {})};
-  if (built) { for (const w of laterWords) session.added[w] = 1; laterWords = []; }
+  if (built) { for (const w of pushed) session.added[w] = 1; laterWords = []; }
   syncRunning();
   $('p-start').hidden = true; $('p-done').hidden = true; $('p-run').hidden = false;
   showAsk(true);
@@ -1590,21 +1613,23 @@ function check(){
   renderHome();
 }
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-let tapTimers = [];
-const stopTaps = () => { tapTimers.forEach(clearTimeout); tapTimers = []; }; // taps never run on into the next word or the summary
+let tapTimers = [], rightBuzz = false;
+// Taps never run on into the next word or the summary; moving on early still gives the "right" vibration (flush).
+const stopTaps = (flush = false) => { tapTimers.forEach(clearTimeout); tapTimers = []; if (flush && rightBuzz) safe(() => PLATFORM.haptic('right')); rightBuzz = false; };
 function right(w, afterStudy){
   setMode('right'); session.rightAt = Date.now(); session.awaitUp = true; // until the key that checked is let go
   $('p-in').value = '';
   const step = tileStep(w.length), taps = can('haptic') && opts.haptics && !reduceMotion();
   beep(true, {step: session.run || 0, buzz: !taps});
-  session.run = (session.run || 0) + 1;
+  if (!afterStudy) session.run = (session.run || 0) + 1; // a retype after a miss isn't a new answer
   // One insert, so the live region reads "Correct" and the word once.
   $('p-fb').innerHTML = `<p class="verdict ok">${afterStudy ? 'Got it' : 'Correct'}</p>` + tilesBox(tilesOK(w), w.length, 'ok flip', w, `;--step:${step}ms`);
   if (taps) { // a light tap per tile, at most 12, then the usual "right" vibration
     const n = Math.min(12, w.length);
     stopTaps();
     for (let i = 0; i < n; i++) tapTimers.push(setTimeout(() => safe(() => PLATFORM.haptic('tap')), i * step));
-    tapTimers.push(setTimeout(() => safe(() => PLATFORM.haptic('right')), n * step + 60));
+    rightBuzz = true;
+    tapTimers.push(setTimeout(() => { rightBuzz = false; safe(() => PLATFORM.haptic('right')); }, n * step + 60));
   }
   clearTimeout(nextTimer); nextTimer = setTimeout(next, 1000);
 }
@@ -1638,13 +1663,13 @@ function skip(){
 }
 // keep: letters typed during the pause after a right answer, carried into the next word's box.
 function next({keep = ''} = {}){
-  clearTimeout(nextTimer); stopTaps();
+  clearTimeout(nextTimer); stopTaps(true);
   session.i++;
   if (session.i >= session.words.length) return finish();
   showAsk(true, keep);
 }
 function finish(){
-  clearTimeout(nextTimer); stopTaps();
+  clearTimeout(nextTimer); stopTaps(true);
   session.phase = 'done';
   syncRunning();
   const total = Object.keys(session.answered || {}).length;
@@ -1658,7 +1683,7 @@ function finish(){
   const st = stats(), sb = session.startBox || {};
   const up = Object.keys(sb).filter(w => (st[w]?.box ?? 0) > sb[w]), nowMastered = up.filter(w => sb[w] < MASTERED && st[w].box >= MASTERED);
   $('p-up').hidden = !up.length;
-  renderWotd();
+  renderWotd(); celebrateBadges();
   $('p-up').innerHTML = up.length ? `<b>${esc(plural(up.length, 'word'))} moved up</b>${nowMastered.length ? ` · ${nowMastered.length === 1 ? `<i>${esc(nowMastered[0])}</i> is` : nowMastered.length === 2 ? `<i>${esc(nowMastered[0])}</i> and <i>${esc(nowMastered[1])}</i> are` : `${nowMastered.length} are`} now mastered` : ''}` : '';
   const rows = [...missed.map(w => [w, session.first[w]]), ...helped.map(w => [w, null])];
   $('p-review').hidden = !rows.length;
@@ -1860,6 +1885,132 @@ const tip = $('tip');
 function showTip(text, x, y){ tip.textContent = text; tip.hidden = false; const r = tip.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x + 12)) + 'px'; tip.style.top = Math.max(8, y - r.height - 12) + 'px'; }
 const hideTip = () => { tip.hidden = true; document.getElementById('g-cross')?.setAttribute('visibility', 'hidden'); };
 addEventListener('scroll', hideTip, {passive: true});
+/* ---------- badges ---------- */
+// Worked out from one pass over the learning log, in time order (Sprint rows are not in it). A badge is earned
+// when its count first crosses the line, and keeps that date. No saved state: a restore or a late merge celebrates
+// nothing, because only the round just finished (same r) celebrates.
+const BADGES = [
+  {id: 'first', name: 'First steps', fam: 's', how: 'Answer your first word.'},
+  {id: 'fixed', name: 'Fixed it', fam: 's', how: 'Get a word right that you missed on an earlier day.'},
+  {id: 'going', name: 'Getting going', fam: 's', how: 'Give 100 answers.'},
+  {id: 'explorer', name: 'Explorer', fam: 's', how: 'Try 100 different words.'},
+  {id: 'mastered', name: 'First mastered', fam: 'm', how: 'Master a word: 3 rings.'},
+  {id: 'ten', name: 'Ten down', fam: 'm', how: 'Have 10 words mastered at once.'},
+  {id: 'comeback', name: 'Comeback', fam: 'm', how: 'Master a word you missed 3 or more times.'},
+  {id: 'perfect', name: 'Perfect round', fam: 'm', how: 'Finish a round of 10 or more, all right first time, with no hints.'},
+  {id: 'week', name: 'Week of practice', fam: 'h', how: 'Reach a 7-day streak.'},
+  {id: 'stuck', name: 'Stuck with it', fam: 'e', how: 'Finish a round of 20 or more.'},
+  {id: 'daily', name: 'Daily habit', fam: 'h', how: 'Finish 7 Daily fives.'},
+  {id: 'welcome', name: 'Welcome back', fam: 'e', how: 'Come back to practice after 2 weeks or more away.'},
+  {id: 'fifty', name: 'Fifty', fam: 'm', how: 'Have 50 words mastered at once.'},
+  {id: 'month', name: 'Month of practice', fam: 'h', how: 'Reach a 30-day streak.'},
+  {id: 'century', name: 'Century', fam: 'm', how: 'Have 100 words mastered at once.'}];
+function badgesNow(){
+  const rows = [...learningLog()].sort((a, b) => a.t - b.t), rp = replay(), got = {};
+  const earn = (id, r, why) => { if (!got[id]) got[id] = {t: r.t, r: r.r, why}; };
+  const seen = new Set(), lastMiss = {}, rounds = {}, dailies = {};
+  let n = 0, prevT = 0, sk = null, dailyDone = 0;
+  for (const r of rows) {
+    n++;
+    if (n === 1) earn('first', r, 'Your first answer.');
+    if (n === 100) earn('going', r, 'That\'s 100 answers.');
+    seen.add(r.w); if (seen.size === 100 && !got.explorer) earn('explorer', r, 'You\'ve tried 100 different words.');
+    if (r.ok && lastMiss[r.w] != null && dayNum(lastMiss[r.w]) < dayNum(r.t)) earn('fixed', r, `You got ${r.w} right after missing it on an earlier day.`);
+    if (!r.ok) lastMiss[r.w] = r.t;
+    if (prevT && r.t - prevT >= 14 * DAY) earn('welcome', r, 'Good to have you back.');
+    prevT = r.t;
+    // streaks, as streaksOf counts them, day by day
+    const d = dayNum(r.t);
+    if (!sk || d > sk.last) {
+      if (sk && d === sk.last + 1) { sk.last = d; sk.n++; }
+      else if (sk && d === sk.last + 2 && !sk.rests.some(x => d - 1 - x < 7)) { sk.rests.push(d - 1); sk.last = d; sk.n++; }
+      else sk = {last: d, n: 1, rests: []};
+      if (sk.n === 7) earn('week', r, 'A 7-day streak.');
+      if (sk.n === 30) earn('month', r, 'A 30-day streak.');
+    }
+    // rounds: the exact rn rules (no added row; Perfect: exactly rn rows for rn words, all right, no hints)
+    if (Number.isFinite(r.r)) {
+      const g = rounds[r.r] || (rounds[r.r] = {rn: 0, rows: 0, words: new Set(), clean: true, added: false});
+      if (r.rn) g.rn = r.rn;
+      g.rows++; g.words.add(r.w);
+      if (!r.ok || r.hints) g.clean = false;
+      if (r.from === 'added') g.added = true;
+      if (g.rn >= 10 && !g.added && g.clean && g.rows === g.rn && g.words.size === g.rn) earn('perfect', r, `All ${g.rn} right first time, with no hints.`);
+      if (g.rn >= 20 && !g.added && g.words.size >= g.rn) earn('stuck', r, `You finished a round of ${g.rn}.`);
+    }
+    if (r.from === 'daily' && Number.isFinite(r.d)) {
+      const f = dailyFive(r.d), set = dailies[r.d] || (dailies[r.d] = new Set());
+      if (f && f.words.includes(r.w) && !set.has(r.w)) { set.add(r.w); if (set.size === 5 && ++dailyDone === 7) earn('daily', r, 'Seven Daily fives done.'); }
+    }
+  }
+  for (const h of rp.highs) {
+    const r = {t: h.t, r: h.r};
+    if (h.n === 1) earn('mastered', r, 'Your first mastered word.');
+    if (h.n === 10) earn('ten', r, '10 words mastered.');
+    if (h.n === 50) earn('fifty', r, '50 words mastered.');
+    if (h.n === 100) earn('century', r, '100 words mastered.');
+  }
+  const cb = rp.comebacks[0];
+  if (cb) earn('comeback', cb, `You mastered ${cb.w} after missing it ${cb.miss} times.`);
+  return got;
+}
+const badgesMemo = memo(badgesNow);
+function badges(){ return badgesMemo(); }
+// The badge drawing: a letter tile with a band in its family colour around a navy middle, and one white line drawing.
+const BADGE_ART = (() => {
+  const c = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+  const sq = (x, y, z) => `M${x} ${y}h${z}v${z}h${-z}z`;
+  const tile = (x, y, w, h, r) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+  const star = (cx, cy, R, r) => 'M' + Array.from({length: 10}, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; return (cx + q * Math.cos(a)).toFixed(2) + ' ' + (cy + q * Math.sin(a)).toFixed(2); }).join('L') + 'z';
+  return {
+    first: {p: tile(4, 3, 16, 18, 3.5), t: 'a', tx: 12, ty: 16.4, ts: 12},
+    fixed: {d: tile(2, 2, 11, 13, 2.5), dash: '2 2.2', bg: tile(9, 7, 13, 15, 3), p: tile(9, 7, 13, 15, 3) + 'M12.5 14.8l2.4 2.4 4.4-4.8'},
+    going: {f: c(4, 19, 1.5) + c(9.5, 15, 2) + c(15, 10.5, 2.5) + c(20, 5.5, 3)},
+    explorer: {p: c(10, 10, 6.5) + 'M14.8 14.8L20.5 20.5', t: 'e', tx: 10, ty: 13.3, ts: 9},
+    mastered: {f: c(2.8, 15, 1.8) + c(7.4, 11.3, 1.8) + c(12, 10, 1.8), p: c(16.6, 11.3, 1.8) + c(21.2, 15, 1.8)},
+    ten: {t: '10', tx: 12, ty: 18, ts: 17}, fifty: {t: '50', tx: 12, ty: 18, ts: 17}, century: {t: '100', tx: 12, ty: 17.3, ts: 14.5},
+    comeback: {d: 'M4 19.5c0-4 1.6-7 4.5-8.8', dash: '0.4 3', p: 'M8.5 10.7C10.6 9.2 13.2 8.5 16 8.5h3.5M16 5l3.5 3.5-3.5 3.5'},
+    perfect: {p: c(12, 12, 9.5), f: star(12, 12.4, 5.4, 2.3)},
+    week: {f: sq(1.6, 7, 4) + sq(7.2, 7, 4) + sq(12.8, 7, 4) + sq(18.4, 7, 4) + sq(4.4, 12.6, 4) + sq(15.6, 12.6, 4), d: sq(10.9, 13.1, 3), dw: 1},
+    month: {p: tile(3, 5, 18, 16, 1.5) + 'M3 9.5h18M8 2.5v4M16 2.5v4', t: '30', tx: 12, ty: 18.4, ts: 8},
+    daily: {p: 'M7 12a5 5 0 0 1 10 0M12 4.2V2.6M5.6 6.2l-1.1-1.1M18.4 6.2l1.1-1.1', f: sq(0.6, 15.2, 3.8) + sq(5.4, 15.2, 3.8) + sq(10.1, 15.2, 3.8) + sq(14.8, 15.2, 3.8) + sq(19.6, 15.2, 3.8)},
+    stuck: {d: 'M2.5 21c3-3 6 .5 8.5-2.5S13.5 15 15.5 14.5', dash: '0.4 3', p: 'M17.5 21V3.5', f: 'M17.5 3.5h5l-1.6 2.6 1.6 2.6h-5z'},
+    welcome: {p: 'M13 3.5h5.5a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H13M3 12h11M10 8l4 4-4 4'},
+    sprinter: {f: 'M15.5 2L8 13h5l-1.5 9L20 10h-5z', p: 'M1.5 9h4M1 13h4M2 17h3.5'}};
+})();
+function badgeSVG(b, locked){
+  if (locked) return '<svg viewBox="0 0 96 96" aria-hidden="true"><rect x="3" y="3" width="90" height="90" rx="24" fill="none" stroke="var(--field)" stroke-width="3" stroke-dasharray="7 6"/><text x="48" y="60" text-anchor="middle" font-size="34" font-weight="800" fill="var(--field)" font-family="var(--head)">?</text></svg>';
+  const m = {d: '', dash: 'none', dw: 1.7, bg: '', p: '', f: '', t: '', tx: 12, ty: 12, ts: 10, ...BADGE_ART[b.id]};
+  const ring = {s: '#94C2E2', m: '#83CDD0', h: '#B9DAF0', e: '#FFFFFF'}[b.fam], disc = b.id === 'sprinter' ? '#173D58' : '#1F4E6E';
+  return `<svg viewBox="0 0 96 96" aria-hidden="true"><rect x="2" y="2" width="92" height="92" rx="24" fill="${ring}" stroke="${b.fam === 'e' ? '#D5DEE6' : 'none'}" stroke-width="2"/><rect x="9" y="9" width="78" height="78" rx="18" fill="${disc}"/><g transform="translate(27 27) scale(1.75)">`
+    + (m.d ? `<path d="${m.d}" fill="none" stroke="#FFFFFF" stroke-width="${m.dw}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${m.dash}"/>` : '')
+    + (m.bg ? `<path d="${m.bg}" fill="${disc}"/>` : '') + (m.p ? `<path d="${m.p}" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>` : '')
+    + (m.f ? `<path d="${m.f}" fill="#FFFFFF"/>` : '') + (m.t ? `<text x="${m.tx}" y="${m.ty}" text-anchor="middle" font-size="${m.ts}" font-weight="800" fill="#FFFFFF" font-family="var(--head)">${m.t}</text>` : '') + '</g></svg>';
+}
+let badgeIntroShown = false; // the "You've already earned N badges" line, for this visit only
+function renderBadges(){
+  const got = badges(), earned = BADGES.filter(b => got[b.id]), next = BADGES.filter(b => !got[b.id]).slice(0, 3);
+  const fmt = t => new Date(t).toLocaleDateString('en-US', {day: 'numeric', month: 'short'});
+  $('g-badges').innerHTML = [...earned.map(b => `<button class="badge" data-badge="${b.id}" aria-pressed="false" aria-label="${esc(`${b.name}, earned ${fmt(got[b.id].t)}`)}">${badgeSVG(b)}<span aria-hidden="true">${esc(b.name)}</span></button>`),
+    ...next.map(b => `<button class="badge locked" data-badge="${b.id}" aria-pressed="false" aria-label="${esc(`${b.name}, not yet: ${b.how}`)}">${badgeSVG(b, true)}<span aria-hidden="true">${esc(b.name)}</span></button>`)].join('');
+  $('g-badgemsg').textContent = earned.length + next.length < BADGES.length ? 'More to find as you go.' : '';
+  if (!opts.badgesIntro && !$('progress').hidden) { opts.badgesIntro = 1; saveOpts(); badgeIntroShown = earned.length > 0; }
+  $('g-badgeintro').hidden = !badgeIntroShown;
+  $('g-badgeintro').textContent = badgeIntroShown ? `You've already earned ${plural(earned.length, 'badge')}.` : '';
+}
+$('g-badges').addEventListener('click', e => {
+  const b = e.target.closest('[data-badge]'); if (!b) return;
+  const def = BADGES.find(x => x.id === b.dataset.badge), g = badges()[def.id];
+  $('g-badges').querySelectorAll('[aria-pressed]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('g-badgemsg').textContent = g ? `${def.name}: ${g.why} Earned ${new Date(g.t).toLocaleDateString('en-US', {day: 'numeric', month: 'long'})}.` : `${def.name}: ${def.how}`;
+});
+// The round summary celebrates only badges earned by an answer in the round just finished.
+function celebrateBadges(){
+  const got = badges(), mine = session?.r ? BADGES.filter(b => got[b.id]?.r === session.r) : [];
+  $('p-badge').innerHTML = mine.map(b => `<div class="newbadge pop">${badgeSVG(b)}<p style="margin:0"><b>New badge: ${esc(b.name)}.</b> ${esc(got[b.id].why)}</p></div>`).join('');
+  if (mine.length && can('haptic') && opts.haptics) safe(() => PLATFORM.haptic('right'));
+}
+
 /* ---------- streak ---------- */
 // Local calendar days as whole numbers, so stepping a day is exact through daylight-saving changes.
 function dayNum(t){ const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); }
@@ -2095,7 +2246,7 @@ function renderProgress(){
   const types = {}; log.filter(r => !r.ok && r.type).forEach(r => types[r.type] = (types[r.type] || 0) + 1);
   const tl = Object.entries(types).sort((a, b) => b[1] - a[1]), max = tl[0]?.[1] || 1;
   $('g-bars').innerHTML = tl.length ? tl.map(([k, v]) => `<div class="barrow"><span>${esc(k)}</span><i style="width:${(100 * v / max).toFixed(1)}%"></i><span>${v}</span></div>`).join('') : '<span class="msg">No mistakes logged yet.</span>';
-  renderStreak();
+  renderStreak(); renderBadges();
   if (!$('progress').hidden) { renderCal(); drawAcc(); }
 }
 function renderAll(){ renderHome(); renderRecent(); renderProgress(); renderWordbook(); renderSave(); }
@@ -2688,6 +2839,7 @@ const boot = d => {
     renderHome(); renderWordbook(); // drawn before the round came back: Back to your round, and no plan line rebuilt
     return;
   }
+  if (!opts.badgesIntro && !Object.keys(badges()).length) { opts.badgesIntro = 1; saveOpts(); } // a new user never sees "already earned"
   if (!opts.intro) {
     if (log.length || lookups.length) { opts.intro = 1; saveOpts(); } // upgraded from a version without the introduction
     else openIntro();

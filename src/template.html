@@ -1105,6 +1105,49 @@ function parseSource(src, g, h, t){
 const isWord = w => /^[A-Za-z][A-Za-z'-]*$/.test(w);
 // Family-friendly words (on by default): swearing, sexual acts, crude slang and slurs are hidden everywhere a word
 // can appear. Whole words only, with plural and -ed/-ing endings, so "assess" or "cocktail" never match.
+// British spellings (slice 13): Letterwise teaches American spelling but counts a British one as right, with a note.
+// pairs: plain variants (colour); senses: British for one sense only, with a note (tyre); both: normal in US English too.
+const UK = __UK__, UK_US = new Map(); // British form -> American word
+for (const [us, fs] of Object.entries(UK.pairs)) for (const f of fs) UK_US.set(f, us);
+for (const [us, s] of Object.entries(UK.senses)) UK_US.set(s.f, us);
+for (const [us, fs] of Object.entries(UK.both)) for (const f of fs) UK_US.set(f, us);
+const apos = s => norm(s).replace(/\u2019/g, "'");
+// One word: how typed (a) relates to the asked word (b), both lowercase.
+function variantOf(a, b){
+  if (UK.pairs[b]?.includes(a)) return {kind: 'british'};
+  if (UK.senses[b]?.f === a) return {kind: 'sense', note: UK.senses[b].note};
+  if (UK.both[b]?.includes(a)) return {kind: 'both'};
+  if (UK_US.get(b) === a) return {kind: UK.both[a]?.includes(b) ? 'both' : 'american'}; // b is a British form the learner added
+  return null;
+}
+// A typed answer that is another accepted spelling of w: {kind, note} or null. Multi-word entries word by word.
+function spellingVariant(typed, w){
+  const a = apos(typed).split(/\s+/), b = apos(w).split(/\s+/);
+  if (a.length !== b.length || a.join(' ') === b.join(' ')) return null;
+  let found = null;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    const v = variantOf(a[i], b[i]);
+    if (!v) return null;
+    found = found || v;
+  }
+  return found;
+}
+function variantNote(v, typed, w){
+  const t = String(typed).trim();
+  if (v.kind === 'british') return `${t} is the British spelling. Letterwise uses American spelling: ${w}.`;
+  if (v.kind === 'american') return `${t} is the American spelling of ${w}.`;
+  if (v.kind === 'sense') return `${v.note[0].toUpperCase()}${v.note.slice(1)}. Letterwise uses: ${w}.`;
+  return `Also accepted. Letterwise uses: ${w}.`;
+}
+// Every other accepted spelling of w (for reminders answered outside the app).
+function acceptedForms(w){
+  const b = norm(w), out = new Set([...(UK.pairs[b] || []), ...(UK.both[b] || [])]);
+  if (UK.senses[b]) out.add(UK.senses[b].f);
+  if (UK_US.has(b)) out.add(UK_US.get(b));
+  out.delete(b);
+  return [...out];
+}
 const MATURE_DATA = __MATURE__, MATURE = new Set(MATURE_DATA.mature), MATURE_OK = new Set(MATURE_DATA.allow || []), MATURE_IN = MATURE_DATA.compound || [];
 // One word: the list word, or a regular form of it (-s, -es after s/x/z/ch/sh, -ed, -ing with a dropped e or a
 // doubled consonant, -ies/-ier/-iest from -y, -ing for an -er entry), or a compound that starts or ends with one of the strongest stems.
@@ -1462,6 +1505,9 @@ function gapped(w, typed = ''){
 // Questions for reminders a shell can let you answer without opening the app (at most n).
 // Missed words first, then other practice words, as gaps to fill.
 // Never shows the word itself.
+// Other accepted spellings go along, so the shell's reply agrees with what's recorded; only when there are some,
+// so other questions (and the schedule built from them) stay exactly as before.
+function withAlt(q){ const alt = acceptedForms(q.answer); return alt.length ? {...q, alt} : q; }
 function reminderQuiz(n = 30){
   const st = stats(), out = [], seen = new Set();
   // Each missed word's latest miss (a close misspelling picks which letters to gap when there's no tricky spot).
@@ -1471,7 +1517,7 @@ function reminderQuiz(n = 30){
   const misses = [...latest.values()].filter(r => (st[r.w]?.box ?? 0) < 5).sort((a, b) => b.t - a.t);
   // Missed words first, as gaps to fill: never the learner's own misspelling, which others can see on the lock screen
   // and which only reinforces the wrong form.
-  for (const r of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; const g = gapped(r.w, close(r.typed, r.w) ? r.typed : ''); if (g) { out.push({ask: `Fill in the gaps: ${g}`, answer: r.w}); seen.add(r.w); } }
+  for (const r of misses) { if (out.length >= Math.ceil(n * 2 / 3)) break; const g = gapped(r.w, close(r.typed, r.w) ? r.typed : ''); if (g) { out.push(withAlt({ask: `Fill in the gaps: ${g}`, answer: r.w})); seen.add(r.w); } }
   // Same order all day (seeded by the date), so an unchanged history doesn't reschedule the reminders.
   let seed = Number(dayKey(Date.now()).replace(/\D/g, '')) || 1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -1479,7 +1525,7 @@ function reminderQuiz(n = 30){
   for (const w of order) {
     if (out.length >= n) break;
     const g = gapped(w);
-    if (g) { out.push({ask: `Fill in the gaps: ${g}`, answer: w}); seen.add(w); }
+    if (g) { out.push(withAlt({ask: `Fill in the gaps: ${g}`, answer: w})); seen.add(w); }
   }
   return out;
 }
@@ -1603,7 +1649,7 @@ function startRound(list, kind = Array.isArray(list) && list.length ? 'list' : '
   }
   clearTimeout(nextTimer); stopTaps();
   const st = stats();
-  session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: size} : {}), rnDone: false,
+  session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, variants:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: size} : {}), rnDone: false,
     startBox: Object.fromEntries(words.map(w => [w, st[w]?.box ?? 0])), ...(kind === 'daily' ? {d: extra.d} : {})};
   if (built) { for (const w of pushed) session.added[w] = 1; laterWords = []; }
   syncRunning();
@@ -1699,18 +1745,22 @@ function check(){
   if (!typed) { if (session.phase === 'ask' || session.phase === 'recall') $('p-in').focus(); return; }
   if (session.phase === 'recall') {
     if (norm(typed) === norm(w)) return right(w, true);
+    const rv = spellingVariant(typed, w);
+    if (rv) return right(w, true, {v: rv, typed});
     beep(false);
     session.retypes = (session.retypes || 0) + 1;
     return showStudy(w, typed, mistakeType(typed, w), canMoveOn(w) ? 'Close. Look once more, or move on and it comes back later.' : 'Not yet. Look once more.');
   }
   if (session.phase !== 'ask') return;
-  const ok = norm(typed) === norm(w), type = ok ? '' : mistakeType(typed, w);
+  const v = norm(typed) === norm(w) ? null : spellingVariant(typed, w);
+  const ok = norm(typed) === norm(w) || !!v, type = ok ? '' : mistakeType(typed, w);
   session.answered[w] = 1;
+  if (v) (session.variants || (session.variants = {}))[w] = {typed, kind: v.kind};
   record(w, typed, ok, type, session.hints, Date.now(), rowFrom(w), roundFields());
   if (ok) {
     session.res[session.i] = session.hints ? 'help' : 'ok';
     if (session.hints) session.helped[w] = session.hints; else session.score++;
-    right(w, false);
+    right(w, false, v && {v, typed});
   } else {
     session.res[session.i] = 'bad';
     if (!session.first[w]) session.first[w] = {typed, type};
@@ -1723,7 +1773,7 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 let tapTimers = [], rightBuzz = false;
 // Taps never run on into the next word or the summary; moving on early still gives the "right" vibration (flush).
 const stopTaps = (flush = false) => { tapTimers.forEach(clearTimeout); tapTimers = []; if (flush && rightBuzz) safe(() => PLATFORM.haptic('right')); rightBuzz = false; };
-function right(w, afterStudy){
+function right(w, afterStudy, variant = null){
   setMode('right'); session.rightAt = Date.now(); session.awaitUp = true; // until the key that checked is let go
   $('p-in').value = '';
   const step = tileStep(w.length), taps = can('haptic') && opts.haptics && !reduceMotion();
@@ -1735,9 +1785,11 @@ function right(w, afterStudy){
   const fixedIt = !afterStudy && !session.hints && !!prev && !prev.ok && dayNum(prev.t) < today;
   const nowMastered = !afterStudy && (session.startBox?.[w] ?? 0) < MASTERED && o?.box >= MASTERED;
   const verdict = afterStudy ? 'Got it' : session.hints ? `Got it, with ${session.hints > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
-  const run = session.run || 0, note = fixedIt ? 'You missed this one last time.' : !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : '';
+  const run = session.run || 0;
+  // A British (or other accepted) spelling: its note takes the place of "N in a row", under "You missed this one last time".
+  const notes = [fixedIt ? 'You missed this one last time.' : '', variant ? variantNote(variant.v, variant.typed, w) : !fixedIt && !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : ''].filter(Boolean);
   // One insert, so the live region reads the verdict and the word once.
-  $('p-fb').innerHTML = `<p class="verdict ok">${verdict}</p>${note ? `<p class="msg" style="text-align:center;margin:0">${note}</p>` : ''}` + tilesBox(tilesOK(w), w.length, 'ok flip', w, `;--step:${step}ms`);
+  $('p-fb').innerHTML = `<p class="verdict ok">${verdict}</p>${notes.map(n => `<p class="msg" style="text-align:center;margin:0">${esc(n)}</p>`).join('')}` + tilesBox(tilesOK(w), w.length, 'ok flip', w, `;--step:${step}ms`);
   if (taps) { // a light tap per tile, at most 12, then the usual "right" vibration
     const n = Math.min(12, w.length);
     stopTaps();
@@ -1745,7 +1797,8 @@ function right(w, afterStudy){
     rightBuzz = true;
     tapTimers.push(setTimeout(() => { rightBuzz = false; safe(() => PLATFORM.haptic('right')); }, n * step + 60));
   }
-  clearTimeout(nextTimer); nextTimer = setTimeout(next, 1000);
+  clearTimeout(nextTimer);
+  if (!variant) nextTimer = setTimeout(next, 1000); // a spelling note waits for Next, Enter or the next word, so it can be read
 }
 function showStudy(w, typed, type, lead){
   const fb = `<p class="verdict bad">${esc(lead || (typed ? 'Not quite' : 'Here it is'))}</p><p class="explain">${esc(explain(typed, w, type))}</p>` +
@@ -1805,6 +1858,9 @@ function finish(){
   $('p-dline').textContent = total && helped.length ? `${firstRight ? `${firstRight} on the first try, ` : ''}${helped.length} with ${helped.length === 1 && session.helped[helped[0]] === 1 ? 'a hint' : 'hints'}` : '';
   const rightWords = Object.keys(session.answered).filter(w => !session.first[w]);
   $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(w)}</button>`).join('')}` : '';
+  // British spellings accepted this round (only British ones: an American answer to a British word isn't news).
+  const brit = Object.entries(session.variants || {}).filter(([w, x]) => session.answered[w] && (x.kind === 'british' || x.kind === 'sense'));
+  $('p-rightchips').insertAdjacentHTML('beforeend', brit.length ? `<span class="msg" style="width:100%;margin:0">British spellings accepted: ${esc(brit.map(([w, x]) => `${x.typed.trim()} (${w})`).join(', '))}.</span>` : '');
   const best = bestRoundLine(session, Object.keys(session.answered).filter(w => !session.first[w] && !session.helped[w] && !session.added?.[w]).length);
   $('p-dsub').textContent = !total ? 'Ready for another go whenever you like.'
     : session.kind === 'retry' && !missed.length && !helped.length ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`)
@@ -2223,7 +2279,7 @@ function startSprint(sl){
   if (pool.length < 5) return;
   clearTimeout(nextTimer); stopTaps();
   session = {kind: 'sprint', sl, phase: 'count', words: [], i: 0, bag: shuffle([...pool]), pool, cur: '', n: 0, right: 0, misses: [], acc: 0, since: 0, running: false, tenSaid: false, tenSay: false,
-    res: [], first: {}, helped: {}, answered: {}, added: {}, requeued: {}, startBox: {}, hints: 0, score: 0, fb: ''};
+    res: [], first: {}, helped: {}, answered: {}, added: {}, variants: {}, requeued: {}, startBox: {}, hints: 0, score: 0, fb: ''};
   syncRunning();
   for (const id of ['p-start', 'p-run', 'p-done']) $(id).hidden = true;
   // The answer box is focused now, inside the tap, so the phone raises the keyboard. It stays editable (a read-only
@@ -2269,7 +2325,7 @@ function spCheck(){
   if (session.sl && spClock() >= session.sl * 1000) return spUpdate(); // too late: time is up
   const typed = $('sp-in').value.trim();
   if (!typed) return $('sp-in').focus();
-  const w = session.cur, ok = norm(typed) === norm(w);
+  const w = session.cur, ok = norm(typed) === norm(w) || !!spellingVariant(typed, w); // a British spelling counts; no note in a sprint
   record(w, typed, ok, ok ? '' : mistakeType(typed, w), 0, Date.now(), 'sprint', {r: session.r, sl: session.sl, sc: Math.round(spClock())});
   session.n++;
   if (ok) session.right++; else if (!session.misses.includes(w)) session.misses.push(w);
@@ -3084,7 +3140,10 @@ $('l-learn').onchange = () => setLookMode('learn');
 $('l-mic').onclick = micClick;
 function findSpelling(qs, note){
   if (hiddenWord(qs)) return showHidden();
+  const us = UK_US.get(norm(qs)), uv = us && variantOf(norm(qs), us);
+  if (uv && !note) note = variantNote(uv, qs.trim(), us);
   const s = suggest(qs);
+  if (us && !s.includes(us)) s.unshift(us); else if (us) s.splice(0, s.length, us, ...s.filter(x => x !== us));
   $('l-sugg').innerHTML = (note ? `<span class="msg" style="width:100%;text-align:center">${esc(note)}</span>` : '') + `<span class="msg" style="width:100%;text-align:center">Did you mean:</span>` + s.map(w => `<button class="quiet" data-sugg="${esc(w)}">${esc(w)}</button>`).join('');
   $('l-sugg').querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => showLookup([b.dataset.sugg]));
   if (!DLIST) $('l-sugg').insertAdjacentHTML('beforeend', '<span class="msg" style="width:100%">Full dictionary still loading: only list words searched.</span>');
@@ -3096,8 +3155,9 @@ $('l-gform').onsubmit = e => {
 $('l-form').onsubmit = e => {
   e.preventDefault(); if (!current || current.ok) return; // already right: Copy is unlocked
   if (!$('l-in').value.trim()) return $('l-in').focus(); // Check tapped with nothing typed: bring the keyboard back
-  const ok = norm($('l-in').value) === norm(current.w);
-  if (ok) { $('l-verdict').textContent = 'Yes, that\'s it.'; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); $('l-copy').focus(); }
+  const lv = norm($('l-in').value) === norm(current.w) ? null : spellingVariant($('l-in').value, current.w);
+  const ok = norm($('l-in').value) === norm(current.w) || !!lv;
+  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : lv.kind === 'british' ? `Yes. That's the British spelling; in American English it's ${current.w}.` : `Yes. ${variantNote(lv, $('l-in').value, current.w)}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); $('l-copy').focus(); }
   else { $('l-verdict').textContent = 'Not quite. Look again and retype it.'; $('l-verdict').className = 'verdict bad'; beep(false); $('l-in').select(); }
 };
 // Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode
@@ -3141,7 +3201,7 @@ const boot = d => {
   if (d?.tab) showTab(d.tab);
   if (d?.session && d.session.kind !== 'sprint' && d.session.phase !== 'done' && d.session.words?.length) { // a sprint's clock can't resume
     // Fill anything an older version's saved round lacks.
-    session = Object.assign({res:[], first:{}, helped:{}, answered:{}, added:{}, hints:0, score:0, requeued:{}, fb:'', startBox:{}}, d.session);
+    session = Object.assign({res:[], first:{}, helped:{}, answered:{}, added:{}, variants:{}, hints:0, score:0, requeued:{}, fb:'', startBox:{}}, d.session);
     if (!KINDS.includes(session.kind)) session.kind = 'round'; // a round saved by an older version
     if (!d.session.answered) session.words.slice(0, session.i).forEach(w => session.answered[w] = 1);
     if (session.phase === 'retype') session.phase = 'study';
@@ -3223,15 +3283,23 @@ function takeActions(){
     const list = (await safe(() => PLATFORM.actions.take(), [])) || [];
     // Shared words are checked against the dictionary, so wait for it (briefly) if one is in this batch.
     if (Array.isArray(list) && list.some(a => a?.type === 'shared')) await Promise.race([dictReady, new Promise(r => setTimeout(r, 5000))]);
-    unknownShared = [];
+    unknownShared = []; britishShared = [];
     for (const a of Array.isArray(list) ? list.slice(0, 200) : []) { try { runAction(a); } catch (e) { console.warn('Letterwise action:', e); } }
     if (unknownShared.length) offerShared(unknownShared);
+    else if (britishShared.length) noteBritishShared(britishShared);
   });
 }
 // Words shared from another app that aren't real words (a misspelling, usually: people share the words they
 // can't spell). They're not added to the look-ups, where they'd be shown and practised as the right spelling;
 // Look up offers the closest real words instead.
-let unknownShared = [];
+let unknownShared = [], britishShared = [];
+function noteBritishShared(list){
+  if ($('intro').open) return;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  showTab('lookup');
+  showLookup([list[0][1]]);
+  $('l-sugg').innerHTML = `<span class="msg" style="width:100%;text-align:center">${esc(list.map(([b, us]) => `Shared "${b}": added as ${us}, the American spelling Letterwise uses.`).join(' '))}</span>`;
+}
 function offerShared(words){
   if ($('intro').open) return;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
@@ -3247,15 +3315,18 @@ function runAction(a){
     const w = typeof a.word === 'string' ? a.word.trim().slice(0, 80) : '', typed = typeof a.typed === 'string' ? a.typed.trim().slice(0, 80) : '';
     if (!w || !isWord(w) || !typed) return; // an empty answer isn't an attempt
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
-    const apos = s => norm(s).replace(/\u2019/g, "'");
-    const ok = apos(typed) === apos(w);
+    const ok = apos(typed) === apos(w) || !!spellingVariant(typed, w);
     record(w, typed, ok, ok ? '' : mistakeType(typed, w), 0, t, 'reminder');
     renderAll();
     return;
   }
   if (a.type === 'looked-up' || a.type === 'shared') { // spelled by Siri, or sent from another app: add it to the history (and so to practice)
     if (!word || hiddenWord(word)) return; // Family-friendly words: not added
-    if (a.type === 'shared' && !knownWord(word)) { if (!unknownShared.includes(word)) unknownShared.push(word); return; }
+    if (a.type === 'shared' && !knownWord(word)) {
+      const us = UK_US.get(norm(word)); // a British spelling ("colour"): add the American word, and say so
+      if (us && knownWord(us) && !hiddenWord(us)) { britishShared.push([word, us]); return runAction({...a, word: us}); }
+      if (!unknownShared.includes(word)) unknownShared.push(word); return;
+    }
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
     const mode = a.type === 'shared' ? 'shared' : 'siri';
     if (lookups.some(l => l.t === t && l.w === word)) return; // handed over twice (the share extension and the app are separate processes)

@@ -2275,6 +2275,67 @@ const workWords = async page => {
       await ctx.close();
     });
 
+    // British spellings (slice 13).
+    const UKD = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'uk-spellings.json'), 'utf8'));
+    await check('British spellings: the data has the pairs it needs and none of the traps', async () => {
+      const all = { ...UKD.pairs }, has = (sec, us, uk) => sec === 'senses' ? UKD.senses[us]?.f === uk : (UKD[sec][us] || []).includes(uk);
+      for (const [us, fs] of Object.entries(all)) { assert.equal(us, us.toLowerCase()); for (const f of fs) { assert.equal(f, f.toLowerCase()); assert.notEqual(f, us); } }
+      const need = [['pairs', 'color', 'colour'], ['pairs', 'center', 'centre'], ['pairs', 'centered', 'centred'], ['pairs', 'favorite', 'favourite'], ['pairs', 'neighborly', 'neighbourly'],
+        ['pairs', 'behavioral', 'behavioural'], ['pairs', 'savory', 'savoury'], ['pairs', 'organization', 'organisation'], ['pairs', 'organize', 'organise'], ['pairs', 'realize', 'realise'],
+        ['pairs', 'analyze', 'analyse'], ['pairs', 'recognizable', 'recognisable'], ['pairs', 'emphasize', 'emphasise'], ['pairs', 'synthesize', 'synthesise'], ['pairs', 'traveled', 'travelled'],
+        ['pairs', 'counselor', 'counsellor'], ['pairs', 'medalist', 'medallist'], ['pairs', 'jewelry', 'jewellery'], ['pairs', 'defense', 'defence'], ['pairs', 'gray', 'grey'], ['pairs', 'kilometer', 'kilometre'],
+        ['pairs', 'maneuver', 'manoeuvre'], ['pairs', 'labor', 'labour'], ['senses', 'tire', 'tyre'], ['senses', 'tires', 'tyres'], ['senses', 'meters', 'metres'], ['senses', 'practice', 'practise'],
+        ['both', 'judgment', 'judgement'], ['both', 'catalog', 'catalogue'], ['both', 'canceled', 'cancelled']];
+      for (const [sec, us, uk] of need) assert.ok(has(sec, us, uk), `${us} > ${uk} in ${sec}`);
+      const traps = [['for', 'four'], ['tor', 'tour'], ['prize', 'prise'], ['prized', 'prised'], ['prizes', 'prises'], ['size', 'sise'], ['sized', 'sised'], ['filed', 'filled'], ['tiled', 'tilled'],
+        ['piled', 'pilled'], ['filer', 'filler'], ['timber', 'timbre'], ['parameter', 'parametre'], ['error', 'errour'], ['honorary', 'honourary'], ['humorous', 'humourous'], ['laborious', 'labourious'],
+        ['scoring', 'scouring'], ['poring', 'pouring'], ['donut', 'doughnut']];
+      for (const [us, uk] of traps) assert.ok(!(UKD.pairs[us] || []).includes(uk) && UKD.senses[us]?.f !== uk && !(UKD.both[us] || []).includes(uk), `never ${us} > ${uk}`);
+    });
+
+    await check('British spellings: right in a round, with a note that waits; counted, summarised, and in Sprint, Learn and reminders', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.evaluate(() => startRound(['color']));
+      await pg.fill('#p-in', 'colour'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Correct');
+      assert.match(await text(pg, '#p-fb'), /colour is the British spelling\. Letterwise uses American spelling: color\./);
+      await pg.waitForTimeout(1400);
+      assert.ok(await visible(pg, '#p-next') && /British spelling/.test(await text(pg, '#p-fb')), 'a spelling note does not move on by itself');
+      const row = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).at(-1));
+      assert.deepEqual([row.w, row.typed, row.ok], ['color', 'colour', true], 'logged as right, with what was typed');
+      await pg.waitForTimeout(450); await pg.click('#p-next');
+      assert.match(await text(pg, '#p-rightchips'), /British spellings accepted: colour \(color\)\./);
+      await pg.evaluate(() => startRound(['tire']));
+      await pg.fill('#p-in', 'tyre'); await pg.press('#p-in', 'Enter');
+      assert.match(await text(pg, '#p-fb'), /Tyre for a wheel\. Letterwise uses: tire\./, 'a sense pair names the sense');
+      // Only British kinds in the summary; a wrong spelling is still wrong.
+      assert.deepEqual(await pg.evaluate(() => [spellingVariant('judgement', 'judgment')?.kind, spellingVariant('color', 'colour')?.kind, spellingVariant('colur', 'color'), spellingVariant('four', 'for'), spellingVariant('Colour', 'color')?.kind]), ['both', 'american', null, null, 'british']);
+      // After a miss, the retype accepts it too.
+      await pg.evaluate(() => startRound(['favorite']));
+      await pg.fill('#p-in', 'favrite'); await pg.press('#p-in', 'Enter');
+      await pg.click('#p-hide'); await pg.fill('#p-in', 'favourite'); await pg.press('#p-in', 'Enter');
+      assert.match(await text(pg, '#p-fb'), /favourite is the British spelling/);
+      // Learn mode, reminders, and the reminder question carries the other spellings.
+      assert.equal(await pg.evaluate(() => { runAction({ type: 'answered', word: 'center', typed: 'centre' }); return JSON.parse(localStorage.getItem('sb.log')).at(-1).ok; }), true, 'a reminder answer counts');
+      assert.deepEqual(await pg.evaluate(() => withAlt({ ask: 'x', answer: 'color' }).alt), ['colour']);
+      assert.equal(await pg.evaluate(() => 'alt' in withAlt({ ask: 'x', answer: 'rhythm' })), false, 'no alt key when there is none');
+      await ctx.close();
+    });
+
+    await check('British spellings: a British word searched or shared leads to the American one', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.waitForLoadState('networkidle'); // the dictionary is loaded
+      await pg.click('#tab-lookup');
+      await pg.fill('#l-guess', 'colour'); await pg.press('#l-guess', 'Enter');
+      assert.match(await text(pg, '#l-sugg'), /colour is the British spelling\. Letterwise uses American spelling: color\./);
+      assert.equal(await pg.$eval('#l-sugg [data-sugg]', b => b.dataset.sugg), 'color', 'the American word comes first');
+      await pg.evaluate(() => runAction({ type: 'shared', word: 'colour' }));
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups')).at(-1).w), 'color', 'added as the American word');
+      await pg.evaluate(() => noteBritishShared([['colour', 'color']]));
+      assert.match(await text(pg, '#l-sugg'), /Shared "colour": added as color, the American spelling Letterwise uses\./);
+      await ctx.close();
+    });
+
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

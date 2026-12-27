@@ -1110,6 +1110,7 @@ const isWord = w => /^[A-Za-z][A-Za-z'-]*$/.test(w);
 // canadian: Canadian mixes of the two (colourize); ca: British forms Canada uses too (colour); oneWay: British forms that
 // are also other American words ("analyses", the plural of analysis): accepted for analyzes, never the other way round.
 const UK = __UK__, UK_US = new Map(), UK_CA = new Set(UK.ca || []), UK_ONEWAY = new Set(UK.oneWay || []); // British form -> American word
+function UK_CA_HAS(f){ return UK_CA.has(f); }
 const ukGet = (sec, w) => Object.hasOwn(UK[sec] || {}, w) ? UK[sec][w] : undefined; // never Object.prototype members ("constructor")
 for (const sec of ['pairs', 'both', 'canadian']) for (const [us, fs] of Object.entries(UK[sec] || {})) for (const f of fs) if (!UK_ONEWAY.has(f)) UK_US.set(f, us);
 for (const [us, s] of Object.entries(UK.senses)) UK_US.set(s.f, us);
@@ -1120,7 +1121,7 @@ function variantOf(a, b){
   if (ukGet('senses', b)?.f === a) return {kind: 'sense', note: ukGet('senses', b).note};
   if (ukGet('both', b)?.includes(a)) return {kind: 'both'};
   if (ukGet('canadian', b)?.includes(a)) return {kind: 'canadian'};
-  if (UK_US.get(b) === a) return {kind: ukGet('both', a)?.includes(b) ? 'both' : 'american'}; // b is a British form the learner added
+  if (UK_US.get(b) === a) return ukGet('both', a)?.includes(b) ? {kind: 'both', us: a} : {kind: 'american'}; // b is a British form the learner added
   return null;
 }
 // A typed answer that is another accepted spelling of w: {kind, note} or null. Multi-word entries word by word.
@@ -1142,7 +1143,7 @@ function variantNote(v, typed, w){
   if (v.kind === 'canadian') return `${t} is the Canadian spelling. Letterwise uses American spelling: ${w}.`;
   if (v.kind === 'american') return `${t} is the American spelling of ${w}.`;
   if (v.kind === 'sense') return `${v.note[0].toUpperCase()}${v.note.slice(1)}. Letterwise uses: ${w}.`;
-  return `Also accepted. Letterwise uses: ${w}.`;
+  return v.us ? `${v.us} is the spelling Letterwise uses.` : `Also accepted. Letterwise uses: ${w}.`;
 }
 // Every other accepted spelling of w (for reminders answered outside the app).
 function acceptedForms(w){
@@ -1864,7 +1865,7 @@ function finish(){
   $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(w)}</button>`).join('')}` : '';
   // British spellings accepted this round (only British ones: an American answer to a British word isn't news).
   const brit = Object.entries(session.variants || {}).filter(([w, x]) => session.answered[w] && ['british', 'sense', 'canadian'].includes(x.kind));
-  const caToo = brit.some(([, x]) => x.kind === 'canadian' || UK_CA.has(norm(x.typed)));
+  const caToo = brit.every(([, x]) => x.kind === 'canadian' || UK_CA.has(norm(x.typed))); // only when every one is Canadian too
   $('p-rightchips').insertAdjacentHTML('beforeend', brit.length ? `<span class="msg" style="width:100%;margin:0">${caToo ? 'British and Canadian' : 'British'} spellings accepted: ${esc(brit.map(([w, x]) => `${norm(x.typed)} (${w})`).join(', '))}.</span>` : '');
   const best = bestRoundLine(session, Object.keys(session.answered).filter(w => !session.first[w] && !session.helped[w] && !session.added?.[w]).length);
   $('p-dsub').textContent = !total ? 'Ready for another go whenever you like.'
@@ -3304,7 +3305,7 @@ function noteBritishShared(list){
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   showTab('lookup');
   showLookup([list[0][1]]);
-  if (current) current.logged = true; // the shared look-up is already in the history
+  if (current) { current.logged = true; current.entry = lookups.filter(l => l.w === list[0][1]).at(-1); } // already in the history: a right retype updates it
   $('l-sugg').innerHTML = `<span class="msg" style="width:100%;text-align:center">${esc(britishSharedText(list))}</span>`;
 }
 function offerShared(words, extra = ''){

@@ -136,6 +136,16 @@ BOTH = {
 
 
 ONE_WAY = {"analyses", "paralyses"}
+# Canadian spelling shares only some British patterns (colour, centre, travelled, defence, cheque), not
+# tyre, kerb, aeroplane, aluminium, programme or -ise. The Canadian checker is lenient, so it only confirms.
+CA_RULES = {"-our", "-re", "-ll", "-our-ise"}
+CA_CURATED = {"defence", "defences", "defenceless", "offence", "offences", "pretence", "pretences", "cheque", "cheques",
+              "jewellery", "manoeuvre", "manoeuvres", "manoeuvred", "manoeuvring", "mould", "moulds", "moulded",
+              "moulding", "mouldy", "grey", "greys", "greyer", "greyest", "greyish", "greyed", "greying", "catalogue",
+              "catalogues", "catalogued", "cataloguing", "cancelled", "cancelling", "councillor", "councillors",
+              "woollen", "woollens", "licence", "licences", "practise", "practised", "practising", "practises",
+              "metre", "metres", "kilometre", "kilometres", "centimetre", "centimetres", "millimetre", "millimetres",
+              "millilitre", "millilitres", "fibreglass", "epicentre", "centrefold", "labour"}
 
 
 def words():
@@ -236,7 +246,8 @@ def main():
             pairs.setdefault(us, []).append(uk)
             report.append(("-our-ise", us, uk))
     british = {f for fs in pairs.values() for f in fs} | {s["f"] for s in senses.values()} | {f for fs in both.values() for f in fs}
-    ca_too = sorted(f for f in british if CA.get(f))
+    ca_forms = {uk for rule, _, uk in report if rule in CA_RULES} | CA_CURATED
+    ca_too = sorted(f for f in british if f in ca_forms and CA.get(f) and f not in ONE_WAY)
     data = {"pairs": dict(sorted(pairs.items())), "senses": dict(sorted(senses.items())),
             "both": dict(sorted(both.items())), "canadian": dict(sorted(canadian.items())),
             "ca": ca_too, "oneWay": sorted(ONE_WAY & british)}

@@ -2334,6 +2334,18 @@ const workWords = async page => {
       await pg.fill('#p-in', 'colour'); await pg.press('#p-in', 'Enter');
       assert.equal(await text(pg, '#p-fb .verdict'), 'Fixed it');
       assert.match(await text(pg, '#p-fb'), /You missed this one last time\.\s*colour is the British and Canadian spelling/);
+      // Canada shares -our and -re, not tyre, kerb, aeroplane or -ise; the "both" note names the American form when the word is the other one.
+      assert.deepEqual(await pg.evaluate(() => ['tyre', 'kerb', 'aeroplane', 'programme', 'organise', 'analyses'].filter(f => UK_CA_HAS(f))), []);
+      assert.equal(await pg.evaluate(() => variantNote(spellingVariant('judgment', 'judgement'), 'judgment', 'judgement')), 'judgment is the spelling Letterwise uses.');
+      // A British answer on the retype after a miss reaches the summary; mixed Canadian and not says British only.
+      await pg.evaluate(() => startRound(['theater']));
+      await pg.fill('#p-in', 'theatr'); await pg.press('#p-in', 'Enter'); await pg.click('#p-hide');
+      await pg.fill('#p-in', 'theatre'); await pg.press('#p-in', 'Enter'); await pg.waitForTimeout(450); await pg.click('#p-next');
+      await pg.fill('#p-in', 'theater'); await pg.press('#p-in', 'Enter'); await pg.waitForTimeout(1300); // the missed word comes back once
+      assert.match(await text(pg, '#p-rightchips'), /British and Canadian spellings accepted: theatre \(theater\)\./, 'the retype after a miss counts in the summary');
+      await pg.evaluate(() => startRound(['organize']));
+      await pg.fill('#p-in', 'organise'); await pg.press('#p-in', 'Enter'); await pg.waitForTimeout(450); await pg.click('#p-next');
+      assert.match(await text(pg, '#p-rightchips'), /^(?!.*Canadian).*British spellings accepted: organise \(organize\)\./s, 'Canada writes organize');
       // Learn mode.
       await pg.click('#tab-lookup');
       await pg.evaluate(() => showLookup(['center'])); // Learn is the default mode

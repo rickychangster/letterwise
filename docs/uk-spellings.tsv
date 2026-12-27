@@ -58,6 +58,7 @@ both	catalogs	catalogues
 -ise	cauterize	cauterise
 -re	center	centre
 -re	centered	centred
+curated	centerfold	centrefold
 -re	centerpiece	centrepiece
 -re	centers	centres
 -re	centimeter	centimetre
@@ -137,6 +138,7 @@ curated	encyclopedia	encyclopaedia
 -ise	energized	energised
 curated	enroll	enrol
 curated	enrollment	enrolment
+curated	epicenter	epicentre
 -ise	equalize	equalise
 curated	esophagus	oesophagus
 curated	estrogen	oestrogen
@@ -159,6 +161,7 @@ curated	estrogen	oestrogen
 curated	fetal	foetal
 curated	fetus	foetus
 -re	fiber	fibre
+curated	fiberglass	fibreglass
 -re	fibers	fibres
 -ise	finalize	finalise
 -ise	finalized	finalised
@@ -190,6 +193,9 @@ curated	gynecologist	gynaecologist
 -ise	harmonize	harmonise
 curated	hemoglobin	haemoglobin
 curated	hemorrhage	haemorrhage
+curated	hemorrhaging	haemorrhaging
+curated	hemorrhoid	haemorrhoid
+curated	hemorrhoids	haemorrhoids
 -our	honor	honour
 -our	honorable	honourable
 -our	honorably	honourably
@@ -275,6 +281,7 @@ curated	maneuvers	manoeuvres
 -ise	metastasized	metastasised
 sense	meter	metre
 sense	meters	metres
+curated	milliliters	millilitres
 -re	millimeter	millimetre
 -re	millimeters	millimetres
 -ise	minimize	minimise
@@ -476,6 +483,8 @@ sense	tire	tyre
 sense	tires	tyres
 -ll	totaled	totalled
 -ll	totaling	totalling
+curated	tranquilizer	tranquilliser
+curated	tranquilizers	tranquillisers
 -ise	traumatize	traumatise
 -ise	traumatized	traumatised
 -ise	traumatizing	traumatising
@@ -518,3 +527,4 @@ curated	woolen	woollen
 both	worshiped	worshipped
 both	worshiping	worshipping
 -ll	yodeling	yodelling
+REJECTED-en_GB	hemorrhagic	haemorrhagic

@@ -1107,17 +1107,20 @@ const isWord = w => /^[A-Za-z][A-Za-z'-]*$/.test(w);
 // can appear. Whole words only, with plural and -ed/-ing endings, so "assess" or "cocktail" never match.
 // British spellings (slice 13): Letterwise teaches American spelling but counts a British one as right, with a note.
 // pairs: plain variants (colour); senses: British for one sense only, with a note (tyre); both: normal in US English too.
-const UK = __UK__, UK_US = new Map(); // British form -> American word
-for (const [us, fs] of Object.entries(UK.pairs)) for (const f of fs) UK_US.set(f, us);
+// canadian: Canadian mixes of the two (colourize); ca: British forms Canada uses too (colour); oneWay: British forms that
+// are also other American words ("analyses", the plural of analysis): accepted for analyzes, never the other way round.
+const UK = __UK__, UK_US = new Map(), UK_CA = new Set(UK.ca || []), UK_ONEWAY = new Set(UK.oneWay || []); // British form -> American word
+const ukGet = (sec, w) => Object.hasOwn(UK[sec] || {}, w) ? UK[sec][w] : undefined; // never Object.prototype members ("constructor")
+for (const sec of ['pairs', 'both', 'canadian']) for (const [us, fs] of Object.entries(UK[sec] || {})) for (const f of fs) if (!UK_ONEWAY.has(f)) UK_US.set(f, us);
 for (const [us, s] of Object.entries(UK.senses)) UK_US.set(s.f, us);
-for (const [us, fs] of Object.entries(UK.both)) for (const f of fs) UK_US.set(f, us);
 const apos = s => norm(s).replace(/\u2019/g, "'");
 // One word: how typed (a) relates to the asked word (b), both lowercase.
 function variantOf(a, b){
-  if (UK.pairs[b]?.includes(a)) return {kind: 'british'};
-  if (UK.senses[b]?.f === a) return {kind: 'sense', note: UK.senses[b].note};
-  if (UK.both[b]?.includes(a)) return {kind: 'both'};
-  if (UK_US.get(b) === a) return {kind: UK.both[a]?.includes(b) ? 'both' : 'american'}; // b is a British form the learner added
+  if (ukGet('pairs', b)?.includes(a)) return {kind: 'british'};
+  if (ukGet('senses', b)?.f === a) return {kind: 'sense', note: ukGet('senses', b).note};
+  if (ukGet('both', b)?.includes(a)) return {kind: 'both'};
+  if (ukGet('canadian', b)?.includes(a)) return {kind: 'canadian'};
+  if (UK_US.get(b) === a) return {kind: ukGet('both', a)?.includes(b) ? 'both' : 'american'}; // b is a British form the learner added
   return null;
 }
 // A typed answer that is another accepted spelling of w: {kind, note} or null. Multi-word entries word by word.
@@ -1134,16 +1137,17 @@ function spellingVariant(typed, w){
   return found;
 }
 function variantNote(v, typed, w){
-  const t = String(typed).trim();
-  if (v.kind === 'british') return `${t} is the British spelling. Letterwise uses American spelling: ${w}.`;
+  const t = norm(typed); // as a word, not in caps lock
+  if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.`;
+  if (v.kind === 'canadian') return `${t} is the Canadian spelling. Letterwise uses American spelling: ${w}.`;
   if (v.kind === 'american') return `${t} is the American spelling of ${w}.`;
   if (v.kind === 'sense') return `${v.note[0].toUpperCase()}${v.note.slice(1)}. Letterwise uses: ${w}.`;
   return `Also accepted. Letterwise uses: ${w}.`;
 }
 // Every other accepted spelling of w (for reminders answered outside the app).
 function acceptedForms(w){
-  const b = norm(w), out = new Set([...(UK.pairs[b] || []), ...(UK.both[b] || [])]);
-  if (UK.senses[b]) out.add(UK.senses[b].f);
+  const b = norm(w), out = new Set([...(ukGet('pairs', b) || []), ...(ukGet('both', b) || []), ...(ukGet('canadian', b) || [])]);
+  if (ukGet('senses', b)) out.add(ukGet('senses', b).f);
   if (UK_US.has(b)) out.add(UK_US.get(b));
   out.delete(b);
   return [...out];
@@ -1746,7 +1750,7 @@ function check(){
   if (session.phase === 'recall') {
     if (norm(typed) === norm(w)) return right(w, true);
     const rv = spellingVariant(typed, w);
-    if (rv) return right(w, true, {v: rv, typed});
+    if (rv) { (session.variants || (session.variants = {}))[w] = {typed, kind: rv.kind}; return right(w, true, {v: rv, typed}); }
     beep(false);
     session.retypes = (session.retypes || 0) + 1;
     return showStudy(w, typed, mistakeType(typed, w), canMoveOn(w) ? 'Close. Look once more, or move on and it comes back later.' : 'Not yet. Look once more.');
@@ -1859,8 +1863,9 @@ function finish(){
   const rightWords = Object.keys(session.answered).filter(w => !session.first[w]);
   $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(w)}</button>`).join('')}` : '';
   // British spellings accepted this round (only British ones: an American answer to a British word isn't news).
-  const brit = Object.entries(session.variants || {}).filter(([w, x]) => session.answered[w] && (x.kind === 'british' || x.kind === 'sense'));
-  $('p-rightchips').insertAdjacentHTML('beforeend', brit.length ? `<span class="msg" style="width:100%;margin:0">British spellings accepted: ${esc(brit.map(([w, x]) => `${x.typed.trim()} (${w})`).join(', '))}.</span>` : '');
+  const brit = Object.entries(session.variants || {}).filter(([w, x]) => session.answered[w] && ['british', 'sense', 'canadian'].includes(x.kind));
+  const caToo = brit.some(([, x]) => x.kind === 'canadian' || UK_CA.has(norm(x.typed)));
+  $('p-rightchips').insertAdjacentHTML('beforeend', brit.length ? `<span class="msg" style="width:100%;margin:0">${caToo ? 'British and Canadian' : 'British'} spellings accepted: ${esc(brit.map(([w, x]) => `${norm(x.typed)} (${w})`).join(', '))}.</span>` : '');
   const best = bestRoundLine(session, Object.keys(session.answered).filter(w => !session.first[w] && !session.helped[w] && !session.added?.[w]).length);
   $('p-dsub').textContent = !total ? 'Ready for another go whenever you like.'
     : session.kind === 'retry' && !missed.length && !helped.length ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`)
@@ -3157,7 +3162,7 @@ $('l-form').onsubmit = e => {
   if (!$('l-in').value.trim()) return $('l-in').focus(); // Check tapped with nothing typed: bring the keyboard back
   const lv = norm($('l-in').value) === norm(current.w) ? null : spellingVariant($('l-in').value, current.w);
   const ok = norm($('l-in').value) === norm(current.w) || !!lv;
-  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : lv.kind === 'british' ? `Yes. That's the British spelling; in American English it's ${current.w}.` : `Yes. ${variantNote(lv, $('l-in').value, current.w)}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); $('l-copy').focus(); }
+  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : lv.kind === 'british' || lv.kind === 'canadian' ? `Yes. That's the ${lv.kind === 'canadian' ? 'Canadian' : UK_CA.has(norm($('l-in').value)) ? 'British and Canadian' : 'British'} spelling; in American English it's ${current.w}.` : `Yes. ${variantNote(lv, $('l-in').value, current.w)}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); $('l-copy').focus(); }
   else { $('l-verdict').textContent = 'Not quite. Look again and retype it.'; $('l-verdict').className = 'verdict bad'; beep(false); $('l-in').select(); }
 };
 // Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode
@@ -3285,7 +3290,7 @@ function takeActions(){
     if (Array.isArray(list) && list.some(a => a?.type === 'shared')) await Promise.race([dictReady, new Promise(r => setTimeout(r, 5000))]);
     unknownShared = []; britishShared = [];
     for (const a of Array.isArray(list) ? list.slice(0, 200) : []) { try { runAction(a); } catch (e) { console.warn('Letterwise action:', e); } }
-    if (unknownShared.length) offerShared(unknownShared);
+    if (unknownShared.length) offerShared(unknownShared, britishSharedText(britishShared));
     else if (britishShared.length) noteBritishShared(britishShared);
   });
 }
@@ -3293,20 +3298,22 @@ function takeActions(){
 // can't spell). They're not added to the look-ups, where they'd be shown and practised as the right spelling;
 // Look up offers the closest real words instead.
 let unknownShared = [], britishShared = [];
+const britishSharedText = list => list.map(([b, us]) => `Shared "${b}": added as ${us}, the American spelling Letterwise uses.`).join(' ');
 function noteBritishShared(list){
   if ($('intro').open) return;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   showTab('lookup');
   showLookup([list[0][1]]);
-  $('l-sugg').innerHTML = `<span class="msg" style="width:100%;text-align:center">${esc(list.map(([b, us]) => `Shared "${b}": added as ${us}, the American spelling Letterwise uses.`).join(' '))}</span>`;
+  if (current) current.logged = true; // the shared look-up is already in the history
+  $('l-sugg').innerHTML = `<span class="msg" style="width:100%;text-align:center">${esc(britishSharedText(list))}</span>`;
 }
-function offerShared(words){
+function offerShared(words, extra = ''){
   if ($('intro').open) return;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   showTab('lookup');
   const first = words[0], more = words.slice(1);
   $('l-guess').value = first;
-  findSpelling(first, `Shared from another app: "${first}" isn't in Letterwise's word list, so it wasn't added.${more.length ? ` Also not added: ${more.join(', ')}.` : ''} Pick the spelling you meant:`);
+  findSpelling(first, `${extra ? extra + ' ' : ''}Shared from another app: "${first}" isn't in Letterwise's word list, so it wasn't added.${more.length ? ` Also not added: ${more.join(', ')}.` : ''} Pick the spelling you meant:`);
 }
 function runAction(a){
   if (!a || typeof a !== 'object') return;
@@ -3324,7 +3331,7 @@ function runAction(a){
     if (!word || hiddenWord(word)) return; // Family-friendly words: not added
     if (a.type === 'shared' && !knownWord(word)) {
       const us = UK_US.get(norm(word)); // a British spelling ("colour"): add the American word, and say so
-      if (us && knownWord(us) && !hiddenWord(us)) { britishShared.push([word, us]); return runAction({...a, word: us}); }
+      if (us && knownWord(us) && !hiddenWord(us)) { if (!britishShared.some(x => x[1] === us)) britishShared.push([word, us]); return runAction({...a, word: us}); }
       if (!unknownShared.includes(word)) unknownShared.push(word); return;
     }
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();

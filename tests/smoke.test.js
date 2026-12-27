@@ -2298,13 +2298,13 @@ const workWords = async page => {
       await pg.evaluate(() => startRound(['color']));
       await pg.fill('#p-in', 'colour'); await pg.press('#p-in', 'Enter');
       assert.equal(await text(pg, '#p-fb .verdict'), 'Correct');
-      assert.match(await text(pg, '#p-fb'), /colour is the British spelling\. Letterwise uses American spelling: color\./);
+      assert.match(await text(pg, '#p-fb'), /colour is the British and Canadian spelling\. Letterwise uses American spelling: color\./);
       await pg.waitForTimeout(1400);
-      assert.ok(await visible(pg, '#p-next') && /British spelling/.test(await text(pg, '#p-fb')), 'a spelling note does not move on by itself');
+      assert.ok(await visible(pg, '#p-next') && /British and Canadian spelling/.test(await text(pg, '#p-fb')), 'a spelling note does not move on by itself');
       const row = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).at(-1));
       assert.deepEqual([row.w, row.typed, row.ok], ['color', 'colour', true], 'logged as right, with what was typed');
       await pg.waitForTimeout(450); await pg.click('#p-next');
-      assert.match(await text(pg, '#p-rightchips'), /British spellings accepted: colour \(color\)\./);
+      assert.match(await text(pg, '#p-rightchips'), /British and Canadian spellings accepted: colour \(color\)\./);
       await pg.evaluate(() => startRound(['tire']));
       await pg.fill('#p-in', 'tyre'); await pg.press('#p-in', 'Enter');
       assert.match(await text(pg, '#p-fb'), /Tyre for a wheel\. Letterwise uses: tire\./, 'a sense pair names the sense');
@@ -2314,11 +2314,31 @@ const workWords = async page => {
       await pg.evaluate(() => startRound(['favorite']));
       await pg.fill('#p-in', 'favrite'); await pg.press('#p-in', 'Enter');
       await pg.click('#p-hide'); await pg.fill('#p-in', 'favourite'); await pg.press('#p-in', 'Enter');
-      assert.match(await text(pg, '#p-fb'), /favourite is the British spelling/);
+      assert.match(await text(pg, '#p-fb'), /favourite is the British and Canadian spelling/);
       // Learn mode, reminders, and the reminder question carries the other spellings.
       assert.equal(await pg.evaluate(() => { runAction({ type: 'answered', word: 'center', typed: 'centre' }); return JSON.parse(localStorage.getItem('sb.log')).at(-1).ok; }), true, 'a reminder answer counts');
       assert.deepEqual(await pg.evaluate(() => withAlt({ ask: 'x', answer: 'color' }).alt), ['colour']);
       assert.equal(await pg.evaluate(() => 'alt' in withAlt({ ask: 'x', answer: 'rhythm' })), false, 'no alt key when there is none');
+      await ctx.close();
+    });
+
+    await check('British spellings: one-way forms, odd words, Canadian notes, Learn mode and Fixed it', async () => {
+      const t0 = Date.now() - 3 * 864e5;
+      const { ctx, pg } = await freshPage({ 'sb.log': [{ t: t0, w: 'color', typed: 'colr', ok: false, type: 'Missing letter', hints: 0 }] });
+      assert.deepEqual(await pg.evaluate(() => [spellingVariant('analyses', 'analyzes')?.kind, spellingVariant('analyzes', 'analyses'), acceptedForms('analyses').includes('analyzes')]), ['british', null, false], '"analyses" is also the plural of analysis');
+      assert.deepEqual(await pg.evaluate(() => [spellingVariant('constructor', 'toString'), spellingVariant('x', 'constructor'), acceptedForms('constructor')]), [null, null, []], 'Object.prototype names never crash');
+      assert.match(await pg.evaluate(() => variantNote(spellingVariant('COLOUR', 'color'), 'COLOUR', 'color')), /^colour is the British and Canadian spelling\./, 'Canada too, and not in caps');
+      assert.match(await pg.evaluate(() => variantNote(spellingVariant('organise', 'organize'), 'organise', 'organize')), /^organise is the British spelling\./, 'Canada uses -ize');
+      // An earlier miss, then the British spelling on a later day: Fixed it, with the note.
+      await pg.evaluate(() => startRound(['color']));
+      await pg.fill('#p-in', 'colour'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Fixed it');
+      assert.match(await text(pg, '#p-fb'), /You missed this one last time\.\s*colour is the British and Canadian spelling/);
+      // Learn mode.
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => showLookup(['center'])); // Learn is the default mode
+      await pg.fill('#l-in', 'centre'); await pg.press('#l-in', 'Enter');
+      assert.match(await text(pg, '#l-verdict'), /^Yes\. That's the British and Canadian spelling; in American English it's center\./);
       await ctx.close();
     });
 
@@ -2327,7 +2347,7 @@ const workWords = async page => {
       await pg.waitForLoadState('networkidle'); // the dictionary is loaded
       await pg.click('#tab-lookup');
       await pg.fill('#l-guess', 'colour'); await pg.press('#l-guess', 'Enter');
-      assert.match(await text(pg, '#l-sugg'), /colour is the British spelling\. Letterwise uses American spelling: color\./);
+      assert.match(await text(pg, '#l-sugg'), /colour is the British and Canadian spelling\. Letterwise uses American spelling: color\./);
       assert.equal(await pg.$eval('#l-sugg [data-sugg]', b => b.dataset.sugg), 'color', 'the American word comes first');
       await pg.evaluate(() => runAction({ type: 'shared', word: 'colour' }));
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups')).at(-1).w), 'color', 'added as the American word');

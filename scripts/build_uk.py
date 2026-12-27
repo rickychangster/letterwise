@@ -7,12 +7,19 @@ with a note. This script finds the pairs for every word Letterwise can ask
 
     data/uk-spellings.json   {"pairs": {us: [british]},
                               "senses": {us: {"f": british, "note": "..."}},
-                              "both": {us: [form]}}
+                              "both": {us: [form]},
+                              "canadian": {us: [form]},   Canadian mixes (colourize)
+                              "ca": [british forms Canada uses too],
+                              "oneWay": [british forms that are also other US words]}
     docs/uk-spellings.tsv    every pair, for review
 
 - pairs:  plain spelling variants (colour, centre, organise, travelled).
 - senses: a British form for one sense only, with a note naming it (tyre).
 - both:   forms that are normal in American English too (judgement).
+- canadian: Canadian spelling takes -our from British and -ize from American,
+  so colourize matches neither; the Canadian checker confirms each.
+- oneWay: "analyses" is the British form of "analyzes" but also the American
+  plural of "analysis": accepted for "analyzes", never the other way round.
 
 Open rules (-or/-our, -ize/-ise, -yze/-yse) keep a British form only if the
 British spell checker accepts it and the American one rejects it (so
@@ -69,6 +76,9 @@ CURATED = {
     "jewelry": "jewellery", "woolen": "woollen", "woolens": "woollens",
     # Open-rule forms the American checker also accepts (Labour party; "analyses" the plural noun)
     "labor": "labour", "analyzes": "analyses", "paralyzes": "paralyses",
+    "hemorrhaging": "haemorrhaging", "hemorrhagic": "haemorrhagic", "hemorrhoid": "haemorrhoid",
+    "hemorrhoids": "haemorrhoids", "fiberglass": "fibreglass", "epicenter": "epicentre", "centerfold": "centrefold",
+    "milliliter": "millilitre", "milliliters": "millilitres", "tranquilizer": "tranquilliser", "tranquilizers": "tranquillisers",
     # -ense -> -ence
     "defense": "defence", "defenses": "defences", "defenseless": "defenceless",
     "offense": "offence", "offenses": "offences", "pretense": "pretence", "pretenses": "pretences",
@@ -125,11 +135,17 @@ BOTH = {
 }
 
 
+ONE_WAY = {"analyses", "paralyses"}
+
+
 def words():
     out = set(w.lower() for w in json.loads((ROOT / "dict.json").read_text()))
     for name in ["words500.json", "daily-words.json"]:
         out |= {w.lower() for w in json.loads((ROOT / "data" / name).read_text())}
     return out
+
+
+CA = {}  # word -> the Canadian checker accepts it
 
 
 def check(cands):
@@ -139,8 +155,9 @@ def check(cands):
                          capture_output=True, text=True, check=True)
     res = {}
     for line in run.stdout.splitlines():
-        w, gb, us = line.split("\t")
+        w, gb, us, ca = line.split("\t")
         res[w] = (gb == "1", us == "1")
+        CA[w] = ca == "1"
     return res
 
 
@@ -176,7 +193,10 @@ def main():
         if us in have:
             curated.append(("curated", us, uk))
 
-    verdict = check([uk for _, _, uk in open_cands + curated] +
+    # Canadian mixes: -our from British, -ize from American (colorize -> colourize; British colourise).
+    mixes = [(w, w.replace(a, b)) for w in sorted(have) for a, b in [("oriz", "ouriz"), ("oryz", "ouryz")] if a in w]
+    mix_uk = [(w, m.replace("ouriz", "ouris").replace("ouryz", "ourys")) for w, m in mixes]
+    verdict = check([uk for _, _, uk in open_cands + curated] + [m for _, m in mixes] + [u for _, u in mix_uk] +
                     [f for f, _ in SENSES.values()] + [f for fs in BOTH.values() for f in fs])
 
     pairs, report = {}, []
@@ -207,15 +227,26 @@ def main():
             pairs.pop(us, None)
             report += [("both", us, f) for f in both[us]]
 
+    canadian = {}
+    for (us, m), (_, uk) in zip(mixes, mix_uk):
+        if m != us and CA.get(m) and not verdict.get(m, (False, True))[1]:
+            canadian.setdefault(us, []).append(m)
+            report.append(("canadian", us, m))
+        if verdict.get(uk, (False, True)) == (True, False) and uk not in pairs.get(us, []):
+            pairs.setdefault(us, []).append(uk)
+            report.append(("-our-ise", us, uk))
+    british = {f for fs in pairs.values() for f in fs} | {s["f"] for s in senses.values()} | {f for fs in both.values() for f in fs}
+    ca_too = sorted(f for f in british if CA.get(f))
     data = {"pairs": dict(sorted(pairs.items())), "senses": dict(sorted(senses.items())),
-            "both": dict(sorted(both.items()))}
+            "both": dict(sorted(both.items())), "canadian": dict(sorted(canadian.items())),
+            "ca": ca_too, "oneWay": sorted(ONE_WAY & british)}
     (ROOT / "data" / "uk-spellings.json").write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
     (ROOT / "docs").mkdir(exist_ok=True)
     with open(ROOT / "docs" / "uk-spellings.tsv", "w") as f:
         f.write("rule\tamerican\tbritish\n")
         for row in sorted(report, key=lambda r: (r[0].startswith("REJECTED"), r[1], r[2])):
             f.write("\t".join(row) + "\n")
-    print(f"pairs {len(pairs)}, senses {len(senses)}, both {len(both)}; "
+    print(f"pairs {len(pairs)}, senses {len(senses)}, both {len(both)}, canadian {len(canadian)}, ca {len(ca_too)}; "
           f"rejected {sum(1 for r in report if r[0].startswith('REJECTED'))}")
 
 

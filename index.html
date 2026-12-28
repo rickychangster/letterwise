@@ -120,8 +120,11 @@ aside{border-top:1px solid var(--line);padding-top:16px}
   #p-run.studying .row.center:has(#p-say),#p-run.studying #p-hard{display:none}
   #p-shear{display:inline-flex;align-items:center}
   #p-studymsg{display:none}#p-run.studying .dotsrow{margin-bottom:4px}
-  .studyacts{flex-wrap:nowrap}
+  /* Labels never wrap: the small Hear button and Spell it out share a row, Hide and type gets the full width below. */
+  .studyacts button{white-space:nowrap}
+  .studyacts #p-hide{flex-basis:100%}
 }
+#p-run.studying #p-ctx:empty{display:none}
 @media(max-width:700px) and (max-height:720px){#p-run.studying #p-fb .legend{display:none}}
 .row:has(> #p-toanki[hidden]){display:none}
 .card{--fit:min(calc(100vw - 48px),680px)}
@@ -353,7 +356,8 @@ html.kb #p-ctx:empty,html.kb #p-hintview:empty{display:none}
    card's extras (other spellings, sound-alikes, Hear and Spell, the label) make way for the word, its parts, the tricky
    spot, the answer box and Check. Only while the Learn box has focus (typing in the search box keeps everything). */
 html.kb #lookup:has(#l-in:focus) :is(h2,.seg,#l-modehelp,.hero,#l-gform,#l-sugg),
-html.kb #l-result:has(#l-in:focus) :is(#l-alts:empty,#l-homo:empty,.row.center:has(#l-hear),#l-form .lbl){display:none}
+html.kb #l-result:has(#l-in:focus) :is(#l-alts:empty,#l-homo:empty,.row.center:has(#l-hear),#l-form .lbl,#l-homo .msg){display:none}
+html.kb #l-result:has(#l-in:focus):has(#l-homo:not(:empty)) #l-tricky{display:none}
 /* A word is showing: on a phone the search area above it shrinks, so the result starts higher. */
 @media(max-width:700px){
   #lookup:has(#l-result:not([hidden])) :is(#l-modehelp,.hero .keys){display:none}
@@ -1927,14 +1931,16 @@ function right(w, afterStudy, variant = null, replay = false){
 // moment after, every screen change and two timers measure again, while that button still has focus.
 let revealTarget = null, revealUntil = 0;
 function revealLater(){
-  if (!revealTarget || Date.now() > revealUntil || document.activeElement !== revealTarget[1] || document.documentElement.classList.contains('kb')) return;
-  placeAction(...revealTarget);
+  if (!revealTarget || Date.now() > revealUntil || document.activeElement !== revealTarget[2] || document.documentElement.classList.contains('kb')) return;
+  placeAction(revealTarget[0], revealTarget[1]);
 }
 function revealAction(card, btn){
   if (!btn || !card) return;
-  if (document.documentElement.classList.contains('kb')) { revealTarget = [card, btn]; revealUntil = Date.now() + 1200; for (const ms of [450, 900]) setTimeout(revealLater, ms); }
+  if (document.documentElement.classList.contains('kb')) { revealTarget = [card, btn, document.activeElement]; revealUntil = Date.now() + 1200; for (const ms of [450, 900]) setTimeout(revealLater, ms); }
   placeAction(card, btn);
 }
+// The user's own scroll wins: a touch, wheel or key ends the re-placing.
+for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, () => { revealTarget = null; }, {passive: true});
 function placeAction(card, btn){
   const tabs = $('tabs'), ts = getComputedStyle(tabs), vv = window.visualViewport;
   const visTop = vv ? vv.offsetTop : 0, limit = ts.position === 'fixed' && ts.display !== 'none' ? tabs.getBoundingClientRect().top : visTop + (vv ? vv.height : innerHeight);

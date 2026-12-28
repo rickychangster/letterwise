@@ -157,7 +157,7 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 #p-go{background:var(--surface);border-color:var(--surface);color:var(--primary);min-height:50px;font-weight:800}
 #p-go:focus-visible{outline-color:var(--onprimary)}
 .daily{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;display:grid;gap:12px}
-.daily .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.daily .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
 .daily h3{margin:0;font-size:1.05rem}
 .daily p{margin:0}
 .daily .play{background:var(--accent);border-color:var(--accent);color:var(--onprimary);font-weight:700}
@@ -263,7 +263,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--grey);font-size:.9rem
 .wb-row small{display:block;font-size:.8rem;color:var(--grey);font-weight:400}
 .rings{display:flex;gap:4px;flex:none}
 .rings i{width:.65em;height:.65em;border-radius:50%;border:2px solid var(--line)}
-.rings i.on{background:var(--accent);border-color:var(--accent)}
+.rings i:nth-child(3){margin-right:4px}.rings i.on{background:var(--accent);border-color:var(--accent)}
 .rings i.was{border-color:var(--accent)} /* earned before, empty now: a teal outline (Safari draws tiny dashed circles as broken arcs) */
 .wb-foot{padding:10px 16px 14px;border-top:1px solid var(--line)}
 .wb-foot button{width:100%}
@@ -285,7 +285,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--grey);font-size:.9rem
 .opts{display:grid;gap:12px;max-width:560px}
 .opts label{display:grid;gap:4px;font-size:.9rem;color:var(--grey);font-weight:600}
 .check{display:flex!important;align-items:center;gap:10px;color:var(--ink)!important;font-weight:500!important;font-size:1rem!important}
-.check input{min-height:auto;width:20px;height:20px}
+.check input{min-height:auto;width:20px;height:20px;flex:none}
 pre{background:var(--soft);padding:12px;font-size:.8rem;max-height:220px;border-radius:12px}
 ol li{margin:4px 0}
 .note{font-size:.9rem;color:var(--grey);border-left:4px solid var(--line);padding-left:12px;max-width:70ch}
@@ -347,7 +347,8 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 [data-big] .badge span,[data-big] .newbadge p{overflow-wrap:anywhere;min-width:0}
 [data-big] .hnums{grid-template-columns:minmax(0,1fr)}
 [data-big] .sizes{grid-template-columns:repeat(2,minmax(0,1fr));border-radius:24px}
-[data-big] #wordbook h2,[data-big] .wb-row>span,[data-big] .wb-toggle,[data-big] .turned button,[data-big] .hnum b{overflow-wrap:anywhere;min-width:0}
+[data-big] .wb-toggle{flex-wrap:wrap;overflow-wrap:break-word;min-width:0}[data-big] .dots:has(i:nth-child(13)){display:none}
+[data-big] #wordbook h2,[data-big] .wb-row>span,[data-big] .turned button,[data-big] .hnum b{overflow-wrap:anywhere;min-width:0}
 [data-big] .wb-row{flex-wrap:wrap}
 @media(max-width:480px){#save-text{display:none}#p-go{flex:1 1 100%;min-height:52px}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #tabs{display:none}}
@@ -466,8 +467,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
         <p class="sub" id="p-dsub"></p>
         <!-- The next step comes first, so it's in reach on a phone without scrolling past the badges and the review. -->
         <div class="row" id="p-doneacts" style="margin-top:14px">
-          <button class="primary" id="p-retry">Practice these again now</button>
-          <button class="quiet" id="p-again">New round</button>
+          <button class="primary" id="p-retry" aria-describedby="p-dtitle p-dsub">Practice these again now</button>
+          <button class="quiet" id="p-again" aria-describedby="p-dtitle p-dsub">New round</button>
         </div>
         <div id="p-badge"></div>
         <div class="chips" id="p-rightchips" style="margin:12px 0 0"></div>
@@ -602,8 +603,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
   </div>
   <div class="note" id="wd-removebox" hidden>
     <p id="wd-removetext"></p>
-    <div class="row"><button class="quiet" id="wd-rmlook" data-keepundo>Look-ups only</button><button class="quiet" id="wd-rmall" data-keepundo>Look-ups and practice answers</button><button class="quiet" id="wd-rmno">Cancel</button></div>
     <p class="msg" id="wd-removenote"></p>
+    <div class="row"><button class="quiet" id="wd-rmlook" data-keepundo>Look-ups only</button><button class="quiet" id="wd-rmall" data-keepundo>Look-ups and practice answers</button><button class="quiet" id="wd-rmno">Cancel</button></div>
   </div>
 </div></dialog>
 
@@ -745,18 +746,18 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
     <p>For the moments you know a word and can say it, but can't remember how it's spelled.</p>
     <ul>
       <li><b>Look up:</b> say a word and see it spelled out.</li>
-      <li><b>Practice:</b> hear words and type them. Missed words come back until they stick. Each right answer on a new day fills a ring. Three rings and a word is mastered.</li>
+      <li><b>Practice:</b> hear words and type them. Missed words come back until they stick. Each right answer on a new day fills a ring. Three rings and a word is mastered; five, and it's locked in.</li>
       <li><b>Wordbook</b> and <b>Progress:</b> the words you know, and how you're doing. Anki export is in the Wordbook.</li>
     </ul>
   </div>
   <div data-step="1" hidden>
-    <h2>Hear a word</h2>
+    <h2 id="in-t1">Hear a word</h2>
     <p>Practice words are read aloud, so turn your sound on.</p>
     <button class="quiet" id="in-play">Play a sample word</button>
     <p class="msg">Too fast or too slow? Change the voice and speed in Settings, the gear at the top.</p>
   </div>
   <div data-step="2" hidden>
-    <h2>Microphone and saving</h2>
+    <h2 id="in-t2">Microphone and saving</h2>
     <p>The first time you tap the microphone, you're asked for permission. Say yes to look up words by voice. You can always type instead.</p>
     <p id="in-save"></p>
   </div>
@@ -1533,7 +1534,7 @@ function renderDaily(){
     return;
   }
   const started = st.left.length < 5;
-  el.innerHTML = `<div class="top"><div><h3>Daily five #${st.n}</h3><p class="msg" style="margin:2px 0 0">Word of the day: ${st.wotd.length} letters</p></div><button class="play" id="d-play">${started ? 'Carry on' : 'Play'}</button></div>
+  el.innerHTML = `<div class="top"><div><h3>Daily five #${st.n}</h3><p class="msg" style="margin:2px 0 0">Word of the day: ${st.wotd.length} letters</p></div><button class="play" id="d-play" aria-label="${started ? 'Carry on with' : 'Play'} Daily five #${st.n}">${started ? 'Carry on' : 'Play'}</button></div>
     <div class="dbars" aria-hidden="true">${st.res.map(r => `<i class="${r}"></i>`).join('')}</div><p class="msg" style="margin:0">The same five words for everyone today.</p>`;
 }
 $('p-daily').addEventListener('click', async e => {
@@ -2053,7 +2054,7 @@ function finish(){
   const best = bestRoundLine(session, Object.keys(session.answered).filter(w => !session.first[w] && !session.helped[w] && !session.added?.[w]).length);
   $('p-dsub').textContent = !total ? 'Ready for another go whenever you like.'
     : session.kind === 'retry' && !missed.length && !helped.length ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`)
-    : firstEver && missed.length ? 'Your first round. The words you missed come back tomorrow, and you\'ll see them get easier.'
+    : firstEver && missed.length ? 'Your first round. The words you missed come back in your next rounds, and you\'ll see them get easier.'
     : tough ? 'A tough set. The words you missed come back a few at a time, and they get easier each time.'
     : [best, missed.length ? 'The words you missed come back on later days. Each time, they get a little easier.' : helped.length ? 'Words you needed hints for come back soon to try without hints.' : best ? '' : 'Nice work. New words next round.'].filter(Boolean).join(' ');
   // What moved up: words with more rings than when the round started.
@@ -2847,7 +2848,7 @@ function renderProgress(){
   const st = stats(), arr = Object.values(st), now = Date.now(), log = learningLog(); // Sprint answers don't count here
   const mastered = arr.filter(o => o.box >= MASTERED).length;
   $('g-title').textContent = log.length ? `${plural(arr.length, 'word')} practiced` : 'Your progress';
-  $('g-sub').textContent = log.length ? 'A word is mastered once it has 3 rings: right on three separate days since its last miss.' : 'Practice a round and your numbers appear here.';
+  $('g-sub').textContent = log.length ? 'A word is mastered once it has 3 rings: right on three separate days since its last miss. At 5 rings it\'s locked in.' : 'Practice a round and your numbers appear here.';
   const nums = [[log.length, 'answers given'], ...(mastered ? [[mastered, mastered === 1 ? 'word mastered' : 'words mastered']] : []), ...(lookups.length ? [[lookups.length, lookups.length === 1 ? 'look-up' : 'look-ups']] : [])]; // never 0
   $('g-nums').innerHTML = nums.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
   const wk = log.filter(r => now - r.t < 7 * DAY), pct = rs => Math.round(100 * rs.filter(r => r.ok).length / rs.length);
@@ -3415,7 +3416,7 @@ $('o-restore').onchange = async e => {
     if (addP.length || addL.length) markSaved();
     renderAll();
     cloudSave(true);
-    const rm = (purged ? ` It also removed ${plural(purged, 'row')} here that you'd removed on another device.` : '') + (skipped ? ` ${plural(skipped, 'row')} you've removed stayed out.` : '');
+    const rm = (purged ? ` It also took out ${plural(purged, 'item')} here that you'd removed on another device.` : '') + (skipped ? ` ${plural(skipped, 'item')} you'd removed weren't brought back.` : '');
     $('o-datamsg').textContent = (addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : upgraded ? `Marked ${plural(upgraded, 'look-up')} as typed back, as in the backup.` : purged || skipped ? 'Nothing new to add from that backup.' : 'Nothing new in that backup: everything in it is already here.') + rm;
   } catch { $('o-datamsg').textContent = 'That file is not a Letterwise backup.'; }
 };
@@ -3486,7 +3487,7 @@ $('wd-remove').onclick = () => {
   const inDaily = session && session.kind === 'daily' && session.phase !== 'done' && session.words.some(x => wordHash(x) === h);
   $('wd-removetext').textContent = `Remove ${w} from your history? ${plural(L, 'look-up')}, ${plural(P, 'answer')}.`;
   $('wd-rmall').disabled = inDaily; $('wd-rmlook').disabled = !L; // nothing to remove with look-ups only
-  $('wd-removenote').textContent = (inDaily ? "Finish today's Daily five first to remove its answers. " : '') + `"Look-ups only" keeps it in your Wordbook and practice if you've practised it. Streaks, Daily five results and Sprint bests are recounted from what's left. ` + REACH_NOTE;
+  $('wd-removenote').textContent = (inDaily ? "Finish today's Daily five first to remove its answers. " : '') + (P ? '"Look-ups only" keeps it in your Wordbook and practice. ' : '') + "Streaks and bests are recounted from what's left. " + REACH_NOTE;
   $('wd-removebox').hidden = false; (L ? $('wd-rmlook') : inDaily ? $('wd-rmno') : $('wd-rmall')).focus();
 };
 $('wd-rmno').onclick = () => { $('wd-removebox').hidden = true; $('wd-remove').focus(); };
@@ -3501,7 +3502,7 @@ $('wd-rmlook').onclick = () => wordRemove('lookups');
 $('wd-rmall').onclick = () => wordRemove('all');
 $('wordDlg').addEventListener('close', () => { $('wd-removebox').hidden = true; });
 // Clear look-ups: a time range, optionally with practice answers.
-const REACH_NOTE = "Backup files you've downloaded, device backups restored later, devices on an older version of Letterwise, and reminders already showing can still have them.";
+const REACH_NOTE = "Backup files you've downloaded, device backups restored later and devices on an older version of Letterwise can still have them.";
 function clearRange(){ const v = (document.querySelector('input[name=c-range]:checked') || {}).value, now = Date.now(); if (v === 'all') return 0; if (v === 'today') { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); } return now - +v; }
 function renderClear(){
   const from = clearRange(), withP = $('c-practice').checked;

@@ -2475,6 +2475,88 @@ const workWords = async page => {
       await ctx.close();
     });
 
+    // Removing look-ups and history (core #7).
+    const rmSeed = () => { const now = Date.now(), d = 864e5; return {
+      'sb.log': [{ t: now - 3 * d, w: 'rhythm', typed: 'rythm', ok: false, type: 'Missing letter', hints: 0 }, { t: now - 2 * d, w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0 }],
+      'sb.lookups': [{ t: now - 2 * d, w: 'rhythm', ok: false, mode: 'learn' }, { t: now - 2 * 36e5, w: 'zeitgeist', ok: false, mode: 'learn' }, { t: now - 6e5, w: 'gorgeous', ok: true, mode: 'learn' }] }; };
+    const ls = (pg, k) => pg.evaluate(k => JSON.parse(localStorage.getItem(k) || '[]'), k);
+    await check('removals: the word key and hash are fixed', async () => {
+      const { ctx, pg } = await freshPage();
+      assert.deepEqual(await pg.evaluate(() => [fnv64(''), fnv64('a'), removalKey('  Don\u2019t   Go '), validRecord({ id: 'abcdefgh', h: null, from: 0, to: 5, scope: 'all', at: 4 })]), ['cbf29ce484222325', 'af63dc4c8601ec8c', "don't go", false]);
+      await ctx.close();
+    });
+    await check('removals: a word, a scope, a time range; Undo puts it back exactly; the next action commits', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      await pg.evaluate(() => removeHistory({ words: ['zeitgeist'] }));
+      assert.deepEqual((await ls(pg, 'sb.lookups')).map(l => l.w), ['rhythm', 'gorgeous'], 'look-ups only: gone from look-ups');
+      assert.equal(await pg.evaluate(() => pool().includes('zeitgeist')), false, 'and from practice');
+      assert.equal((await ls(pg, 'sb.log')).length, 2, 'answers untouched');
+      const gated = await pg.evaluate(() => JSON.parse(backupJSON()));
+      assert.ok(gated.lookups.some(l => l.w === 'zeitgeist') && !gated.removed, 'while Undo is pending, backups keep the rows and leave out the record');
+      await pg.evaluate(() => undoRemoval());
+      assert.deepEqual((await ls(pg, 'sb.lookups')).map(l => l.w), ['rhythm', 'zeitgeist', 'gorgeous'], 'Undo puts it back');
+      assert.equal((await ls(pg, 'sb.removed')).length, 0, 'and its record goes');
+      await pg.evaluate(() => removeHistory({ words: ['rhythm'], scope: 'all' }));
+      assert.equal((await ls(pg, 'sb.log')).length, 0, 'with practice answers: answers gone too');
+      await pg.evaluate(() => showUndo('Removed rhythm'));
+      await pg.click('#tab-progress'); // another action commits
+      assert.equal(await pg.isVisible('#undobar'), false);
+      const [saved, hRhythm] = await pg.evaluate(() => [JSON.parse(backupJSON()), fnv64('rhythm')]);
+      assert.ok(saved.removed.length === 1 && saved.removed[0].h === hRhythm && !JSON.stringify(saved.removed).includes('rhythm'), 'committed: the record is in backups, without the word');
+      await pg.evaluate(() => removeHistory({ from: Date.now() - 36e5 }));
+      assert.deepEqual((await ls(pg, 'sb.lookups')).map(l => l.w), ['zeitgeist'], 'the last hour only');
+      await ctx.close();
+    });
+    await check('removals: backups and other devices can\'t bring words back; their records purge here; bad or fast-clock records are tamed', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      const now = Date.now();
+      await pg.evaluate(() => { removeHistory({ words: ['zeitgeist'] }); commitUndo(); });
+      await pg.evaluate(t => mergeBackup({ app: 'letterwise', version: 1, log: [], lookups: [{ t, w: 'zeitgeist', ok: false, mode: 'learn' }] }), now - 2 * 36e5);
+      assert.equal((await ls(pg, 'sb.lookups')).some(l => l.w === 'zeitgeist'), false, 'a backup can\'t add it back');
+      await pg.evaluate(n => mergeBackup({ app: 'letterwise', version: 1, log: [], lookups: [], removed: [{ id: 'otherdevice1', h: fnv64('gorgeous'), from: 0, to: n + 2 * 36e5, scope: 'lookups', at: n + 2 * 36e5 }, { id: 'badrecord01', h: null, from: 0, to: n + 9e9, scope: 'all', at: n }] }), now);
+      assert.equal((await ls(pg, 'sb.lookups')).some(l => l.w === 'gorgeous'), false, 'another device\'s record removes it here');
+      assert.equal((await ls(pg, 'sb.log')).length, 2, 'a bad record (to after at) is dropped');
+      const rec = (await ls(pg, 'sb.removed')).find(r => r.id === 'otherdevice1');
+      assert.ok(rec.to <= Date.now() && rec.at <= Date.now(), 'a fast clock\'s record is clamped to now');
+      await pg.evaluate(() => runAction({ type: 'shared', word: 'gorgeous', t: Date.now() }));
+      assert.ok((await ls(pg, 'sb.lookups')).some(l => l.w === 'gorgeous'), 'a new look-up after the removal is kept');
+      await ctx.close();
+    });
+    await check('removals: Edit removes a word with focus on the next; the word dialog and Clear; badges stay; Delete everything clears records', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      const firstBadge = await pg.evaluate(() => !!badges().first);
+      await pg.click('#tab-lookup'); await pg.click('#l-edit');
+      assert.equal(await pg.getAttribute('#l-edit', 'aria-pressed'), 'true');
+      await pg.click('[data-rm="gorgeous"]');
+      assert.equal(await text(pg, '#undo-msg'), 'Removed gorgeous');
+      assert.equal(await pg.evaluate(() => document.activeElement.dataset.rm), 'zeitgeist', 'focus moves to the next remove button');
+      await pg.click('#l-edit');
+      await pg.evaluate(() => openWord('rhythm')); await pg.click('#wd-remove');
+      assert.match(await text(pg, '#wd-removetext'), /1 look-up, 2 answers/);
+      await pg.click('#wd-rmall');
+      assert.equal(await pg.$eval('#wordDlg', d => d.open), false);
+      assert.match(await text(pg, '#undo-btn'), /Undo 2 removals|Undo/);
+      assert.equal(await pg.evaluate(() => !!badges().first), firstBadge, 'a badge already earned stays');
+      await pg.click('#gear'); await pg.click('#o-clear');
+      await pg.check('input[name=c-range][value=all]');
+      assert.match(await text(pg, '#c-count'), /1 look-up/);
+      await pg.click('#c-go');
+      assert.deepEqual([await pg.$eval('#settings', d => d.open), await pg.evaluate(() => document.activeElement.id)], [false, 'undo-btn'], 'Clear closes Settings and lands on Undo');
+      assert.equal((await ls(pg, 'sb.lookups')).length, 0);
+      await pg.click('#gear'); await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
+      await pg.waitForFunction(() => !localStorage.getItem('sb.removed'));
+      await ctx.close();
+    });
+    await check('removals: a reminder answer from before a removal stays removed', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      await pg.evaluate(() => { removeHistory({ words: ['rhythm'], scope: 'all' }); commitUndo(); });
+      await pg.evaluate(() => runAction({ type: 'answered', word: 'rhythm', typed: 'rhythm', t: Date.now() - 6e4 }));
+      assert.equal((await ls(pg, 'sb.log')).length, 0, 'answered before the removal: not added');
+      await pg.evaluate(() => runAction({ type: 'answered', word: 'rhythm', typed: 'rhythm', t: Date.now() }));
+      assert.equal((await ls(pg, 'sb.log')).length, 1, 'answered after it: a new answer');
+      await ctx.close();
+    });
+
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

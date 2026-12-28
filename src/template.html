@@ -126,6 +126,12 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 }
 #p-run.studying #p-ctx:empty{display:none}
 @media(max-width:700px) and (max-height:720px){#p-run.studying #p-fb .legend{display:none}}
+/* Removals: the Undo bar sits at the bottom of the screen (just above the phone's tab bar), on every tab. */
+#undobar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 8px 6px 14px;box-shadow:0 4px 18px rgb(0 0 0/.18);max-width:calc(100vw - 24px)}
+#undobar[hidden]{display:none}
+@media(max-width:700px){#undobar{bottom:calc(76px + env(safe-area-inset-bottom,0px))}html.kb #undobar,body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
+html.undo main.wrap{padding-bottom:calc(6.5rem + 36px + 64px)}
+.chipx{display:inline-flex;align-items:center;gap:2px}.chipx .rm{min-width:44px;min-height:44px;padding:0 10px}
 .row:has(> #p-toanki[hidden]){display:none}
 .card{--fit:min(calc(100vw - 48px),680px)}
 dialog{--fit:min(calc(100vw - 84px),540px)}
@@ -523,7 +529,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
       </div>
     </div>
     <aside>
-      <h3 style="margin-top:0">Recent look-ups</h3>
+      <div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0" id="l-recenthead" tabindex="-1">Recent look-ups</h3><button class="link" id="l-edit" aria-pressed="false" data-keepundo>Edit</button></div>
+      <div class="row" id="l-edittools" hidden><button class="quiet" id="l-showall" aria-pressed="false" data-keepundo>Show all look-ups</button><button class="quiet" id="l-clear">Clear look-ups…</button></div>
       <div class="chips" id="l-recent"><span class="msg">None yet.</span></div>
       <p class="note" style="margin-top:20px">Every word you look up is added to your practice rounds.</p>
     </aside>
@@ -584,8 +591,29 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
     <button class="quiet" id="wd-spell">Spell it out</button>
     <button class="quiet" id="wd-look">Look it up</button>
     <button class="primary" id="wd-practice">Practice this word</button>
+    <button class="quiet" id="wd-remove">Remove from history…</button>
     <button class="quiet" id="wd-close">Close</button>
   </div>
+  <div class="note" id="wd-removebox" hidden>
+    <p id="wd-removetext"></p>
+    <div class="row"><button class="quiet" id="wd-rmlook" data-keepundo>Look-ups only</button><button class="quiet" id="wd-rmall" data-keepundo>Look-ups and practice answers</button><button class="quiet" id="wd-rmno">Cancel</button></div>
+    <p class="msg" id="wd-removenote"></p>
+  </div>
+</div></dialog>
+
+<!-- clear look-ups (core #7) -->
+<dialog id="clearDlg" aria-labelledby="c-title"><div class="dlg">
+  <h2 id="c-title">Clear look-ups</h2>
+  <fieldset class="opts" style="border:0;padding:0"><legend class="lbl">From</legend>
+    <label class="check"><input type="radio" name="c-range" value="3600000" checked> The last hour</label>
+    <label class="check"><input type="radio" name="c-range" value="today"> Today</label>
+    <label class="check"><input type="radio" name="c-range" value="604800000"> The last 7 days</label>
+    <label class="check"><input type="radio" name="c-range" value="all"> Everything</label>
+  </fieldset>
+  <label class="check"><input type="checkbox" id="c-practice"> Also remove practice answers from that time</label>
+  <p id="c-count" aria-live="polite"></p>
+  <p class="msg" id="c-note"></p>
+  <div class="row end"><button class="primary" id="c-go" data-keepundo>Remove</button><button class="quiet" id="c-cancel">Cancel</button></div>
 </div></dialog>
 
 <!-- Anki export -->
@@ -622,6 +650,7 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
   <div class="row end"><button class="primary" id="a-close">Close</button></div>
 </div></dialog>
 
+<div id="undobar" hidden><span id="undo-msg" role="status"></span><button class="quiet" id="undo-btn" data-keepundo>Undo</button></div>
 <!-- save details -->
 <dialog id="saveDlg" aria-labelledby="sv-title"><div class="dlg">
   <h2 id="sv-title" tabindex="-1" autofocus>Where your results go</h2>
@@ -675,7 +704,7 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
     <div id="o-cloudbox" hidden><label class="check"><input type="checkbox" id="o-cloud"> <span id="o-cloudlbl">Keep a copy in the cloud</span></label><p class="msg" id="o-cloudmsg" aria-live="polite"></p><button class="quiet" id="o-clouddel" hidden>Delete the copy there</button><button class="quiet" id="o-cloudforget" hidden>I deleted it</button></div>
     <div class="row"><button class="quiet" id="o-anki" aria-haspopup="dialog">Export to Anki</button></div>
     <div class="row"><button class="quiet" id="o-backup">Download a backup</button><button class="quiet" id="o-restorebtn">Restore from a backup</button><input type="file" id="o-restore" class="vh" tabindex="-1" aria-hidden="true" accept=".json,application/json"></div>
-    <div class="row"><button class="quiet" id="o-wipe">Delete everything on this device</button></div>
+    <div class="row"><button class="quiet" id="o-clear">Clear look-ups…</button><button class="quiet" id="o-wipe">Delete everything on this device</button></div>
     <div id="o-wipeconfirm" class="note" hidden>
       <p id="o-wipetext">This deletes your practice and look-up history and your settings on this device. Download a backup first if you might want them.</p>
       <div class="row"><button class="primary" id="o-wipeyes">Delete everything</button><button class="quiet" id="o-wipeno">Keep my data</button></div>
@@ -788,7 +817,7 @@ function flushWrites(){
   return writeQueue;
 }
 addEventListener('pagehide', () => { if (nativeStore()) flushWrites(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && nativeStore()) flushWrites(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) commitUndo(true); if (document.hidden && nativeStore()) flushWrites(); }); // before the cloud save on hide
 const store = {
   get(k, d){ const v = mem.get(k); if (v == null || v === '') return d; try { return JSON.parse(v); } catch { return d; } },
   set(k, v){ const s = JSON.stringify(v); mem.set(k, s); if (nativeStore()) scheduleWrite('sb.' + k, s); else local.set('sb.' + k, s); },
@@ -873,6 +902,46 @@ function purgeRows(records){
   return {p: goneP, l: goneL};
 }
 let lookGen = 0; // bumped when look-ups are removed, so a planned round isn't reused
+// Removes look-ups, and with scope 'all' practice answers too: some words (any time up to now), or everything since
+// `from`. Removals made one after another join one Undo; the batch is kept out of backups and the iCloud copy until
+// it's committed (commitUndo). Returns the counts, or {refused} past the local cap.
+function removeHistory({words = null, from = 0, scope = 'lookups'}){
+  const now = Date.now(), keys = words ? [...new Set(words.map(removalKey).filter(Boolean))] : null;
+  if (keys && !keys.length) return {p: 0, l: 0};
+  const recs = keys ? keys.map(k => ({id: newRecordId(), h: fnv64(k), from: 0, to: now, scope, at: now})) : [{id: newRecordId(), h: null, from: Math.max(0, Math.min(from, now)), to: now, scope, at: now}];
+  if (removed.length + recs.length > REMOVE_LOCAL_CAP) return {refused: true};
+  snapshotBadges();
+  const gone = purgeRows(recs);
+  removed.push(...recs); store.set('removed', removed);
+  pendingUndo = pendingUndo ? {records: [...pendingUndo.records, ...recs], p: [...pendingUndo.p, ...gone.p], l: [...pendingUndo.l, ...gone.l], n: pendingUndo.n + 1} : {records: recs, p: gone.p, l: gone.l, n: 1};
+  afterRemoval(recs, true);
+  return {p: gone.p.length, l: gone.l.length};
+}
+function showUndo(text){
+  $('undo-msg').textContent = text; $('undobar').hidden = false; document.documentElement.classList.add('undo');
+  $('undo-btn').textContent = pendingUndo && pendingUndo.n > 1 ? `Undo ${pendingUndo.n} removals` : 'Undo';
+}
+function hideUndo(){ $('undobar').hidden = true; document.documentElement.classList.remove('undo'); }
+// Puts the batch back: its rows (once each) and no longer its records; every other record still applies.
+function undoRemoval(){
+  if (!pendingUndo) return;
+  const u = pendingUndo, ids = new Set(u.records.map(r => r.id));
+  pendingUndo = null;
+  removed = removed.filter(r => !ids.has(r.id)); store.set('removed', removed);
+  const haveP = new Set(log.map(pKey)), haveL = new Set(lookups.map(lKey));
+  const P = applyRemovals(u.p.filter(r => !haveP.has(pKey(r))), removed, 'p'), L = applyRemovals(u.l.filter(r => !haveL.has(lKey(r))), removed, 'l');
+  if (P.length) { log.push(...P); log.sort((a, b) => a.t - b.t); bumpLog(); store.set('log', log); }
+  if (L.length) { lookups.push(...L); lookups.sort((a, b) => a.t - b.t); lookGen++; store.set('lookups', lookups); }
+  hideUndo(); $('undo-msg').textContent = 'Put back.';
+  rescheduleReminder(); renderAll();
+}
+// The batch stays removed: the next action that isn't another removal, a tab or dialog change, or leaving the app.
+function commitUndo(fromHide){
+  if (!pendingUndo) { if (!$('undobar').hidden) hideUndo(); return; }
+  pendingUndo = null; hideUndo();
+  if (!fromHide) cloudSave(true);
+}
+let removalClosing = false; // dialogs the removal itself closes don't commit it
 const newRecordId = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, '0')).join(''); };
 let opts = {...DEFAULT_OPTS};
 const saveOpts = () => store.set('opts', opts);
@@ -2691,11 +2760,23 @@ $('s-review').addEventListener('click', e => {
   const h = $('wb-workh');
   if (h) { h.scrollIntoView({block: 'start'}); h.focus({preventScroll: true}); }
 });
+let recentEdit = false, recentAll = false;
 function renderRecent(){
-  const r = [...lookups].sort((a, b) => b.t - a.t), seen = new Set(), out = [];
-  for (const l of r) { if (!seen.has(l.w) && shown(l.w)) { seen.add(l.w); out.push(l.w); } if (out.length >= 20) break; }
-  $('l-recent').innerHTML = out.length ? out.map(w => `<button class="quiet" data-recent="${esc(w)}">${esc(w)}</button>`).join('') : '<span class="msg">None yet.</span>';
+  const r = [...lookups].sort((a, b) => b.t - a.t), seen = new Set(), out = [], cap = recentEdit && recentAll ? Infinity : 20;
+  for (const l of r) { if (!seen.has(l.w) && shown(l.w)) { seen.add(l.w); out.push(l.w); } if (out.length >= cap) break; }
+  $('l-recent').innerHTML = out.length ? out.map(w => recentEdit
+    ? `<span class="chipx"><button class="quiet" data-recent="${esc(w)}">${esc(w)}</button><button class="quiet rm" data-rm="${esc(w)}" data-keepundo aria-label="Remove ${esc(w)}">✕</button></span>`
+    : `<button class="quiet" data-recent="${esc(w)}">${esc(w)}</button>`).join('') : '<span class="msg">None yet.</span>';
   $('l-recent').querySelectorAll('[data-recent]').forEach(b => b.onclick = () => showLookup([b.dataset.recent]));
+  $('l-recent').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    const w = b.dataset.rm, chips = [...$('l-recent').querySelectorAll('[data-rm]')], i = chips.indexOf(b);
+    const res = removeHistory({words: [w], scope: 'lookups'});
+    if (res.refused) return showUndo(`Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`);
+    showUndo(`Removed ${w}`);
+    const after = [...$('l-recent').querySelectorAll('[data-rm]')];
+    (after[Math.min(i, after.length - 1)] || $('l-recenthead')).focus();
+  });
+  $('l-edit').hidden = !lookups.length && !recentEdit;
 }
 function renderProgress(){
   const st = stats(), arr = Object.values(st), now = Date.now(), log = learningLog(); // Sprint answers don't count here
@@ -2746,6 +2827,7 @@ async function openHard(from){
 const TABS = ['practice', 'lookup', 'wordbook', 'progress'];
 function showTab(name){
   if (!TABS.includes(name)) name = 'practice'; // an old saved tab, such as 'anki', which is now a dialog
+  if (pendingUndo) commitUndo();
   stopSpeech();
   if (name !== 'practice' && sprintRunning()) endSprint(false, false);
   if (name !== 'lookup') settleLookup();
@@ -3278,6 +3360,61 @@ $('in-skip').onclick = closeIntro;
 $('in-play').onclick = () => sayText('necessary');
 $('intro').addEventListener('cancel', () => { opts.intro = 1; saveOpts(); });
 $('wd-close').onclick = () => $('wordDlg').close();
+// Remove from history: look-ups only, or practice answers too (not while the word is in a Daily five that's running).
+let wdFrom = null;
+$('wd-remove').onclick = () => {
+  const w = detailWord, h = wordHash(w), L = lookups.filter(l => wordHash(l.w) === h).length, P = log.filter(r => wordHash(r.w) === h).length;
+  const inDaily = session && session.kind === 'daily' && session.phase !== 'done' && session.words.some(x => wordHash(x) === h);
+  $('wd-removetext').textContent = `Remove ${w} from your history? ${plural(L, 'look-up')}, ${plural(P, 'answer')}.`;
+  $('wd-rmall').disabled = inDaily;
+  $('wd-removenote').textContent = (inDaily ? "Finish today's Daily five first to remove its answers. " : '') + `"Look-ups only" keeps it in your Wordbook and practice if you've practised it. Streaks, Daily five results and Sprint bests are recounted from what's left. ` + REACH_NOTE;
+  $('wd-removebox').hidden = false; $('wd-rmlook').focus();
+};
+$('wd-rmno').onclick = () => { $('wd-removebox').hidden = true; $('wd-remove').focus(); };
+function wordRemove(scope){
+  const w = detailWord, res = removeHistory({words: [w], scope});
+  if (res.refused) { $('wd-removenote').textContent = `Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`; return; }
+  removalClosing = true; $('wordDlg').close(); removalClosing = false;
+  showUndo(`Removed ${w}`);
+  const tab = TABS.find(s => !$(s).hidden) || 'wordbook';
+  ($(tab).querySelector('h2, h3') || $('undo-btn')).focus?.();
+}
+$('wd-rmlook').onclick = () => wordRemove('lookups');
+$('wd-rmall').onclick = () => wordRemove('all');
+$('wordDlg').addEventListener('close', () => { $('wd-removebox').hidden = true; });
+// Clear look-ups: a time range, optionally with practice answers.
+const REACH_NOTE = "Backup files you've downloaded, device backups restored later, and devices on an older version of Letterwise can still have them.";
+function clearRange(){ const v = (document.querySelector('input[name=c-range]:checked') || {}).value, now = Date.now(); if (v === 'all') return 0; if (v === 'today') { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); } return now - +v; }
+function renderClear(){
+  const from = clearRange(), withP = $('c-practice').checked;
+  const L = lookups.filter(l => l.t >= from), P = withP ? log.filter(r => r.t >= from) : [];
+  const hidden = new Set(L.filter(l => !shown(l.w)).map(l => removalKey(l.w))).size;
+  const inDaily = session && session.kind === 'daily' && session.phase !== 'done';
+  $('c-practice').disabled = inDaily; if (inDaily) $('c-practice').checked = false;
+  $('c-count').textContent = `That's ${plural(L.length, 'look-up')}${withP ? ` and ${plural(P.length, 'answer')}` : ''}${hidden ? ` (including ${plural(hidden, 'hidden word')})` : ''}.`;
+  $('c-note').textContent = (inDaily ? "Finish today's Daily five first to remove answers. " : '') + (withP ? "Streaks, Daily five results and Sprint bests are recounted from what's left. " : '') + REACH_NOTE + (can('cloud') ? ` It also leaves the copy in ${cloudName()}, so your other devices lose it too.` : '');
+}
+let clearFrom = null;
+function openClear(from){ clearFrom = from; renderClear(); $('clearDlg').showModal(); }
+document.querySelectorAll('input[name=c-range]').forEach(r => r.onchange = renderClear);
+$('c-practice').onchange = renderClear;
+$('c-cancel').onclick = () => $('clearDlg').close();
+$('c-go').onclick = () => {
+  const res = removeHistory({from: clearRange(), scope: $('c-practice').checked ? 'all' : 'lookups'});
+  if (res.refused) { $('c-note').textContent = `Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}).`; return; }
+  removalClosing = true; $('clearDlg').close(); if ($('settings').open) $('settings').close(); removalClosing = false;
+  showUndo(`Removed ${plural(res.l, 'look-up')}${res.p ? ` and ${plural(res.p, 'answer')}` : ''}`);
+  $('undo-btn').focus();
+};
+$('o-clear').onclick = () => openClear('settings');
+$('l-clear').onclick = () => openClear('edit');
+$('l-edit').onclick = () => { recentEdit = !recentEdit; if (!recentEdit) recentAll = false; $('l-edit').setAttribute('aria-pressed', String(recentEdit)); $('l-edit').textContent = recentEdit ? 'Done' : 'Edit'; $('l-edittools').hidden = !recentEdit; $('l-showall').setAttribute('aria-pressed', 'false'); renderRecent(); };
+$('l-showall').onclick = () => { recentAll = !recentAll; $('l-showall').setAttribute('aria-pressed', String(recentAll)); renderRecent(); };
+$('undo-btn').onclick = () => { undoRemoval(); ($('l-recenthead').offsetParent ? $('l-recenthead') : document.querySelector('main h2'))?.focus?.(); };
+// Commit triggers: any other control, typing, a tab or dialog change (not the dialogs the removal closed), leaving.
+document.addEventListener('click', e => { if (pendingUndo && !e.target.closest?.('[data-keepundo]')) commitUndo(); }, true);
+document.addEventListener('input', () => { if (pendingUndo) commitUndo(); }, true);
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => { if (pendingUndo && !removalClosing) commitUndo(); });
 $('wd-hear').onclick = () => sayText(detailWord);
 $('wd-spell').onclick = () => spellOut(detailWord);
 $('wd-practice').onclick = () => {

@@ -132,6 +132,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 @media(max-width:700px){#undobar{bottom:calc(76px + env(safe-area-inset-bottom,0px))}html.kb #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
 html.undo main.wrap{padding-bottom:calc(6.5rem + 36px + 64px)}
+html.undo{scroll-padding-bottom:calc(6.5rem + 64px)} /* focus after a removal stays clear of the bar */
 html.kb.undo main.wrap{padding-bottom:72px}
 #undo-msg{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#undo-btn{flex-shrink:0}
 #l-edittools{gap:8px}#l-edittools button{padding:0 14px}
@@ -3379,9 +3380,9 @@ $('wd-remove').onclick = () => {
   const w = detailWord, h = wordHash(w), L = lookups.filter(l => wordHash(l.w) === h).length, P = log.filter(r => wordHash(r.w) === h).length;
   const inDaily = session && session.kind === 'daily' && session.phase !== 'done' && session.words.some(x => wordHash(x) === h);
   $('wd-removetext').textContent = `Remove ${w} from your history? ${plural(L, 'look-up')}, ${plural(P, 'answer')}.`;
-  $('wd-rmall').disabled = inDaily;
+  $('wd-rmall').disabled = inDaily; $('wd-rmlook').disabled = !L; // nothing to remove with look-ups only
   $('wd-removenote').textContent = (inDaily ? "Finish today's Daily five first to remove its answers. " : '') + `"Look-ups only" keeps it in your Wordbook and practice if you've practised it. Streaks, Daily five results and Sprint bests are recounted from what's left. ` + REACH_NOTE;
-  $('wd-removebox').hidden = false; $('wd-rmlook').focus();
+  $('wd-removebox').hidden = false; (L ? $('wd-rmlook') : inDaily ? $('wd-rmno') : $('wd-rmall')).focus();
 };
 $('wd-rmno').onclick = () => { $('wd-removebox').hidden = true; $('wd-remove').focus(); };
 function wordRemove(scope){

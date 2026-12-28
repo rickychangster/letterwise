@@ -854,16 +854,9 @@ async function loadStore(){
     }
     scheduleWrite('sb.migrated', '1');
     await flushWrites();
-    try { migrated = await withTimeout(Promise.resolve().then(() => PLATFORM.storage.get('sb.migrated')), 8000); } catch { return; }
   }
-  // Once the move is confirmed, the web view's own copy is out of date for good (it's never written again) and could
-  // still hold words removed since (core #7). It's deleted key by key, and only where the native copy reads back as
-  // valid data now: if a native write failed or the native copy is damaged, the old copy stays as the way back.
-  if (!migrated) return;
-  const left = KEYS.filter(k => local.get('sb.' + k) != null);
-  if (!left.length) return;
-  let now; try { now = await withTimeout(Promise.all(left.map(k => Promise.resolve().then(() => PLATFORM.storage.get('sb.' + k)))), 8000); } catch { return; }
-  left.forEach((k, i) => { const v = now[i]; if (typeof v !== 'string' || v === '') return; try { JSON.parse(v); } catch { return; } local.del('sb.' + k); });
+  // The web view's old copy is left as it is: deleting it safely needs the move itself to be checked key by key first
+  // (see the issue on hardening the move to native storage).
 }
 const pad = n => String(n).padStart(2,'0');
 const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -3084,7 +3077,7 @@ $('o-about').textContent = PLATFORM?.appVersion
 
 /* ---------- delete everything on this device ---------- */
 $('o-wipe').onclick = () => {
-  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}${cloudOK && opts.cloud && (!opts.cloudAccount || !cloudAccountNow || cloudAccountNow === opts.cloudAccount) ? `, and the copy in ${cloudName()}` : ''}.${cloudOK && opts.cloud ? ` Other devices signed in to the same ${cloudName()} account keep their own history, and can save it there again.` : can('cloud', 'remove') && opts.cloud && (!can('cloud', 'account') || opts.cloudAccount) ? ` The copy in ${cloudName()} can't be reached now; it's deleted as soon as it can be.` : ''} Download a backup first if you might want them. A backup restored later brings back everything in it, including words you removed before it was made.`;
+  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}${cloudOK && opts.cloud && (!opts.cloudAccount || !cloudAccountNow || cloudAccountNow === opts.cloudAccount) ? `, and the copy in ${cloudName()}` : ''}.${cloudOK && opts.cloud ? ` Other devices signed in to the same ${cloudName()} account keep their own history, and can save it there again.` : can('cloud', 'remove') && opts.cloud && (!can('cloud', 'account') || opts.cloudAccount) && (opts.cloudAt || opts.cloudAccount) ? ` The copy in ${cloudName()} can't be reached now; it's deleted as soon as it can be.` : ''} Download a backup first if you might want them. A backup restored later brings back everything in it, including words you removed before it was made.`;
   $('o-wipeconfirm').hidden = false; $('o-wipeno').focus();
 };
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
@@ -3400,7 +3393,7 @@ function renderCloud(){
   $('o-cloud').disabled = !cloudOK;
   $('o-cloudlbl').textContent = `Keep a copy in ${cloudName()}, so your history comes back on a new device`;
   const owedHere = cloudOK && pendingList().some(x => x === ANY || (cloudAccountNow && x === cloudAccountNow));
-  $('o-cloudmsg').textContent = cloudErr || (owedHere ? `Delete everything still has to delete the copy in ${cloudName()}; Letterwise will keep trying, even with this switched off.` : !opts.cloud ? '' : !cloudOK ? !(opts.cloudAt || opts.cloudAccount) ? '' : `${cloudName()} isn't available right now. The copy catches up, removals included, when it's back.` : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
+  $('o-cloudmsg').textContent = cloudErr || (owedHere ? `Delete everything still has to delete the copy in ${cloudName()}; Letterwise will keep trying, even with this switched off.` : !opts.cloud ? '' : !cloudOK ? !(opts.cloudAt || opts.cloudAccount) ? `${cloudName()} isn't available on this device right now.` : `${cloudName()} isn't available right now. The copy catches up, removals included, when it's back.` : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
   // Only for the copy in the account signed in now, made by this device.
   $('o-clouddel').hidden = !!opts.cloud || !cloudOK || (can('cloud', 'account') && (!opts.cloudAccount || cloudAccountNow !== opts.cloudAccount));
   $('o-cloudforget').hidden = !(opts.cloud && (pendingElsewhere() || (pendingHere() && cloudDelFails >= 2)));

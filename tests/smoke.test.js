@@ -515,7 +515,7 @@ const workWords = async page => {
       assert.equal(await workWords(pg), 'necessary', 'web-view history migrated');
       assert.equal((await n()).store['sb.migrated'], '1');
       assert.ok((await n()).store['sb.log'].includes('neccesary'));
-      assert.deepEqual(await pg.evaluate(() => [localStorage.getItem('sb.log'), localStorage.getItem('sb.opts')]), [null, null], 'the web view\'s old copy is deleted once the move is confirmed');
+      assert.ok((await pg.evaluate(() => localStorage.getItem('sb.log')) || '').includes('neccesary'), 'the web view\'s old copy is left as it is');
       // speech for practice words, haptics for answers
       await pg.click('#p-go');
       assert.ok((await n()).said.length >= 1, 'practice word spoken by the adapter');
@@ -2702,7 +2702,7 @@ const workWords = async page => {
       assert.match(await text(pg, '#o-wipetext'), /A backup restored later brings back everything in it, including words you removed before it was made\./);
       await ctx.close();
     });
-    await check('apps: the web view\'s old copy stays when the native copy of a key didn\'t save or is damaged (review round 3)', async () => {
+    await check('apps: the web view\'s old copy stays when the native copy didn\'t save or is damaged', async () => {
       for (const mode of ['fails', 'damaged']) {
         const ctx = await browser.newContext({ serviceWorkers: 'block' });
         const pg = await ctx.newPage();

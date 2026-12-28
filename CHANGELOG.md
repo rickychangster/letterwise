@@ -4,6 +4,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
+### Added
+- **Remove look-ups and history.** On Look up, Recent look-ups → **Edit** puts a remove button beside each word, with Show all look-ups for more than the latest 20. A word's page has **Remove from history…**: its look-ups only (it stays in your Wordbook and practice if you've practised it), or its look-ups and practice answers. **Clear look-ups…**, in Settings → Your data and in Edit, removes the last hour, today, the last 7 days or everything, optionally with the practice answers from that time. An **Undo** bar stays at the bottom of the screen until your next action, and removals made one after another join one Undo.
+  - A removal reaches backups you make afterwards and the copy in iCloud, so restoring a backup or syncing another device can't bring the words back. Each removal is kept as a small record holding an obscured form of the word, not the word itself. Restoring a backup says when its removals took rows away here or kept rows out.
+  - Badges you've earned stay earned, and Sprint stays unlocked. Streaks, Daily five results and Sprint bests are recounted from what's left. A running round drops a word removed with its answers; a Daily five in progress can't have its answers removed until it's finished.
+  - A removal can't reach backup files you've already downloaded, device backups restored later, a device still on an older version, or reminders already showing. The privacy page says so.
+
+### Changed
+- **Less scrolling on phones.** After a miss, the study view keeps the word, Hide and Check in view, even for long words. Look up's Learn card puts the suggested spelling above the keyboard, and the round summary leads with the next step. Nothing is placed under the status bar.
+
 ### Removed
 - **The Google Sheet.** The Claude version could save to a Google Sheet through your Google Sheets connector. Nobody used it, it was less private than keeping your history on your device, and a backup file does the same job, so it's gone: the Settings field, the saving status for it, and the build option. History already saved in the browser stays; rows already in a sheet stay in the sheet. Letterwise clears the old sheet settings once.
 

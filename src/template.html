@@ -129,8 +129,10 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 /* Removals: the Undo bar sits at the bottom of the screen (just above the phone's tab bar), on every tab. */
 #undobar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 8px 6px 14px;box-shadow:0 4px 18px rgb(0 0 0/.18);max-width:calc(100vw - 24px)}
 #undobar[hidden]{display:none}
-@media(max-width:700px){#undobar{bottom:calc(76px + env(safe-area-inset-bottom,0px))}html.kb #undobar,body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:700px){#undobar{bottom:calc(76px + env(safe-area-inset-bottom,0px))}html.kb #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
 html.undo main.wrap{padding-bottom:calc(6.5rem + 36px + 64px)}
+html.kb.undo main.wrap{padding-bottom:72px}
 .chipx{display:inline-flex;align-items:center;gap:2px}.chipx .rm{min-width:44px;min-height:44px;padding:0 10px}
 .row:has(> #p-toanki[hidden]){display:none}
 .card{--fit:min(calc(100vw - 48px),680px)}
@@ -650,7 +652,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
   <div class="row end"><button class="primary" id="a-close">Close</button></div>
 </div></dialog>
 
-<div id="undobar" hidden data-keepundo><span id="undo-msg" role="status"></span><button class="quiet" id="undo-btn" data-keepundo>Undo</button></div>
+<p id="undo-say" class="vh" role="status" aria-live="polite"></p>
+<div id="undobar" hidden data-keepundo><span id="undo-msg"></span><button class="quiet" id="undo-btn" data-keepundo>Undo</button></div>
 <!-- save details -->
 <dialog id="saveDlg" aria-labelledby="sv-title"><div class="dlg">
   <h2 id="sv-title" tabindex="-1" autofocus>Where your results go</h2>
@@ -918,7 +921,7 @@ function removeHistory({words = null, from = 0, scope = 'lookups'}){
   return {p: gone.p.length, l: gone.l.length};
 }
 function showUndo(text, refused = false){
-  $('undo-msg').textContent = text; $('undobar').hidden = false; document.documentElement.classList.add('undo');
+  $('undo-msg').textContent = text; $('undo-say').textContent = ''; setTimeout(() => { $('undo-say').textContent = text; }, 50); $('undobar').hidden = false; document.documentElement.classList.add('undo');
   $('undo-btn').hidden = refused || !pendingUndo;
   $('undo-btn').textContent = pendingUndo && pendingUndo.n > 1 ? `Undo ${pendingUndo.n} removals` : 'Undo';
 }
@@ -933,7 +936,7 @@ function undoRemoval(){
   const P = applyRemovals(u.p.filter(r => !haveP.has(pKey(r))), removed, 'p'), L = applyRemovals(u.l.filter(r => !haveL.has(lKey(r))), removed, 'l');
   if (P.length) { log.push(...P); log.sort((a, b) => a.t - b.t); bumpLog(); store.set('log', log); }
   if (L.length) { lookups.push(...L); lookups.sort((a, b) => a.t - b.t); lookGen++; store.set('lookups', lookups); }
-  hideUndo(); $('undo-msg').textContent = 'Put back.';
+  hideUndo(); $('undo-say').textContent = 'Put back.';
   rescheduleReminder(); renderAll();
 }
 // The batch stays removed: the next action that isn't another removal, a tab or dialog change, or leaving the app.
@@ -1965,11 +1968,11 @@ function skip(){
   renderHome();
 }
 // keep: letters typed during the pause after a right answer, carried into the next word's box.
-function next({keep = ''} = {}){
+function next({keep = '', quiet = false} = {}){
   clearTimeout(nextTimer); stopTaps(true);
   session.i++;
   if (session.i >= session.words.length) return finish();
-  showAsk(true, keep);
+  showAsk(!quiet, keep);
 }
 // "Your best round of 20 yet.": more first-try right answers than any earlier built round of the same size.
 function bestRoundLine(sess, firstRight){
@@ -2533,6 +2536,7 @@ $('sp-end').onclick = () => endSprint(false);
 $('sp-in').addEventListener('input', () => { if (session?.kind === 'sprint' && session.phase === 'pause' && $('sp-in').value) { clearTimeout(session.pauseTimer); spResume(); spWord($('sp-in').value); } });
 $('sp-in').addEventListener('keydown', e => { if (e.key === ' ' && session?.kind === 'sprint') { e.preventDefault(); if (session.cur) sayText(session.cur); } });
 function sprintRunning(){ return session?.kind === 'sprint' && session.phase !== 'done'; }
+function roundLeft(){ return session && session.phase !== 'done' ? session.words.slice(session.i) : []; } // the word being asked, then the rest
 // Leaving the app, switching tabs or opening any dialog ends a sprint as left early: its clock can't run behind them.
 document.addEventListener('visibilitychange', () => { if (document.hidden && sprintRunning()) endSprint(false); });
 new MutationObserver(ms => { if (sprintRunning() && ms.some(m => m.target.tagName === 'DIALOG' && m.target.open)) endSprint(false, false); }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open']});
@@ -2898,7 +2902,7 @@ function afterRemoval(records, local){
     const curGone = gone(session.words[session.i] ?? '');
     session.words = [...session.words.slice(0, session.i + 1), ...session.words.slice(session.i + 1).filter(w => !gone(w))];
     laterWords = laterWords.filter(w => !gone(w));
-    if (curGone) { clearTimeout(nextTimer); next(); }
+    if (curGone) { clearTimeout(nextTimer); next({quiet: $('practice').hidden || document.hidden}); } // not spoken over another tab
   }
   rescheduleReminder();
   renderAll();
@@ -3016,8 +3020,8 @@ $('o-install').onclick = async () => { if (!installEvt) return; installEvt.promp
 // pending, its rows are written back and its records left out (gated: a later Undo must still be possible).
 function backupJSON(){
   const pend = pendingUndo, pendIds = new Set(pend ? pend.records.map(r => r.id) : []);
-  const L = pend ? [...log, ...pend.p].sort((a, b) => a.t - b.t) : log, K = pend ? [...lookups, ...pend.l].sort((a, b) => a.t - b.t) : lookups;
   const recs = removed.filter(r => !pendIds.has(r.id)), b = store.get('badges', null);
+  const L = pend ? [...log, ...applyRemovals(pend.p, recs, 'p')].sort((a, b) => a.t - b.t) : log, K = pend ? [...lookups, ...applyRemovals(pend.l, recs, 'l')].sort((a, b) => a.t - b.t) : lookups;
   return JSON.stringify({app: 'letterwise', version: 1, saved: stamp(new Date()), log: L, lookups: K, ...(recs.length ? {removed: recs} : {}), ...(b && typeof b === 'object' ? {badges: b} : {})}, null, 1);
 }
 let pendingUndo = null; // {records, p, l}: the last batch of removals, until it's committed
@@ -3378,14 +3382,13 @@ function wordRemove(scope){
   if (res.refused) { $('wd-removenote').textContent = `Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`; return; }
   $('wordDlg').dataset.byRemoval = '1'; $('wordDlg').close();
   showUndo(`Removed ${w}`);
-  const tab = TABS.find(s => !$(s).hidden) || 'wordbook';
-  ($(tab).querySelector('h2, h3') || $('undo-btn')).focus?.();
+  focusTabHeading();
 }
 $('wd-rmlook').onclick = () => wordRemove('lookups');
 $('wd-rmall').onclick = () => wordRemove('all');
 $('wordDlg').addEventListener('close', () => { $('wd-removebox').hidden = true; });
 // Clear look-ups: a time range, optionally with practice answers.
-const REACH_NOTE = "Backup files you've downloaded, device backups restored later, and devices on an older version of Letterwise can still have them.";
+const REACH_NOTE = "Backup files you've downloaded, device backups restored later, devices on an older version of Letterwise, and reminders already showing can still have them.";
 function clearRange(){ const v = (document.querySelector('input[name=c-range]:checked') || {}).value, now = Date.now(); if (v === 'all') return 0; if (v === 'today') { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); } return now - +v; }
 function renderClear(){
   const from = clearRange(), withP = $('c-practice').checked;
@@ -3394,7 +3397,7 @@ function renderClear(){
   const inDaily = session && session.kind === 'daily' && session.phase !== 'done';
   $('c-practice').disabled = inDaily; if (inDaily) $('c-practice').checked = false;
   $('c-count').textContent = `That's ${plural(L.length, 'look-up')}${withP ? ` and ${plural(P.length, 'answer')}` : ''}${hidden ? ` (including ${plural(hidden, 'hidden word')})` : ''}.`;
-  $('c-note').textContent = (inDaily ? "Finish today's Daily five first to remove answers. " : '') + (withP ? "Streaks, Daily five results and Sprint bests are recounted from what's left. " : '') + REACH_NOTE + (can('cloud') ? ` It also leaves the copy in ${cloudName()}, so your other devices lose it too.` : '');
+  $('c-note').textContent = (inDaily ? "Finish today's Daily five first to remove answers. " : '') + (withP ? "Streaks, Daily five results and Sprint bests are recounted from what's left. " : '') + REACH_NOTE + (can('cloud') && opts.cloud ? ` It also leaves the copy in ${cloudName()}, so your other devices lose it too.` : '');
 }
 let clearFrom = null;
 function openClear(from){ clearFrom = from; renderClear(); $('clearDlg').showModal(); }
@@ -3412,7 +3415,12 @@ $('o-clear').onclick = () => openClear('settings');
 $('l-clear').onclick = () => openClear('edit');
 $('l-edit').onclick = () => { recentEdit = !recentEdit; if (!recentEdit) recentAll = false; $('l-edit').setAttribute('aria-pressed', String(recentEdit)); $('l-edit').textContent = recentEdit ? 'Done' : 'Edit'; $('l-edittools').hidden = !recentEdit; $('l-showall').setAttribute('aria-pressed', 'false'); renderRecent(); };
 $('l-showall').onclick = () => { recentAll = !recentAll; $('l-showall').setAttribute('aria-pressed', String(recentAll)); renderRecent(); };
-$('undo-btn').onclick = () => { undoRemoval(); ($('l-recenthead').offsetParent ? $('l-recenthead') : document.querySelector('main h2'))?.focus?.(); };
+// After a removal or Undo, focus goes to the heading of the tab that's showing (Recent look-ups on Look up).
+function focusTabHeading(){
+  const tab = TABS.find(s => !$(s).hidden), h = tab === 'lookup' && $('l-recenthead').offsetParent ? $('l-recenthead') : tab && $(tab).querySelector('h2, h3');
+  if (h) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus(); }
+}
+$('undo-btn').onclick = () => { undoRemoval(); focusTabHeading(); };
 // Commit triggers: any other control, typing, a tab or dialog change (not the dialogs the removal closed), leaving.
 document.addEventListener('click', e => { if (pendingUndo && !e.target.closest?.('[data-keepundo]')) commitUndo(); }, true);
 document.addEventListener('input', () => { if (pendingUndo) commitUndo(); }, true);

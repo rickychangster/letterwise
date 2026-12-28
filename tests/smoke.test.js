@@ -2557,8 +2557,11 @@ const workWords = async page => {
       assert.equal(await text(pg, '#undo-btn'), 'Undo 2 removals');
       await pg.click('#undo-msg'); // a tap on the bar's text doesn't commit
       assert.ok(await pg.isVisible('#undo-btn'));
+      await pg.waitForTimeout(80);
+      assert.equal(await text(pg, '#undo-say'), 'Removed zeitgeist', 'said to a screen reader');
       await pg.click('#undo-btn');
       assert.equal((await ls(pg, 'sb.lookups')).length, 3, 'both back');
+      assert.deepEqual([await text(pg, '#undo-say'), await pg.evaluate(() => document.activeElement.id)], ['Put back.', 'l-recenthead'], 'Undo is announced; focus on the heading');
       await ctx.close();
       const full = rmSeed(); full['sb.removed'] = Array.from({ length: 5000 }, (_, i) => ({ id: 'filler' + String(i).padStart(6, '0'), h: (i + 1).toString(16).padStart(16, '0'), from: 0, to: 1, scope: 'lookups', at: 1 }));
       const b = await freshPage(full);
@@ -2568,6 +2571,18 @@ const workWords = async page => {
       assert.equal(await b.pg.isVisible('#undo-btn'), false, 'past the cap: no Undo button');
       assert.equal((await ls(b.pg, 'sb.lookups')).length, 3, 'and nothing removed');
       await b.ctx.close();
+    });
+    await check('removals: a running round drops a word removed with its answers, without speaking off the Practice tab', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      await pg.evaluate(() => startRound(['rhythm', 'gorgeous', 'zeitgeist']));
+      const first = (await pg.evaluate(() => roundLeft()))[0];
+      await pg.click('#tab-wordbook');
+      await pg.evaluate(() => { window.__said = []; const s = speechSynthesis.speak.bind(speechSynthesis); speechSynthesis.speak = u => { __said.push(u.text); }; });
+      await pg.evaluate(w => removeHistory({ words: [w], scope: 'all' }), first);
+      const [words, said] = await pg.evaluate(() => [roundLeft(), __said]);
+      assert.equal(words.includes(first), false, 'the removed word is gone from the round');
+      assert.deepEqual(said, [], 'and the next word isn\'t spoken over the Wordbook');
+      await ctx.close();
     });
     await check('removals: a reminder answer from before a removal stays removed', async () => {
       const { ctx, pg } = await freshPage(rmSeed());

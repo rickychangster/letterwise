@@ -922,7 +922,7 @@ function removeHistory({words = null, from = 0, scope = 'lookups'}){
 }
 function showUndo(text, refused = false){
   $('undo-msg').textContent = text; $('undo-say').textContent = ''; setTimeout(() => { $('undo-say').textContent = text; }, 50); $('undobar').hidden = false; document.documentElement.classList.add('undo');
-  $('undo-btn').hidden = refused || !pendingUndo;
+  $('undo-btn').hidden = !pendingUndo; // a refusal keeps an earlier batch's Undo
   $('undo-btn').textContent = pendingUndo && pendingUndo.n > 1 ? `Undo ${pendingUndo.n} removals` : 'Undo';
 }
 function hideUndo(){ $('undobar').hidden = true; document.documentElement.classList.remove('undo'); }
@@ -2834,7 +2834,7 @@ async function openHard(from){
 const TABS = ['practice', 'lookup', 'wordbook', 'progress'];
 function showTab(name){
   if (!TABS.includes(name)) name = 'practice'; // an old saved tab, such as 'anki', which is now a dialog
-  if (pendingUndo) commitUndo();
+  if (pendingUndo || !$('undobar').hidden) commitUndo();
   stopSpeech();
   if (name !== 'practice' && sprintRunning()) endSprint(false, false);
   if (name !== 'lookup') settleLookup();
@@ -2894,8 +2894,7 @@ async function rescheduleReminder(){
 // What a removal changes on screen, for removals made here and those arriving from another device.
 function afterRemoval(records, local){
   const anyRange = records.some(r => r.h === null), hs = new Set(records.filter(r => r.h !== null).map(r => r.h));
-  const hits = w => anyRange || hs.has(wordHash(w));
-  if (current && hits(current.w)) { current = null; $('l-result').hidden = true; $('l-guess').value = ''; $('l-sugg').innerHTML = ''; } // nothing left to log
+  if (current && (hs.has(wordHash(current.w)) || anyRange && current.logged)) { current = null; $('l-result').hidden = true; $('l-guess').value = ''; $('l-sugg').innerHTML = ''; } // nothing left to log
   // A running round drops a removed word (practice answers removed too, one word at a time): never a Daily five, which
   // needs all five (its option is disabled meanwhile), and never a time-range clear, which leaves the round as it is.
   const wordAll = records.filter(r => r.scope === 'all' && r.h !== null);
@@ -2904,6 +2903,7 @@ function afterRemoval(records, local){
     const curGone = gone(session.words[session.i] ?? '');
     session.words = [...session.words.slice(0, session.i + 1), ...session.words.slice(session.i + 1).filter(w => !gone(w))];
     laterWords = laterWords.filter(w => !gone(w));
+    if (!curGone) renderDots();
     if (curGone) { clearTimeout(nextTimer); next({quiet: $('practice').hidden || document.hidden}); } // not spoken over another tab
   }
   rescheduleReminder();
@@ -3027,25 +3027,27 @@ function backupJSON(){
   return JSON.stringify({app: 'letterwise', version: 1, saved: stamp(new Date()), log: L, lookups: K, ...(recs.length ? {removed: recs} : {}), ...(b && typeof b === 'object' ? {badges: b} : {})}, null, 1);
 }
 let pendingUndo = null; // {records, p, l}: the last batch of removals, until it's committed
-// Adds what a backup has that this device doesn't (nothing is removed or changed). Throws on a file that isn't a backup.
+// Adds what a backup has that this device doesn't, except rows a removal covers; its removal records apply here too
+// (purged: rows here they removed; skipped: rows in the file left out). Throws on a file that isn't a backup.
 const pKey = r => `${r.t}|${r.w}|${r.typed ?? ''}`, lKey = r => `${r.t}|${r.w}`;
 function mergeBackup(d){
   if (d?.app !== 'letterwise' || !Array.isArray(d.log) || !Array.isArray(d.lookups)) throw new Error('not a Letterwise backup');
   if (+d.version > 1) throw new Error('saved by a newer version');
   const valid = r => r && typeof r.t === 'number' && typeof r.w === 'string' && r.w.length > 0 && r.w.length <= 80;
-  const newRecs = mergeRecords(d.removed);
+  const before = log.length + lookups.length, newRecs = mergeRecords(d.removed), purged = before - log.length - lookups.length;
   const haveP = new Set(log.map(pKey)), haveL = new Set(lookups.map(lKey));
-  const addP = applyRemovals(d.log.filter(valid), removed, 'p').filter(r => !haveP.has(pKey(r))).map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...rowExtras(r)}));
+  const newP = d.log.filter(valid).filter(r => !haveP.has(pKey(r))), newL = d.lookups.filter(valid).filter(r => !haveL.has(lKey(r)));
+  const addP = applyRemovals(newP, removed, 'p').map(r => ({t: r.t, w: r.w, typed: String(r.typed ?? ''), ok: !!r.ok, type: String(r.type ?? ''), hints: +r.hints || 0, ...rowExtras(r)}));
   let upgraded = 0;
   const mine = new Map(lookups.map(l => [lKey(l), l]));
   for (const r of d.lookups) if (valid(r) && r.ok && mine.get(lKey(r))?.ok === false) { mine.get(lKey(r)).ok = true; upgraded++; }
   if (upgraded) store.set('lookups', lookups);
-  const addL = applyRemovals(d.lookups.filter(valid), removed, 'l').filter(r => !haveL.has(lKey(r))).map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri', 'shared'].includes(r.mode) ? r.mode : 'learn'}));
+  const addL = applyRemovals(newL, removed, 'l').map(r => ({t: r.t, w: r.w, ok: !!r.ok, mode: ['quick', 'siri', 'shared'].includes(r.mode) ? r.mode : 'learn'}));
   log.push(...addP); lookups.push(...addL); if (addP.length) bumpLog();
   if (addP.length) { log.sort((a, b) => a.t - b.t); store.set('log', log); }
   if (addL.length) { lookups.sort((a, b) => a.t - b.t); store.set('lookups', lookups); }
   if (d.badges) mergeBadges(d.badges);
-  return {addP, addL, upgraded, newRecs};
+  return {addP, addL, upgraded, newRecs, purged, skipped: newP.length - addP.length + newL.length - addL.length};
 }
 // Records from a backup or another device. A record's first arrival removes the rows already here with its own
 // time range (those rows existed before it arrived), then its times are clamped to now, so a device whose clock runs
@@ -3314,12 +3316,13 @@ $('o-restore').onchange = async e => {
   const f = e.target.files?.[0]; e.target.value = '';
   if (!f) return;
   try {
-    const {addP, addL, upgraded} = mergeBackup(JSON.parse(await f.text()));
+    const {addP, addL, upgraded, purged, skipped} = mergeBackup(JSON.parse(await f.text()));
     store.set('log', log); store.set('lookups', lookups);
     if (addP.length || addL.length) markSaved();
     renderAll();
     cloudSave(true);
-    $('o-datamsg').textContent = addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : upgraded ? `Marked ${plural(upgraded, 'look-up')} as typed back, as in the backup.` : 'Nothing new in that backup: everything in it is already here.';
+    const rm = (purged ? ` It also removed ${plural(purged, 'row')} here that you'd removed on another device.` : '') + (skipped ? ` ${plural(skipped, 'row')} you've removed stayed out.` : '');
+    $('o-datamsg').textContent = (addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : upgraded ? `Marked ${plural(upgraded, 'look-up')} as typed back, as in the backup.` : purged || skipped ? 'Nothing new to add from that backup.' : 'Nothing new in that backup: everything in it is already here.') + rm;
   } catch { $('o-datamsg').textContent = 'That file is not a Letterwise backup.'; }
 };
 $('o-done').onclick = () => $('settings').close();
@@ -3402,7 +3405,7 @@ function renderClear(){
   $('c-note').textContent = (inDaily ? "Finish today's Daily five first to remove answers. " : '') + (withP ? "Streaks, Daily five results and Sprint bests are recounted from what's left. " : '') + REACH_NOTE + (can('cloud') && opts.cloud ? ` It also leaves the copy in ${cloudName()}, so your other devices lose it too.` : '');
 }
 let clearFrom = null;
-function openClear(from){ clearFrom = from; renderClear(); $('clearDlg').showModal(); }
+function openClear(from){ clearFrom = from; document.querySelector('input[name=c-range][value="3600000"]').checked = true; $('c-practice').checked = false; renderClear(); $('clearDlg').showModal(); }
 document.querySelectorAll('input[name=c-range]').forEach(r => r.onchange = renderClear);
 $('c-practice').onchange = renderClear;
 $('c-cancel').onclick = () => $('clearDlg').close();
@@ -3419,15 +3422,18 @@ $('l-edit').onclick = () => { recentEdit = !recentEdit; if (!recentEdit) recentA
 $('l-showall').onclick = () => { recentAll = !recentAll; $('l-showall').setAttribute('aria-pressed', String(recentAll)); renderRecent(); };
 // After a removal or Undo, focus goes to the heading of the tab that's showing (Recent look-ups on Look up).
 function focusTabHeading(){
-  const tab = TABS.find(s => !$(s).hidden), h = tab === 'lookup' && $('l-recenthead').offsetParent ? $('l-recenthead') : tab && $(tab).querySelector('h2, h3');
+  const tab = TABS.find(s => !$(s).hidden);
+  if (tab === 'practice' && roundRunning()) return focusPractice(); // not into the answer box, which raises the keyboard
+  const h = tab === 'lookup' && $('l-recenthead').offsetParent ? $('l-recenthead') : tab && [...$(tab).querySelectorAll('h2, h3')].find(x => x.offsetParent);
   if (h) { if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1'); h.focus(); }
 }
 $('undo-btn').onclick = () => { undoRemoval(); focusTabHeading(); };
 // Commit triggers: any other control, typing, a tab or dialog change (not the dialogs the removal closed), leaving.
-document.addEventListener('click', e => { if (pendingUndo && !e.target.closest?.('[data-keepundo]')) commitUndo(); }, true);
-document.addEventListener('input', () => { if (pendingUndo) commitUndo(); }, true);
+const undoUp = () => pendingUndo || !$('undobar').hidden;
+document.addEventListener('click', e => { if (undoUp() && e.target.closest?.('button,a,input,select,textarea,label,summary,[role=button],[role=tab]') && !e.target.closest('[data-keepundo]')) commitUndo(); }, true);
+document.addEventListener('input', () => { if (undoUp()) commitUndo(); }, true);
 // The close event comes a moment after close(): a dialog the removal closed is marked, so its close doesn't commit.
-for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => { if (d.dataset.byRemoval) { delete d.dataset.byRemoval; return; } if (pendingUndo) commitUndo(); });
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => { if (d.dataset.byRemoval) { delete d.dataset.byRemoval; return; } if (undoUp()) commitUndo(); });
 $('wd-hear').onclick = () => sayText(detailWord);
 $('wd-spell').onclick = () => spellOut(detailWord);
 $('wd-practice').onclick = () => {
@@ -3480,7 +3486,7 @@ $('p-in').addEventListener('keydown', e => {
 document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target, typing = /^(TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t.tagName === 'INPUT' && !/^(radio|checkbox|range|button|submit)$/.test(t.type));
-  if (!typing && (e.key === 'm' || e.key === 'M') && !$('lookup').hidden && !$('l-mic').disabled) { e.preventDefault(); micClick(); }
+  if (!typing && (e.key === 'm' || e.key === 'M') && !$('lookup').hidden && !$('l-mic').disabled) { e.preventDefault(); commitUndo(); micClick(); }
   if (e.key === 'Enter' && session?.phase === 'study' && !$('practice').hidden && t.tagName !== 'BUTTON') { e.preventDefault(); hideStudy(); }
   if (/^[a-z'-]$/i.test(e.key) && session?.phase === 'study' && !$('practice').hidden) { e.preventDefault(); hideStudy(); $('p-in').value = e.key; }
 });

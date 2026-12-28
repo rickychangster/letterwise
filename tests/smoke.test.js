@@ -2513,6 +2513,8 @@ const workWords = async page => {
       await pg.evaluate(() => { removeHistory({ words: ['zeitgeist'] }); commitUndo(); });
       await pg.evaluate(t => mergeBackup({ app: 'letterwise', version: 1, log: [], lookups: [{ t, w: 'zeitgeist', ok: false, mode: 'learn' }] }), now - 2 * 36e5);
       assert.equal((await ls(pg, 'sb.lookups')).some(l => l.w === 'zeitgeist'), false, 'a backup can\'t add it back');
+      const res = await pg.evaluate(t => { const r = mergeBackup({ app: 'letterwise', version: 1, log: [], lookups: [{ t, w: 'zeitgeist', ok: false, mode: 'learn' }] }); return [r.skipped, r.purged]; }, now - 2 * 36e5);
+      assert.deepEqual(res, [1, 0], 'and says so: one row stayed out');
       await pg.evaluate(n => mergeBackup({ app: 'letterwise', version: 1, log: [], lookups: [], removed: [{ id: 'otherdevice1', h: fnv64('gorgeous'), from: 0, to: n + 2 * 36e5, scope: 'lookups', at: n + 2 * 36e5 }, { id: 'badrecord01', h: null, from: 0, to: n + 9e9, scope: 'all', at: n }] }), now);
       assert.equal((await ls(pg, 'sb.lookups')).some(l => l.w === 'gorgeous'), false, 'another device\'s record removes it here');
       assert.equal((await ls(pg, 'sb.log')).length, 2, 'a bad record (to after at) is dropped');
@@ -2546,6 +2548,9 @@ const workWords = async page => {
       await pg.waitForTimeout(80);
       assert.deepEqual([await pg.$eval('#settings', d => d.open), await pg.evaluate(() => document.activeElement.id), await pg.isVisible('#undobar')], [false, 'undo-btn', true], 'Clear closes Settings and lands on Undo, which stays');
       assert.equal((await ls(pg, 'sb.lookups')).length, 0);
+      await pg.click('#gear'); await pg.click('#o-clear');
+      assert.deepEqual(await pg.evaluate(() => [document.querySelector('input[name=c-range]:checked').value, document.getElementById('c-practice').checked]), ['3600000', false], 'Clear opens on the last hour, without answers');
+      await pg.click('#c-cancel'); await pg.click('#o-done');
       await pg.click('#gear'); await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
       await pg.waitForFunction(() => !localStorage.getItem('sb.removed'));
       await ctx.close();
@@ -2568,6 +2573,9 @@ const workWords = async page => {
       await b.pg.click('#tab-lookup'); await b.pg.click('#l-edit');
       await b.pg.click('[data-rm="gorgeous"]');
       assert.match(await text(b.pg, '#undo-msg'), /Too many removals/);
+      await b.pg.click('#tab-progress');
+      assert.equal(await b.pg.isVisible('#undobar'), false, 'the refusal goes on the next action');
+      await b.pg.click('#tab-lookup');
       assert.equal(await b.pg.isVisible('#undo-btn'), false, 'past the cap: no Undo button');
       assert.equal((await ls(b.pg, 'sb.lookups')).length, 3, 'and nothing removed');
       await b.ctx.close();

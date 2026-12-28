@@ -2702,6 +2702,23 @@ const workWords = async page => {
       assert.match(await text(pg, '#o-wipetext'), /A backup restored later brings back everything in it, including words you removed before it was made\./);
       await ctx.close();
     });
+    await check('apps: the web view\'s old copy stays when the native copy of a key didn\'t save or is damaged (review round 3)', async () => {
+      for (const mode of ['fails', 'damaged']) {
+        const ctx = await browser.newContext({ serviceWorkers: 'block' });
+        const pg = await ctx.newPage();
+        await pg.addInitScript(m => {
+          localStorage.setItem('sb.log', JSON.stringify([{ t: 1766000000000, w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters' }]));
+          localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
+          const store = window.__store = m === 'damaged' ? { 'sb.migrated': '1', 'sb.log': '[{"t":1766', 'sb.opts': '{"intro":1}' } : {};
+          window.LetterwisePlatform = { api: 1, name: 'ios', appVersion: '1.3.2',
+            storage: { get: async k => store[k] ?? null, set: async (k, v) => { if (m === 'fails' && k === 'sb.log') throw new Error('disk full'); store[k] = v; }, remove: async k => { delete store[k]; } } };
+        }, mode);
+        await pg.goto(url);
+        await pg.waitForTimeout(1500);
+        assert.ok((await pg.evaluate(() => localStorage.getItem('sb.log')) || '').includes('neccesary'), `${mode}: the old copy of the history stays`);
+        await ctx.close();
+      }
+    });
     await check('removals: the word key and hash are fixed', async () => {
       const { ctx, pg } = await freshPage();
       assert.deepEqual(await pg.evaluate(() => [fnv64(''), fnv64('a'), removalKey('  Don\u2019t   Go '), validRecord({ id: 'abcdefgh', h: null, from: 0, to: 5, scope: 'all', at: 4 })]), ['cbf29ce484222325', 'af63dc4c8601ec8c', "don't go", false]);

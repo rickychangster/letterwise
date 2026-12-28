@@ -108,7 +108,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 @keyframes slidein{from{transform:translateY(-.6em);opacity:0}}
 @media(prefers-reduced-motion:reduce){.tiles .tile{animation:none!important}}
 .tile.miss{border:2px dashed var(--miss);color:var(--miss);background:var(--misssoft)}
-.tile.extra{color:var(--miss);background:color-mix(in srgb,var(--miss) 14%,transparent);border-color:var(--miss);border-style:dashed}
+.tile.extra{color:var(--miss);background:none;border:2px solid var(--miss);position:relative}.tile.extra::after{content:'';position:absolute;left:12%;right:12%;top:50%;border-top:2px solid var(--miss);opacity:.75}
 .tile.sm{display:inline-grid;font-size:.9rem;height:1.6em;min-width:1.4em;vertical-align:middle}
 .legend{text-align:center;font-size:.85rem;color:var(--grey);margin:0}
 .study{text-align:center;padding-top:6px}
@@ -134,7 +134,7 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 html.undo main.wrap{padding-bottom:calc(6.5rem + 36px + 64px)}
 html.undo{scroll-padding-bottom:calc(max(6.5rem, var(--undoh, 0px) + 3rem) + 64px)} /* focus after a removal stays clear of the bar */
 html.kb.undo main.wrap{padding-bottom:72px}
-#undobar{max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:flex-end}#undo-msg{flex:1 1 auto;min-width:6em}#undobar.two #undo-msg{flex-basis:100%}#undo-btn{flex-shrink:0}#undo-more{flex:0 1 auto;min-width:0;white-space:normal;text-align:center;line-height:1.25;padding-block:6px}
+#undobar{max-width:calc(100vw - 24px);max-height:calc(100dvh - 140px);overflow-y:auto;flex-wrap:wrap;justify-content:flex-end}#undo-msg{flex:1 1 auto;min-width:6em}#undobar.two #undo-msg{flex-basis:100%}#undo-btn{flex-shrink:0}#undo-more{flex:0 1 auto;min-width:0;white-space:normal;text-align:center;line-height:1.25;padding-block:6px}
 #l-edittools{gap:8px}#l-edittools button{padding:0 14px}
 .chipx{display:inline-flex;align-items:center;gap:2px}.chipx .rm{min-width:44px;min-height:44px;padding:0 10px}
 .row:has(> #p-toanki[hidden]){display:none}
@@ -857,8 +857,13 @@ async function loadStore(){
     try { migrated = await withTimeout(Promise.resolve().then(() => PLATFORM.storage.get('sb.migrated')), 8000); } catch { return; }
   }
   // Once the move is confirmed, the web view's own copy is out of date for good (it's never written again) and could
-  // still hold words removed since (core #7): delete it.
-  if (migrated) for (const k of KEYS) local.del('sb.' + k);
+  // still hold words removed since (core #7). It's deleted key by key, and only where the native copy reads back as
+  // valid data now: if a native write failed or the native copy is damaged, the old copy stays as the way back.
+  if (!migrated) return;
+  const left = KEYS.filter(k => local.get('sb.' + k) != null);
+  if (!left.length) return;
+  let now; try { now = await withTimeout(Promise.all(left.map(k => Promise.resolve().then(() => PLATFORM.storage.get('sb.' + k)))), 8000); } catch { return; }
+  left.forEach((k, i) => { const v = now[i]; if (typeof v !== 'string' || v === '') return; try { JSON.parse(v); } catch { return; } local.del('sb.' + k); });
 }
 const pad = n => String(n).padStart(2,'0');
 const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -956,9 +961,10 @@ function undoAfter(single, lookupsOnlyWord = null){
   if (lookupsOnlyWord && stillPracticed(lookupsOnlyWord)) still.add(lookupsOnlyWord);
   pendingUndo.still = still;
   const n = pendingUndo.n, ranged = pendingUndo.records.some(r => r.h === null), ws = [...still];
-  const text = n > 1 ? `${ranged ? `${n} removals` : `${n} words removed`}.${ws.length ? ` ${andList(ws)} ${ws.length === 1 ? 'is' : 'are'} still in your Wordbook.` : ''}`
+  const named = ws.length > 2 ? `${ws.slice(0, 2).join(', ')} and ${ws.length - 2} more` : andList(ws), offer = ws.filter(w => !inRunningDaily(w));
+  const text = n > 1 ? `${ranged ? `${n} removals` : `${n} words removed`}.${ws.length ? ` ${named} ${ws.length === 1 ? 'is' : 'are'} still in your Wordbook.${offer.length < ws.length ? " Finish today's Daily five to remove its words' answers." : ''}` : ''}`
     : ws.length && lookupsOnlyWord ? `Removed ${lookupsOnlyWord}'s look-ups. Still in your Wordbook.` : single;
-  showUndo(text, false, ws.filter(w => !inRunningDaily(w)));
+  showUndo(text, false, offer);
 }
 // "Remove … answers too": the words' practice answers join the same Undo.
 function undoMoreClick(){
@@ -2137,7 +2143,7 @@ function showLookup(words, refine){
   const us = UK_US.get(w.toLowerCase()), uv = us && variantOf(w.toLowerCase(), us);
   if (uv) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(variantNote(uv, w, us))}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   $('l-homo').querySelectorAll('[data-h]').forEach(b => b.onclick = () => showLookup([b.dataset.h], true));
-  lookSay(hs ? `${w} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(w); return `${w}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })());
+  lookSay((uv ? variantNote(uv, w, us) + ' ' : '') + (hs ? `${w} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(w); return `${w}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
   setWord($('l-word'), w);
   $('l-parts').textContent = partsText(w);
   const prev = learningLog().filter(r => r.w.toLowerCase() === w.toLowerCase() && !r.ok && r.typed).map(r => r.typed);
@@ -3078,7 +3084,7 @@ $('o-about').textContent = PLATFORM?.appVersion
 
 /* ---------- delete everything on this device ---------- */
 $('o-wipe').onclick = () => {
-  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}${cloudOK && opts.cloud && (!opts.cloudAccount || !cloudAccountNow || cloudAccountNow === opts.cloudAccount) ? `, and the copy in ${cloudName()}` : ''}.${cloudOK && opts.cloud ? ` Other devices signed in to the same ${cloudName()} account keep their own history, and can save it there again.` : can('cloud') && opts.cloud ? ` The copy in ${cloudName()} can't be reached now; it's deleted as soon as it can be.` : ''} Download a backup first if you might want them. A backup restored later brings back everything in it, including words you removed before it was made.`;
+  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}${cloudOK && opts.cloud && (!opts.cloudAccount || !cloudAccountNow || cloudAccountNow === opts.cloudAccount) ? `, and the copy in ${cloudName()}` : ''}.${cloudOK && opts.cloud ? ` Other devices signed in to the same ${cloudName()} account keep their own history, and can save it there again.` : can('cloud', 'remove') && opts.cloud && (!can('cloud', 'account') || opts.cloudAccount) ? ` The copy in ${cloudName()} can't be reached now; it's deleted as soon as it can be.` : ''} Download a backup first if you might want them. A backup restored later brings back everything in it, including words you removed before it was made.`;
   $('o-wipeconfirm').hidden = false; $('o-wipeno').focus();
 };
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
@@ -3394,7 +3400,7 @@ function renderCloud(){
   $('o-cloud').disabled = !cloudOK;
   $('o-cloudlbl').textContent = `Keep a copy in ${cloudName()}, so your history comes back on a new device`;
   const owedHere = cloudOK && pendingList().some(x => x === ANY || (cloudAccountNow && x === cloudAccountNow));
-  $('o-cloudmsg').textContent = cloudErr || (owedHere ? `Delete everything still has to delete the copy in ${cloudName()}; Letterwise will keep trying, even with this switched off.` : !opts.cloud ? '' : !cloudOK ? `${cloudName()} isn't available right now. The copy catches up, removals included, when it's back.` : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
+  $('o-cloudmsg').textContent = cloudErr || (owedHere ? `Delete everything still has to delete the copy in ${cloudName()}; Letterwise will keep trying, even with this switched off.` : !opts.cloud ? '' : !cloudOK ? !(opts.cloudAt || opts.cloudAccount) ? '' : `${cloudName()} isn't available right now. The copy catches up, removals included, when it's back.` : opts.cloudAt ? `Last saved to ${cloudName()}: ${new Date(opts.cloudAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.` : `Saving to ${cloudName()} when you leave the app.`);
   // Only for the copy in the account signed in now, made by this device.
   $('o-clouddel').hidden = !!opts.cloud || !cloudOK || (can('cloud', 'account') && (!opts.cloudAccount || cloudAccountNow !== opts.cloudAccount));
   $('o-cloudforget').hidden = !(opts.cloud && (pendingElsewhere() || (pendingHere() && cloudDelFails >= 2)));

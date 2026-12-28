@@ -2541,12 +2541,13 @@ const workWords = async page => {
       await pg.$eval('#p-in', e => e.blur());
       await pg.setViewportSize({ width: 393, height: 852 });
       await pg.click('#tab-lookup');
-      await pg.evaluate(() => showLookup(['necessary']));
+      await pg.evaluate(() => { document.getElementById('statusbar').style.height = '40px'; showLookup(['necessary']); }); // a phone's status bar strip
       await pg.focus('#l-in');
       await pg.setViewportSize({ width: 393, height: 470 });
       await pg.waitForFunction(() => document.documentElement.classList.contains('kb'));
       await pg.waitForTimeout(250);
       for (const id of ['l-word', 'l-in', 'l-check']) assert.ok(await inView(id), `${id} is above the keyboard in Look up (the word to copy too)`);
+      assert.ok(await pg.evaluate(() => document.getElementById('l-word').getBoundingClientRect().top >= 40), 'the word is not under the status bar strip');
       await ctx.close();
     });
 

@@ -1928,6 +1928,9 @@ function right(w, afterStudy, variant = null, replay = false){
 }
 // Bring a screen's action button into view without scrolling more than needed: the button sits above the phone's tab bar
 // (or the bottom), and the card's top stays in view when there's room. Browsers don't all scroll to a focused button.
+// The strip painted behind the phone's status bar (edge to edge on Android and iPhone) covers the top of the page:
+// nothing we place may sit under it.
+function topInset(){ const s = $('statusbar'); return s ? s.getBoundingClientRect().height : 0; }
 // Measured with the keyboard still up, the header and spacing come back (and the screen grows) as it goes down: for a
 // moment after, every screen change and two timers measure again, while that button still has focus.
 let revealTarget = null, revealUntil = 0;
@@ -1944,7 +1947,7 @@ function revealAction(card, btn){
 for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, e => { if (ev !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) revealTarget = null; }, {passive: true}); // scroll keys only: some phone keyboards send Enter twice
 function placeAction(card, btn){
   const tabs = $('tabs'), ts = getComputedStyle(tabs), vv = window.visualViewport;
-  const visTop = vv ? vv.offsetTop : 0, limit = ts.position === 'fixed' && ts.display !== 'none' ? tabs.getBoundingClientRect().top : visTop + (vv ? vv.height : innerHeight);
+  const vvTop = vv ? vv.offsetTop : 0, visTop = vvTop + topInset(), limit = ts.position === 'fixed' && ts.display !== 'none' ? tabs.getBoundingClientRect().top : vvTop + (vv ? vv.height : innerHeight);
   const need = btn.getBoundingClientRect().bottom + 12 - limit, room = card.getBoundingClientRect().top - 8 - visTop;
   if (need > 0) scrollTo({top: scrollY + need});                       // the button comes up above the tab bar
   else if (room < 0) scrollTo({top: Math.max(0, scrollY + Math.max(room, need))}); // the card's top back in view, the button still visible
@@ -2038,7 +2041,7 @@ function finish(){
   $('p-retry').textContent = `Practice ${session.retry.length === 1 ? 'this word' : `these ${session.retry.length}`} again now`;
   renderAll();
   $(session.retry.length ? 'p-retry' : 'p-again').focus({preventScroll: true});
-  scrollTo({top: Math.max(0, $('p-done').getBoundingClientRect().top + scrollY - 16)}); // the summary from its title
+  scrollTo({top: Math.max(0, $('p-done').getBoundingClientRect().top + scrollY - 16 - topInset())}); // the summary from its title
 }
 
 /* ---------- look up ---------- */
@@ -2513,7 +2516,7 @@ function endSprint(completed, moveFocus = true){
   $('p-retry').hidden = !sp.misses.length;
   $('p-retry').textContent = `Practice ${sp.misses.length === 1 ? 'the word' : `the ${sp.misses.length}`} you missed`;
   renderAll();
-  if (moveFocus) { $(sp.misses.length ? 'p-retry' : 'p-again').focus({preventScroll: true}); scrollTo({top: Math.max(0, $('p-done').getBoundingClientRect().top + scrollY - 16)}); }
+  if (moveFocus) { $(sp.misses.length ? 'p-retry' : 'p-again').focus({preventScroll: true}); scrollTo({top: Math.max(0, $('p-done').getBoundingClientRect().top + scrollY - 16 - topInset())}); }
 }
 $('sp-form').onsubmit = e => { e.preventDefault(); spCheck(); };
 $('sp-say').onclick = () => session?.kind === 'sprint' && session.cur && sayText(session.cur);
@@ -3430,7 +3433,7 @@ for (const ev of ['touchstart', 'wheel']) addEventListener(ev, () => { settleTim
 function keepInView(el){
   if (!el?.matches?.('input,textarea,select')) return;
   if (el.closest('dialog')) return el.scrollIntoView({block: 'nearest'});
-  const vv = window.visualViewport, visTop = vv ? vv.offsetTop : 0, visBottom = visTop + (vv ? vv.height : innerHeight);
+  const vv = window.visualViewport, visBottom = (vv ? vv.offsetTop + vv.height : innerHeight), visTop = (vv ? vv.offsetTop : 0) + topInset();
   const form = el.closest('form') || el, anchor = el.closest('.card, #p-sprint') || el;
   const ideal = anchor.getBoundingClientRect().top - 8 - visTop;        // scrolling this far puts the card's top at the top
   const need = form.getBoundingClientRect().bottom + 8 - visBottom;     // at least this far keeps the form above the keyboard

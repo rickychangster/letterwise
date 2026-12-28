@@ -2521,11 +2521,11 @@ const workWords = async page => {
       assert.equal(await pg.isVisible('header'), true, 'the header is back');
       // A small phone with a hint open: the card is taller than the space, so the answer box and Check win over the card's top.
       await pg.setViewportSize({ width: 375, height: 667 });
-      await pg.click('#p-hintbtn'); await pg.click('#p-hintbtn');
       await pg.focus('#p-in');
       await pg.setViewportSize({ width: 375, height: 400 });
       await pg.waitForFunction(() => document.documentElement.classList.contains('kb'));
-      await pg.waitForTimeout(250);
+      await pg.evaluate(() => { hint(); hint(); }); // the hint grows the card while the keyboard is up (no focus or resize event)
+      await pg.waitForTimeout(300);
       for (const id of ['p-in', 'p-check']) assert.ok(await inView(id), `${id} stays above the keyboard with a hint open`);
       // Look up's Learn box.
       await pg.$eval('#p-in', e => e.blur());

@@ -3392,7 +3392,7 @@ if (window.visualViewport) {
 // keyboard (Android, the iPhone app) or the keyboard covers it (mobile Safari). Not for fields in dialogs (Settings, Anki).
 const touchScreen = matchMedia('(any-pointer:coarse)'); // an iPad with a trackpad still has the on-screen keyboard
 const fullHeights = new Map(); // orientation -> the tallest visible height seen without a keyboard (survives rotating)
-let kbTimer = 0, lastH = 0;
+let lastH = 0;
 // The device's orientation, not the page's shape: a small portrait phone's page is wider than tall once it ends at the keyboard.
 const orient = () => { const t = screen.orientation?.type; if (t) return t.startsWith('landscape') ? 'landscape' : 'portrait';
   if (typeof window.orientation === 'number') return Math.abs(window.orientation) === 90 ? 'landscape' : 'portrait'; // older iOS
@@ -3415,7 +3415,15 @@ function keyboardCheck(e){
   if (typing && (changed || (e?.type === 'focusin' && (up || matchMedia('(pointer:coarse)').matches)) || (up && Math.abs(h - lastH) > 1))) settle();
   lastH = h;
 }
-const settle = () => { keepInView(document.activeElement); clearTimeout(kbTimer); kbTimer = setTimeout(() => keepInView(document.activeElement), 150); }; // again once the browser's own scroll settles
+// Again as the browser's own scrolling settles: Android's WebView scrolls the focused box into view itself as its keyboard
+// finishes opening (up to about 0.8 s), which could leave the card's top, and the word to copy, above the screen. A touch
+// or wheel ends the extra passes, so the user's own scroll always wins.
+let settleTimers = [], settleEl = null;
+const settle = () => {
+  const el = document.activeElement; settleEl = el; keepInView(el);
+  settleTimers.forEach(clearTimeout); settleTimers = [150, 450, 800].map(ms => setTimeout(() => { if (document.activeElement === settleEl && document.documentElement.classList.contains('kb')) keepInView(settleEl); }, ms));
+};
+for (const ev of ['touchstart', 'wheel']) addEventListener(ev, () => { settleTimers.forEach(clearTimeout); settleTimers = []; }, {passive: true});
 // The focused field and what you need with it stay in what's visible: its card starts at the top of the visible area,
 // but never so far that its answer box or Check button goes under the keyboard, and never so far the other way that the
 // box itself goes above the top. (The iPhone app's keyboard plugin stops WebKit doing this, so other fields get it too.)

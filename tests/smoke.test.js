@@ -161,7 +161,7 @@ const workWords = async page => {
       assert.ok(await visible(page, '#p-check'), 'Check button while typing from memory');
       await page.fill('#p-in', 'necesary');
       await page.click('#p-check');
-      assert.match(await text(page, '#p-fb .verdict'), /Not yet/);
+      assert.equal(await text(page, '#p-fb .verdict'), 'Close. Look once more.', 'a near retype is "Close."');
       await page.click('#p-hide');
       await page.fill('#p-in', 'necessary');
       await page.click('#p-check');
@@ -414,8 +414,10 @@ const workWords = async page => {
       await plain.waitForFunction(() => document.getElementById('status').textContent.includes('saved in this browser'));
       assert.match(await text(plain, '#save-text'), /on this device/);
       assert.ok(!(await plain.$eval('#settings', d => d.textContent)).includes('Google Sheet'), 'no Google Sheet settings');
+      await plain.waitForSelector('#lookup', { state: 'visible', timeout: 3000 }); // a brand-new user starts on Look up
+      await plain.click('#tab-practice');
       await plain.click('#p-go');
-      assert.equal(await text(plain, '#p-count'), '1 of 20');
+      assert.equal(await text(plain, '#p-count'), '1 of 10', 'rounds are 10 words until another size is picked');
       await plain.fill('#p-in', 'zz'); await plain.press('#p-in', 'Enter');
       await plain.close();
     });
@@ -661,6 +663,12 @@ const workWords = async page => {
       assert.equal(await pg.isVisible('#cloudnote'), true);
       await pg.click('#cloudnote-ok');
       assert.equal(await pg.isVisible('#cloudnote'), false);
+      // the header's saving details name the iCloud copy too (#15)
+      await pg.click('#save');
+      assert.equal(await text(pg, '#sv-where'), 'This device and iCloud');
+      assert.match(await text(pg, '#sv-cloud'), /^The copy in iCloud was last saved /);
+      assert.notEqual(await text(pg, '#sv-last'), 'Not yet', 'history already here counts as saved');
+      await pg.click('#sv-close');
       // a failed read never leads to a write
       const w0 = await pg.evaluate(() => window.__writes);
       await pg.evaluate(() => { window.__readFails = true; window.__cloud = 'untouched'; });
@@ -693,14 +701,14 @@ const workWords = async page => {
       // leaving the app soon after a read writes straight away (no second read) ...
       await pg.evaluate(() => cloudSync(true));
       await pg.click('#tab-lookup');
-      await pg.fill('#l-guess', 'liaison'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="liaison"]'); await pg.fill('#l-guess', 'rhythm'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="rhythm"]'); // showing the next records it
+      await pg.fill('#l-guess', 'liaison'); await pg.press('#l-guess', 'Enter'); await pg.waitForFunction(w => !document.getElementById('l-result').hidden && document.getElementById('l-word').textContent === w, 'liaison'); await pg.fill('#l-guess', 'rhythm'); await pg.press('#l-guess', 'Enter'); await pg.waitForFunction(w => !document.getElementById('l-result').hidden && document.getElementById('l-word').textContent === w, 'rhythm'); // showing the next records it
       await pg.waitForFunction(() => (window.__s['sb.lookups'] || '').includes('liaison'));
       let reads = await pg.evaluate(() => window.__reads);
       await pg.evaluate(() => cloudSave(false));
       assert.equal(await pg.evaluate(() => window.__reads), reads, 'no read needed');
       assert.ok(await pg.evaluate(() => window.__cloud.includes('liaison')));
       // ... but only if the copy hasn't changed since; otherwise it reads and merges first (round 4: findings 1, 2)
-      await pg.fill('#l-guess', 'privilege'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="privilege"]'); await pg.fill('#l-guess', 'separate'); await pg.press('#l-guess', 'Enter'); await pg.click('[data-sugg="separate"]'); // showing the next records it
+      await pg.fill('#l-guess', 'privilege'); await pg.press('#l-guess', 'Enter'); await pg.waitForFunction(w => !document.getElementById('l-result').hidden && document.getElementById('l-word').textContent === w, 'privilege'); await pg.fill('#l-guess', 'separate'); await pg.press('#l-guess', 'Enter'); await pg.waitForFunction(w => !document.getElementById('l-result').hidden && document.getElementById('l-word').textContent === w, 'separate'); // showing the next records it
       await pg.waitForFunction(() => (window.__s['sb.lookups'] || '').includes('privilege'));
       await pg.evaluate(() => { const d = JSON.parse(window.__cloud); d.log.push({ t: 1766250000000, w: 'other', typed: 'othr', ok: false, type: 'Silent / missing letter' }); window.__cloud = JSON.stringify(d); });
       reads = await pg.evaluate(() => window.__reads);
@@ -1285,7 +1293,7 @@ const workWords = async page => {
       assert.equal(out.all, 'This round: 4 words you missed before, 2 you got right before, 1 you looked up, and 13 new.');
       assert.equal(out.fresh, 'This round: 20 new words.');
       assert.equal(out.one, 'This round: 1 word you missed before and 9 new.');
-      const same = await pg.evaluate(() => { const a = plannedRound(20), b = plannedRound(20); startRound(); return { reused: a === b, first: a.words[0], heard: window.__spoken.at(-1).split('.')[0], fresh: plannedRound(20) !== a }; });
+      const same = await pg.evaluate(() => { const a = plannedRound(10), b = plannedRound(10); startRound(); return { reused: a === b, first: a.words[0], heard: window.__spoken.at(-1).split('.')[0], fresh: plannedRound(20) !== a }; });
       assert.deepEqual(same, { reused: true, first: same.heard, heard: same.heard, fresh: true }, 'Start gives the planned round, once');
       await pg.evaluate(() => { document.getElementById('p-end').click(); });
       // Six days away with mastered words: the round opens with a warm-up, within the round size.
@@ -1466,8 +1474,8 @@ const workWords = async page => {
       const { rows } = sampleLog({ G: 2, L: 3 });
       const { ctx, pg } = await freshPage({ 'sb.log': rows });
       assert.equal(await pg.$('#p-side'), null, 'no sidebar');
-      assert.equal(await text(pg, '#p-go'), 'Start 20 words');
-      assert.deepEqual(await pg.$$eval('[name=psize]', rs => rs.map(r => [r.value, r.checked])), [['5', false], ['10', false], ['20', true], ['30', false]]);
+      assert.equal(await text(pg, '#p-go'), 'Start 10 words');
+      assert.deepEqual(await pg.$$eval('[name=psize]', rs => rs.map(r => [r.value, r.checked])), [['5', false], ['10', true], ['20', false], ['30', false]]);
       for (const n of [5, 10, 30, 20]) {
         await pg.click(`label:has([name=psize][value="${n}"])`);
         assert.equal(await text(pg, '#p-go'), `Start ${n} words`);
@@ -1754,9 +1762,9 @@ const workWords = async page => {
       assert.match(await text(pg, '#p-wotd'), new RegExp(`^Word of the day${five.wotd}`));
       assert.equal(await text(pg, '#p-daily p'), 'Daily five #12 done · 4/5');
       await pg.click('#p-again');
-      assert.equal(await pg.$$eval('#p-dots i', d => d.length), 21, 'the added word joins the next round');
+      assert.equal(await pg.$$eval('#p-dots i', d => d.length), 11, 'the added word joins the next round');
       await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
-      assert.equal((await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).at(-1).rn, 20, 'rn is the size chosen, not counting the added word');
+      assert.equal((await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')))).at(-1).rn, 10, 'rn is the size chosen, not counting the added word');
       await ctx.close();
     });
 
@@ -2011,9 +2019,10 @@ const workWords = async page => {
             assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or move on and it comes back later.');
             assert.equal(await pg.isVisible('#p-moveon'), true, 'Move on after the second wrong retype');
             await pg.click('#p-moveon');
-          } else { // the last word: nothing to move on to
-            assert.equal(await text(pg, '#p-fb .verdict'), 'Not yet. Look once more.');
-            assert.equal(await pg.isVisible('#p-moveon'), false);
+          } else { // the last word: a way on all the same, which finishes the round
+            assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or finish the round. It comes back on a later day.');
+            assert.equal(await pg.isVisible('#p-moveon'), true, 'a way on from the last word too');
+            assert.equal(await text(pg, '#p-moveon'), 'Finish round');
             await pg.click('#p-hide'); await pg.fill('#p-in', 'separate'); await pg.press('#p-in', 'Enter');
           }
           continue;
@@ -2029,12 +2038,14 @@ const workWords = async page => {
       assert.equal(await pg.$$eval('#p-review th', t => t.map(x => x.textContent).join()), 'Word,You typed,Tip');
       assert.match(await text(pg, '#p-rbody'), /Right with 1 hint.*Comes back soon to try without hints/);
       assert.equal(await text(pg, '#p-dsub'), 'The words you missed come back on later days. Each time, they get a little easier.');
-      // A one-word round: nothing to move on to, so no Move on and no offer of one.
+      // A one-word round: nothing else to move on to, so the way on is Finish round. "Close." only for a near retype.
       await pg.evaluate(() => startRound(['embarrass'], 'word'));
       await pg.fill('#p-in', 'embaras'); await pg.press('#p-in', 'Enter');
       for (let k = 0; k < 2; k++) { await pg.click('#p-hide'); await pg.fill('#p-in', 'embarass'); await pg.press('#p-in', 'Enter'); }
-      assert.equal(await text(pg, '#p-fb .verdict'), 'Not yet. Look once more.');
-      assert.equal(await pg.isVisible('#p-moveon'), false);
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or finish the round. It comes back on a later day.');
+      assert.equal(await text(pg, '#p-moveon'), 'Finish round');
+      await pg.click('#p-hide'); await pg.fill('#p-in', 'qqq'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Not yet. Look once more, or finish the round. It comes back on a later day.', 'a far guess is never "Close."');
       await pg.click('#p-hide'); await pg.fill('#p-in', 'embarrass'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
       await pg.fill('#p-in', 'embarrass'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
       await pg.waitForSelector('#p-done:not([hidden])');
@@ -2117,24 +2128,32 @@ const workWords = async page => {
       await ctx.close();
     });
 
-    await check('family-friendly words: on by default, a look-up shows the hint and Settings, off shows the word', async () => {
+    await check('family-friendly words: on by default, a look-up shows the hint (no way off from there), turning it off asks first', async () => {
       const { ctx, pg } = await freshPage();
       await pg.click('#tab-lookup');
       await pg.fill('#l-guess', mw); await pg.press('#l-guess', 'Enter');
-      assert.match(await text(pg, '#l-sugg'), /^That word is hidden because Family-friendly words is on\. You can change this in Settings\./);
+      assert.equal(await text(pg, '#l-sugg'), "That word isn't shown, because Family-friendly words is on.");
+      assert.equal(await pg.$('#l-sugg button'), null, 'no Settings button next to the hidden word');
       assert.equal(await pg.isVisible('#l-result'), false, 'the word is not shown');
       await pg.evaluate(w => showLookup([w]), mw); // a spoken one, too
       assert.equal(await pg.isVisible('#l-result'), false);
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups') || '[]').length), 0, 'nothing logged');
       assert.ok(!(await pg.evaluate(w => suggest(w), mwd)).some(x => x.toLowerCase() === mwd), 'a listed dictionary word is never suggested');
-      assert.match(await pg.evaluate(w => { showLookup([w]); return document.getElementById('l-sugg').textContent; }, `${mw} word`), /hidden/, 'several heard words with one hidden: the hint, not the rest');
+      assert.match(await pg.evaluate(w => { showLookup([w]); return document.getElementById('l-sugg').textContent; }, `${mw} word`), /isn't shown/, 'several heard words with one hidden: the hint, not the rest');
       await pg.evaluate(() => showLookup(['rhythm']));
       assert.equal(await pg.$('#l-hidden'), null, 'the hint clears for the next word');
-      await pg.evaluate(w => showLookup([w]), mw); // and back again, for its Settings button
-      await pg.click('#l-familyset');
-      assert.equal(await pg.evaluate(() => document.activeElement.id), 'o-family', 'the Settings button lands on the switch');
+      await pg.click('#gear');
       assert.equal(await pg.isChecked('#o-family'), true, 'on by default');
-      await pg.uncheck('#o-family'); await pg.click('#o-done');
+      await pg.click('#o-family');
+      assert.equal(await pg.isChecked('#o-family'), true, 'still on until confirmed');
+      assert.equal(await pg.isVisible('#o-familyconfirm'), true, 'turning it off asks first');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'o-familykeep', 'the safe choice has focus');
+      await pg.click('#o-familykeep');
+      assert.equal(await pg.isChecked('#o-family'), true, 'Keep them hidden leaves it on');
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts') || '{}').familyWords), undefined, 'nothing saved');
+      await pg.click('#o-family'); await pg.click('#o-familyoff');
+      assert.equal(await pg.isChecked('#o-family'), false, 'Show them turns it off');
+      await pg.click('#o-done');
       await pg.evaluate(w => showLookup([w]), mw);
       assert.equal(await pg.isVisible('#l-result'), true, 'off: the word is shown');
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts')).familyWords), false, 'the choice is saved');
@@ -2157,7 +2176,7 @@ const workWords = async page => {
       await pg.evaluate(w => { runAction({ type: 'shared', word: w }); runAction({ type: 'looked-up', word: w }); }, mw);
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups')).length), 1, 'a shared or Siri word is not added');
       // Off: everything comes back.
-      await pg.evaluate(() => { document.getElementById('o-family').checked = false; document.getElementById('o-family').dispatchEvent(new Event('change')); });
+      await pg.evaluate(() => setFamily(false));
       assert.deepEqual(await pg.evaluate(([a, b]) => [toReview().some(o => o.w === a), pool().includes(b), speechHints().includes(a), reminderQuiz().some(q => q.answer === a)], [mw, mw2]), [true, true, true, true]);
       await pg.click('#tab-wordbook');
       assert.ok(await pg.$$eval('#wordbook [data-word]', (b, a) => b.some(x => x.dataset.word === a), mw), 'off: back in the Wordbook');
@@ -2480,6 +2499,92 @@ const workWords = async page => {
       'sb.log': [{ t: now - 3 * d, w: 'rhythm', typed: 'rythm', ok: false, type: 'Missing letter', hints: 0 }, { t: now - 2 * d, w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0 }],
       'sb.lookups': [{ t: now - 2 * d, w: 'rhythm', ok: false, mode: 'learn' }, { t: now - 2 * 36e5, w: 'zeitgeist', ok: false, mode: 'learn' }, { t: now - 6e5, w: 'gorgeous', ok: true, mode: 'learn' }] }; };
     const ls = (pg, k) => pg.evaluate(k => JSON.parse(localStorage.getItem(k) || '[]'), k);
+    await check('1.3.2 review fixes: Look up replaces the old word, exact words open, outcomes are said (#9)', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => showLookup(['necessary'])); // as heard by voice
+      await pg.fill('#l-guess', 'rythm'); await pg.press('#l-guess', 'Enter');
+      assert.equal(await pg.isVisible('#l-result'), false, 'the previous word (and its Copy) goes');
+      assert.match(await text(pg, '#l-sugg'), /Did you mean:/);
+      await pg.waitForFunction(() => /^Did you mean: rhythm/.test(document.getElementById('l-say').textContent));
+      assert.equal((await ls(pg, 'sb.lookups')).map(l => l.w).join(), 'necessary', 'the word it replaced is logged once');
+      await pg.fill('#l-guess', 'Accommodate'); await pg.press('#l-guess', 'Enter');
+      assert.equal(await pg.isVisible('#l-result'), true, 'a real word typed exactly opens its card');
+      assert.equal(await text(pg, '#l-word'), 'accommodate');
+      assert.equal(await text(pg, '#l-sugg'), '', 'no Did you mean for it');
+      await pg.fill('#l-guess', 'colour'); await pg.press('#l-guess', 'Enter');
+      assert.equal(await pg.isVisible('#l-result'), false, 'a British form still gets its note and the choices');
+      assert.match(await text(pg, '#l-sugg'), /British/);
+      await pg.evaluate(() => showLookup(['their']));
+      await pg.waitForFunction(() => /^their sounds like there and they're\./.test(document.getElementById('l-say').textContent), null, { timeout: 2000 });
+      await ctx.close();
+    });
+    await check('1.3.2 review fixes: tricky parts in words, the reading font on the spelled word (#13, #14)', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => showLookup(['necessary']));
+      assert.equal(await text(pg, '#l-tricky'), 'Underlined, the parts people most often get wrong: ss and ary.');
+      assert.equal(await pg.$$eval('#l-word .t', t => t.map(x => x.className).join('|')), 't|t tt', 'neighbouring parts are drawn apart');
+      assert.equal(await pg.evaluate(() => document.getElementById('l-word').textContent), 'necessary', 'the word itself is unchanged');
+      await ctx.close();
+      const a = await freshPage({ 'sb.opts': { intro: 1, font: 'atkinson' } });
+      await a.pg.click('#tab-lookup'); await a.pg.evaluate(() => showLookup(['necessary']));
+      assert.match(await a.pg.$eval('#l-word', e => getComputedStyle(e).fontFamily), /^"?Atkinson Hyperlegible/);
+      await a.ctx.close();
+    });
+    await check('1.3.2 review fixes: the ✕ says what stays, and Remove answers too joins the same Undo (#10)', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      await pg.click('#tab-lookup'); await pg.click('#l-edit');
+      assert.match(await text(pg, '#l-recentnote'), /stays in your Wordbook/);
+      await pg.click('[data-rm="rhythm"]');
+      assert.equal(await text(pg, '#undo-msg'), "Removed rhythm from look-ups. It's still in your Wordbook.");
+      assert.equal(await pg.isVisible('#undo-more'), true);
+      await pg.click('#undo-more');
+      assert.equal(await text(pg, '#undo-msg'), 'Removed rhythm and its 2 practice answers.');
+      assert.equal(await text(pg, '#undo-btn'), 'Undo', 'one Undo for both');
+      assert.equal((await ls(pg, 'sb.log')).length, 0);
+      await pg.click('#undo-btn');
+      assert.deepEqual([(await ls(pg, 'sb.log')).length, (await ls(pg, 'sb.lookups')).length], [2, 3], 'Undo puts back the look-up and the answers');
+      await pg.click('[data-rm="gorgeous"]');
+      assert.equal(await text(pg, '#undo-msg'), 'Removed gorgeous', 'a word never practiced: nothing stays');
+      assert.equal(await pg.isVisible('#undo-more'), false);
+      await pg.click('[data-recent="zeitgeist"]');
+      assert.equal(await pg.isVisible('#wordDlg'), true, 'in Edit, a word opens its page');
+      assert.equal(await text(pg, '#wd-word'), 'zeitgeist');
+      await ctx.close();
+    });
+    await check('1.3.2 review fixes: a finished round forgets removed words, so Practice these again can\'t bring them back (#11)', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.evaluate(() => startRound(['rhythm', 'separate'], 'list'));
+      for (let i = 0; i < 2; i++) { // miss each word once, then type it back
+        const w = await pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
+        await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
+        await pg.click('#p-hide'); await pg.fill('#p-in', w); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      }
+      if (await pg.isVisible('#p-end')) await pg.click('#p-end');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.match(await text(pg, '#p-retry'), /Practice (this word|these \d) again now/);
+      const before = await pg.$$eval('#p-rbody [data-word]', b => b.map(x => x.dataset.word));
+      assert.equal(before.length, 2, 'both missed');
+      assert.equal(await text(pg, '#p-retry'), 'Practice these 2 again now');
+      await pg.evaluate(w => removeHistory({ words: [w], scope: 'all' }), before[0]);
+      assert.deepEqual(await pg.$$eval('#p-rbody [data-word]', b => b.map(x => x.dataset.word)), before.slice(1), 'gone from the review table');
+      assert.equal(await text(pg, '#p-retry'), 'Practice this word again now');
+      await pg.evaluate(w => removeHistory({ words: [w], scope: 'all' }), before[1]);
+      assert.equal(await pg.isVisible('#p-retry'), false, 'nothing left to retry');
+      await pg.click('#p-again').catch(() => {});
+      await ctx.close();
+    });
+    await check('1.3.2 review fixes: the round size is remembered; Delete everything says what a later restore does', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.click('label:has([name=psize][value="20"])');
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts')).psize), 20);
+      await pg.evaluate(() => { document.querySelector('[name=psize][value="10"]').checked = true; loadState(); });
+      assert.equal(await pg.isChecked('[name=psize][value="20"]'), true, 'the size picked is kept');
+      await pg.click('#gear'); await pg.click('#o-wipe');
+      assert.match(await text(pg, '#o-wipetext'), /A backup restored later brings back everything in it, including words you removed before it was made\./);
+      await ctx.close();
+    });
     await check('removals: the word key and hash are fixed', async () => {
       const { ctx, pg } = await freshPage();
       assert.deepEqual(await pg.evaluate(() => [fnv64(''), fnv64('a'), removalKey('  Don\u2019t   Go '), validRecord({ id: 'abcdefgh', h: null, from: 0, to: 5, scope: 'all', at: 4 })]), ['cbf29ce484222325', 'af63dc4c8601ec8c', "don't go", false]);
@@ -2563,7 +2668,7 @@ const workWords = async page => {
       await pg.click('#undo-msg'); // a tap on the bar's text doesn't commit
       assert.ok(await pg.isVisible('#undo-btn'));
       await pg.waitForTimeout(80);
-      assert.equal(await text(pg, '#undo-say'), 'Removed zeitgeist', 'said to a screen reader');
+      assert.equal(await text(pg, '#undo-say'), '2 words removed.', 'said to a screen reader');
       await pg.click('#undo-btn');
       assert.equal((await ls(pg, 'sb.lookups')).length, 3, 'both back');
       assert.deepEqual([await text(pg, '#undo-say'), await pg.evaluate(() => document.activeElement.id)], ['Put back.', 'l-recenthead'], 'Undo is announced; focus on the heading');

@@ -4,7 +4,7 @@ Letterwise is a spelling recall trainer for people who know a word and can say i
 
 - **Look up:** say the word and see it spelled out large. Then type it once yourself before you copy it.
 - **Practice:** the app says words from a list of 500 commonly misspelled words and you type them. Words you miss come back on a spaced schedule.
-- **Track:** every answer, miss and look-up is logged, to your own Google Sheet or to your browser.
+- **Track:** every answer, miss and look-up is logged on your device or in your browser.
 - **Wordbook:** every word you've practiced, by how well you know it, with spoken "listen and spell" flashcards for Anki in one file.
 
 **Get it:**
@@ -62,7 +62,7 @@ More at https://letterwise.rickychang.com/.
 - Importing the same file again skips cards you already have.
 
 **Comfort and setup**
-- Settings behind the gear: voice and speed, a choice of reading font (Lexend Deca or Atkinson Hyperlegible), letter spacing, text size, optional quiet sounds for right and wrong answers, and the Google Sheet.
+- Settings behind the gear: voice and speed, a choice of reading font (Lexend Deca or Atkinson Hyperlegible), letter spacing, text size, optional quiet sounds for right and wrong answers.
 - A save indicator in the header ("Saved 2 min ago"); tap it to see where results go and anything waiting to be saved.
 - A short introduction on first visit.
 - On phones, the sections sit in a tab bar at the bottom of the screen.
@@ -75,7 +75,7 @@ Letterwise is one HTML page plus a dictionary file, with no server and no build 
 |---|---|---|
 | Voice input | Claude dictation | Chrome's Web Speech API |
 | Spoken words | Device voice or Claude voice | Device voice |
-| Where results go | Your Google Sheet (and the browser) | Your browser only (`localStorage`) |
+| Where results go | Your browser (the artifact's storage) | Your browser only (`localStorage`) |
 | Anki file | Download | Download |
 
 ### On your phone, as an app
@@ -87,7 +87,7 @@ The public copy can be installed as an app (a Progressive Web App). It gets a ho
 **iPhone or iPad (Safari):** open the same address in Safari, tap **Share**, then **Add to Home Screen**, then **Add**.
 
 Things to know:
-- The installed app saves your results on that phone, not in a Google Sheet. Use **Settings → Your data** to download a backup and to restore it on another device or browser.
+- The installed app saves your results on that phone. Use **Settings → Your data** to download a backup and to restore it on another device or browser.
 - On iPhone, the home-screen app keeps its own storage, separate from Safari. Safari may clear data for sites you haven't opened for a week; the installed app's data is kept.
 - Offline, practice, look-up by typing, word parts and progress all work. Voice input needs an internet connection, and spoken words use your phone's built-in voice.
 - Updates arrive by themselves the next time you open the app while online.
@@ -103,13 +103,12 @@ python3 -m http.server 8000
 
 Voice input needs Chrome (or another Chromium browser) and an `https://` or `localhost` address. Chrome's speech recognition sends audio to Google to transcribe it. Results stay in that browser, so clearing site data deletes them.
 
-### As a Claude artifact (with Google Sheets)
+### As a Claude artifact
 
-On [claude.ai](https://claude.ai), Letterwise can save to your own Google Sheet through your Google Sheets connector. It uses the artifact runtime (`window.claude.use(...)`), which it detects when the page loads. To run it this way, ask Claude to publish `index.html` and `dict.json` as an artifact and to declare these capabilities:
+On [claude.ai](https://claude.ai), Letterwise uses the artifact runtime (`window.claude.use(...)`) for dictation, Claude's voices and downloads, which it detects when the page loads. Your results are saved in the browser, as on the web; use **Settings → Your data** to download a backup. To run it this way, ask Claude to publish `index.html` and `dict.json` as an artifact and to declare these capabilities:
 
 ```json
 {
-  "mcp": { "servers": [{ "server": "Google Sheets", "tools": ["get_values", "append_values"] }] },
   "dictation": {},
   "tts": {},
   "downloads": true,
@@ -119,31 +118,7 @@ On [claude.ai](https://claude.ai), Letterwise can save to your own Google Sheet 
 
 Without the artifact runtime, every one of these features turns off on its own and the plain web page mode takes over.
 
-### Setting up the Google Sheet
-
-1. Create a new Google Sheet.
-2. Make three tabs named exactly **Practice**, **Missed** and **Lookups**.
-3. Put these headers in row 1 of each:
-
-   | Tab | A | B | C | D | E | F | G | H |
-   |---|---|---|---|---|---|---|---|---|
-   | Practice | Timestamp | Word | You typed | Result | Mistake type | Source | Round | Sprint clock |
-   | Missed | Timestamp | Word | You typed | Mistake type | | | | |
-   | Lookups | Timestamp | Word | Typed it back | | | | | |
-
-   Round (G) and Sprint clock (H) were added in 0.12; a sheet made earlier works without them.
-
-4. Open **Settings** (the gear at the top), paste the sheet's URL or ID under **Google Sheet**, and press **Save and reload data**.
-
-Letterwise only appends rows and reads them back; it never edits or deletes. Typed text is stored with a leading apostrophe so that Sheets keeps it exactly as typed, instead of turning `=1+1` into `2`. If a save fails, the row waits in the browser and is retried every minute.
-
-To build a copy with your own sheet as the default:
-
-```sh
-python3 scripts/build.py --sheet-id YOUR_SHEET_ID --out my-build/index.html
-```
-
-Keep that file to yourself; the public `index.html` contains no sheet ID.
+(Versions before 0.14 could also save to a Google Sheet. That was removed: it was less private than keeping your history on your device, and a backup file does the same job. Rows already in a sheet stay there; Letterwise no longer reads or writes them.)
 
 ## Importing into Anki
 
@@ -162,7 +137,7 @@ npm run build                    # src/template.html + data/*.json -> index.html
 npm test                         # end-to-end smoke test in headless Chromium
 ```
 
-The test serves the folder, fakes the Claude capabilities (Sheets, dictation, downloads) and checks the main flows: the introduction, settings and reading options, practice with tiles, look-cover-write, hints and keyboard shortcuts, the end-of-round review, look-up in both modes, the sound-it-out search, the progress charts and word history, the Wordbook, the Anki export (byte for byte against 0.11.11), the streak, badges, the Daily five (pinned for days 1–200), Sprint, the phone layout, that nothing is requested from any other site, restoring a round after a reload, and the plain web page mode.
+The test serves the folder, fakes the Claude capabilities (dictation, downloads) and checks the main flows: the introduction, settings and reading options, practice with tiles, look-cover-write, hints and keyboard shortcuts, the end-of-round review, look-up in both modes, the sound-it-out search, the progress charts and word history, the Wordbook, the Anki export (byte for byte against 0.11.11), the streak, badges, the Daily five (pinned for days 1–200), Sprint, the phone layout, that nothing is requested from any other site, restoring a round after a reload, and the plain web page mode.
 
 ### Project layout
 
@@ -204,14 +179,13 @@ Native shells (such as the iOS app, developed separately) package this same code
 
 ## Privacy
 
-Letterwise has no server, no account and no analytics. Your data stays in your browser and, if you set one up, in your own Google Sheet. Voice input goes through Claude's dictation or Chrome's speech recognition, depending on how you run it. The full policy is on the [Privacy](https://rickychangster.github.io/letterwise/privacy.html) page; help is on [Help and contact](https://rickychangster.github.io/letterwise/support.html).
+Letterwise has no server, no account and no analytics. Your data stays on your device or in your browser. Voice input goes through Claude's dictation or Chrome's speech recognition, depending on how you run it. The full policy is on the [Privacy](https://rickychangster.github.io/letterwise/privacy.html) page; help is on [Help and contact](https://rickychangster.github.io/letterwise/support.html).
 
 ## Limitations
 
 - Word parts come from hyphenation patterns, which mark where a word can be split. They are usually syllables, but not always.
 - On phones, the keyboard's suggestions and autocorrect can show or fix the spelling while you practice. Pages can't fully turn this off, so practice on a computer for honest results.
 - Voice input needs a Chromium browser.
-- If the connection drops just after a save, a row can be written to the sheet twice. Letterwise ignores the duplicate when it reads the sheet, but the extra row stays there.
 - The sound-it-out search is a heuristic. It usually puts the right word in the top three, but not always first.
 - The word lists are American English.
 

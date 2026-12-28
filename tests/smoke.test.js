@@ -1,5 +1,5 @@
 // End-to-end smoke test. Serves the repo, opens index.html in headless
-// Chromium with fake Claude capabilities (Google Sheets, dictation,
+// Chromium with fake Claude capabilities (dictation,
 // downloads), and checks the main flows.
 //
 //   npm install && npx playwright install chromium   (first time)
@@ -31,25 +31,9 @@ function fakeClaude() {
   window.__saved = null;
   window.__say = '';
   window.__spoken = [];
-  const sheet = {
-    Practice: [
-      ['2026-12-20 9:00:01', 'necessary', 'neccesary', 'Wrong', 'Double letters', 'practice'],
-      ['2026-12-20 9:00:01', 'necessary', 'neccesary', 'Wrong', 'Double letters', 'practice'], // duplicate row
-      ['2026-12-20 9:01:00', 'rhythm', 'rhythm', 'Correct', '', 'practice'],
-    ],
-  };
+  window.__t0 = Date.now(); // rows recorded from here on are this page's (the old Sheet appends)
   let onFinal = () => {}, onState = () => {};
   const caps = {
-    mcp: {
-      callTool: async (server, tool, input) => {
-        window.__calls.push({ server, tool, input });
-        if (tool === 'get_values') {
-          const tab = input.range.split('!')[0];
-          return { payload: sheet[tab] ? { range: input.range, values: sheet[tab] } : { range: input.range } };
-        }
-        return { payload: {} };
-      },
-    },
     dictation: {
       start: async () => { window.__micStarts = (window.__micStarts || 0) + 1; onState({ state: 'listening' }); setTimeout(() => { onFinal({ text: window.__say }); onState({ state: 'idle' }); }, 20); },
       stop: async () => {},
@@ -61,7 +45,12 @@ function fakeClaude() {
   if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text);
 }
 
-const appends = (page, tab) => page.evaluate(t => window.__calls.filter(c => c.tool === 'append_values' && c.input.range === `${t}!A1`).map(c => c.input.values[0]), tab);
+// This page's recorded rows from local history, in the shape the old Sheet rows had (the Sheet was removed in 0.14).
+const appends = (page, tab) => page.evaluate(tab => {
+  const t0 = window.__t0 || 0, q = s => "'" + s;
+  if (tab === 'Lookups') return JSON.parse(localStorage.getItem('sb.lookups') || '[]').filter(r => r.t >= t0).map(r => ['', q(r.w), r.ok ? 'Yes' : r.mode === 'quick' ? 'Quick' : 'No']);
+  return JSON.parse(localStorage.getItem('sb.log') || '[]').filter(r => r.t >= t0).map(r => ['', q(r.w), q(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, [r.from || 'practice', r.hints ? `${r.hints} hint${r.hints === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')]);
+}, tab);
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim());
 const visible = (page, sel) => page.isVisible(sel);
 // The words in the Wordbook's Words to work on (it replaced the sidebar's trickiest words), then back to where you were.
@@ -103,17 +92,21 @@ const workWords = async page => {
       assert.equal(await page.$eval('#intro', d => d.open), false, 'intro must not reappear');
     });
 
-    await check('settings: sheet ID reads history from the sheet and drops duplicate rows', async () => {
-      await page.click('#gear');
-      await page.fill('#o-sheet', 'https://docs.google.com/spreadsheets/d/TEST_SHEET_ID/edit');
-      await page.click('#o-save');
-      await page.click('#o-done');
-      await page.waitForFunction(() => document.getElementById('status').textContent.includes('Connected to your Google Sheet'));
+    await check('history saved in this browser is read back after a reload', async () => {
+      // The history the later checks build on (a miss of necessary, rhythm right), as earlier versions saved it.
+      await page.evaluate(() => {
+        const t = s => new Date(s).getTime();
+        localStorage.setItem('sb.log', JSON.stringify([
+          { t: t('2026-12-20T09:00:01'), w: 'necessary', typed: 'neccesary', ok: false, type: 'Double letters', hints: 0 },
+          { t: t('2026-12-20T09:01:00'), w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0 }]));
+        localStorage.setItem('sb.sheet', 'OLD_SHEET_ID'); localStorage.setItem('sb.pending', '[]'); // left by the removed Google Sheet
+      });
+      await page.reload(); await page.waitForFunction(() => !document.querySelector('main').inert);
       assert.equal(await workWords(page), 'necessary');
-      assert.match(await text(page, '#save-text'), /Connected to your sheet|Saved/);
       await page.click('#save');
-      assert.equal(await text(page, '#sv-where'), 'Your Google Sheet');
+      assert.equal(await text(page, '#sv-where'), 'This browser');
       await page.click('#sv-close');
+      assert.deepEqual(await page.evaluate(() => [localStorage.getItem('sb.sheet'), localStorage.getItem('sb.pending')]), [null, null], 'the old Sheet keys are cleared');
     });
 
     await check('reading comfort: font, letter spacing and text size apply live', async () => {
@@ -1104,14 +1097,9 @@ const workWords = async page => {
         const ctx = await browser.newContext({ serviceWorkers: 'block' });
         const pg = await ctx.newPage();
         pg.on('pageerror', e => errors.push(`${ver}: ${e.message}`));
-        const appended = [];
-        await pg.exposeFunction('__append', v => appended.push(v));
-        await pg.addInitScript(([d, withSheet]) => {
-          for (const [k, v] of Object.entries(d)) localStorage.setItem(k, typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v));
-          // 0.1 wrote plain (unquoted) rows; the sheet holds everything except the row still waiting to be sent
-          const rows = { Practice: [['2026-12-20 9:00:00', 'necessary', 'neccesary', 'Wrong', 'Double letters', 'practice'], ['2026-12-21 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'practice']] };
-          if (withSheet) window.claude = { use: async n => n === 'mcp' ? { callTool: async (s, tool, input) => { if (tool === 'append_values') { window.__append(input.values); return { payload: {} }; } const tab = input.range.split('!')[0]; return { payload: rows[tab] ? { range: input.range, values: rows[tab] } : { range: input.range } }; } } : null };
-        }, [data, ver === '0.1']);
+        await pg.addInitScript(d => {
+          for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v));
+        }, data);
         await pg.goto(url);
         await pg.waitForFunction(() => !document.querySelector('main').inert);
         assert.equal(await pg.$eval('#intro', d => d.open), false, `${ver}: existing users skip the introduction`);
@@ -1121,12 +1109,10 @@ const workWords = async page => {
         await pg.click('#tab-progress');
         assert.match(await text(pg, '#g-nums'), new RegExp(`^${data['sb.log'].length}answers`), `${ver}: answers counted`);
         if (ver === '0.1') {
-          await pg.waitForFunction(() => document.getElementById('status').textContent.length > 0);
-          assert.ok(appended.some(v => v[0][1] === 'separate'), '0.1: unsent rows still reach the sheet');
           await pg.click('#gear');
           assert.equal(await pg.inputValue('#o-rate'), '1.15', '0.1: speed kept');
-          assert.equal(await pg.inputValue('#o-sheet'), 'OLD_SHEET_ID');
           await pg.click('#o-done');
+          assert.deepEqual(await pg.evaluate(() => [localStorage.getItem('sb.sheet'), localStorage.getItem('sb.pending')]), [null, null], '0.1: the old Sheet keys are cleared');
         }
         if (ver === '0.2') {
           await pg.click('#gear');
@@ -1143,29 +1129,23 @@ const workWords = async page => {
     });
 
     // 1.3: answers carry round fields (r, rn, d, sl, sc, from) that must survive every way history travels.
-    const freshPage = async (store = {}, sheetRows = null) => {
+    const freshPage = async (store = {}) => {
       const ctx = await browser.newContext({ serviceWorkers: 'block' });
       const pg = await ctx.newPage();
       pg.on('pageerror', e => errors.push(`fields: ${e.message}`));
       await pg.addInitScript(([d, rows]) => {
         localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 }));
         for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v));
-        window.__appended = []; window.__spoken = [];
+        window.__spoken = [];
         if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text);
-        if (rows) window.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, input) => {
-          if (tool === 'append_values') { window.__appended.push(...input.values); return { payload: {} }; }
-          const tab = input.range.split('!')[0];
-          return { payload: rows[tab] ? { range: input.range, values: rows[tab] } : { range: input.range } };
-        } } : null };
-      }, [store, sheetRows]);
+      }, [store]);
       await pg.goto(url);
       await pg.waitForFunction(() => !document.querySelector('main').inert);
       return { ctx, pg };
     };
 
-    await check('history fields: a round writes r on every answer and rn on its first, to the log and the Sheet', async () => {
-      const { ctx, pg } = await freshPage({ 'sb.sheet': 'FIELDS_SHEET' }, { Practice: [], Lookups: [] });
-      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
+    await check('history fields: a round writes r on every answer and rn on its first', async () => {
+      const { ctx, pg } = await freshPage();
       const saved = () => pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log') || '[]'));
       const heard = () => pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
       await pg.evaluate(() => startRound()); // built by buildRound: has rn
@@ -1184,66 +1164,6 @@ const workWords = async page => {
       assert.equal(a.rn, rows.size, 'rn on the first answer');
       assert.equal(b.rn, undefined, 'rn only once');
       assert.ok(Number.isFinite(rows.list.r) && rows.list.r !== a.r && rows.list.rn === undefined, 'a list round has its own r and no rn');
-      await pg.waitForFunction(() => window.__appended.length >= 3);
-      const sent = await pg.evaluate(() => window.__appended.filter(r => r.length === 8));
-      assert.equal(sent[0][5], `practice, round of ${rows.size}`, 'source column says the round size');
-      assert.equal(sent[0][6], `'${a.r}`, 'round start written as text, so Sheets keeps every digit');
-      assert.equal(sent[0][7], '', 'no sprint clock');
-      await ctx.close();
-    });
-
-    await check('history fields: a sheet trimmed to columns A–F still reads, and gets six-column rows', async () => {
-      const ctx = await browser.newContext({ serviceWorkers: 'block' });
-      const pg = await ctx.newPage();
-      pg.on('pageerror', e => errors.push(`trimmed: ${e.message}`));
-      await pg.addInitScript(() => {
-        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.sheet', JSON.stringify('TRIMMED'));
-        window.__appended = [];
-        window.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, input) => {
-          if (tool === 'append_values') { window.__appended.push(...input.values); return { payload: {} }; }
-          if (/!A2:H$/.test(input.range)) throw { code: 'tool_error', message: 'Range (Practice!A2:H) exceeds grid limits. Max rows: 1000, max columns: 6' };
-          const rows = { Practice: [['2026-12-20 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'practice']] }[input.range.split('!')[0]];
-          return { payload: rows ? { range: input.range, values: rows } : { range: input.range } };
-        } } : null };
-      });
-      await pg.goto(url);
-      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
-      await pg.evaluate(() => startRound(['necessary']));
-      await pg.fill('#p-in', 'necessary'); await pg.click('#p-check');
-      await pg.waitForFunction(() => window.__appended.length >= 1);
-      assert.equal(await pg.evaluate(() => window.__appended[0].length), 6);
-      await ctx.close();
-    });
-
-    await check('history fields: a brief Sheet error keeps all eight columns, and a reload keeps local round fields', async () => {
-      const ctx = await browser.newContext({ serviceWorkers: 'block' });
-      const pg = await ctx.newPage();
-      pg.on('pageerror', e => errors.push(`transient: ${e.message}`));
-      const r = 1798200000123;
-      await pg.addInitScript(r => {
-        localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.sheet', JSON.stringify('FULL'));
-        // on this device: a 1.3 answer with its round; the sheet holds the same answer without G and H
-        localStorage.setItem('sb.log', JSON.stringify([{ t: r + 4567, w: 'rhythm', typed: 'rhythm', ok: true, type: '', hints: 0, r }]));
-        window.__appended = []; window.__failed = 0;
-        window.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, input) => {
-          if (tool === 'append_values') { window.__appended.push(...input.values); return { payload: {} }; }
-          if (/^Practice/.test(input.range) && !window.__failed++) throw { code: 'timeout' }; // once
-          const d = new Date(r + 4567), p = n => String(n).padStart(2, '0');
-          const rows = { Practice: [[`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`, 'rhythm', 'rhythm', 'Correct', '', 'practice']] }[input.range.split('!')[0]];
-          return { payload: rows ? { range: input.range, values: rows } : { range: input.range } };
-        } } : null };
-      }, r);
-      await pg.goto(url);
-      await pg.waitForFunction(() => window.__failed >= 1);
-      await pg.evaluate(() => startRound(['necessary']));
-      await pg.fill('#p-in', 'necessary'); await pg.click('#p-check');
-      await pg.waitForFunction(() => window.__appended.length >= 1);
-      assert.equal(await pg.evaluate(() => window.__appended[0].length), 8, 'no fallback on a timeout');
-      // Reload from the sheet (now working): the local round field survives.
-      await pg.click('#gear'); await pg.click('#o-save'); await pg.click('#o-done');
-      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
-      const kept = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).find(x => x.w === 'rhythm'));
-      assert.equal(kept.r, r);
       await ctx.close();
     });
 
@@ -1268,36 +1188,6 @@ const workWords = async page => {
       await ctx.close();
     });
 
-    await check('history fields: the Sheet reads the source, round and sprint clock back', async () => {
-      const T = (h, m) => new Date(2026, 11, 20, h, m).getTime(); // the stamps below, as times
-      const sheet = { Practice: [
-        ['2026-12-20 9:00:00', 'rhythm', 'rhythm', 'Correct', '', 'daily #12, 1 hint', `'${T(9, 0) - 10000}`, ''],
-        ['2026-12-20 9:01:00', 'receive', 'receive', 'Correct', '', 'sprint 2 min', `'${T(9, 1) - 5000}`, "'4300"],
-        ['2026-12-20 9:02:00', 'necessary', 'necessary', 'Correct', '', 'reminder', '', ''],
-        ['2026-12-20 9:03:00', 'separate', 'seperate', 'Wrong', 'Vowel sounds', 'practice, round of 20, 2 hints', `'${T(9, 3) - 1000}`, ''],
-        ['2026-12-20 9:04:00', 'library', 'library', 'Correct', '', 'practice'],
-        ['2026-12-20 9:05:00', 'calendar', 'calendar', 'Correct', '', 'sprint 60s', String(T(9, 5) - 2000), 5100],
-        ['2026-12-20 9:06:00', 'library', 'library', 'Correct', '', 'practice', '5', '7'], // a 1.2 user's own numbers in G and H
-      ], Lookups: [] };
-      const { ctx, pg } = await freshPage({ 'sb.sheet': 'READ_SHEET' }, sheet);
-      await pg.waitForFunction(() => document.getElementById('status').textContent.includes('Connected'));
-      const got = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).map(({ t, w, from, r, rn, d, sl, sc, hints }) => ({ t, w, from, r, rn, d, sl, sc, hints })));
-      const by = Object.fromEntries(got.filter(r => r.t !== T(9, 6)).map(r => [r.w, r]));
-      const own = got.find(r => r.t === T(9, 6));
-      assert.deepEqual([own.r, own.sc], [undefined, undefined], 'numbers that are not times near the answer are ignored');
-      assert.deepEqual([by.rhythm.from, by.rhythm.d, by.rhythm.r, by.rhythm.hints], ['daily', 12, T(9, 0) - 10000, 1]);
-      assert.deepEqual([by.receive.from, by.receive.sl, by.receive.sc], ['sprint', 120, 4300]);
-      assert.equal(by.necessary.from, 'reminder', 'reminder answers keep their source after a Sheet reload');
-      assert.deepEqual([by.separate.from, by.separate.rn, by.separate.hints, by.separate.r], [undefined, 20, 2, T(9, 3) - 1000]);
-      assert.deepEqual([by.library.from, by.library.r], [undefined, undefined], 'a six-column row from an older sheet still reads');
-      assert.deepEqual([by.calendar.r, by.calendar.sc, by.calendar.sl], [T(9, 5) - 2000, 5100, 60], 'G and H read as plain digits or numbers too');
-      // Sprint answers and the row that ends a Sprint never count towards learning.
-      const counts = await pg.evaluate(() => ({ all: JSON.parse(localStorage.getItem('sb.log')).length, learning: learningLog().length, receive: stats().receive, calendar: stats().calendar }));
-      assert.deepEqual([counts.all, counts.learning, counts.receive, counts.calendar], [7, 5, undefined, undefined]);
-      await ctx.close();
-    });
-
-    // 1.3 levels: rings (boxes), the 20-hour rule for rows with r, known words coming back.
     const oldBoxes = rows => { // 0.11.11's stats(), to prove old history replays to the same boxes
       const s = {};
       for (const r of [...rows].sort((x, y) => x.t - y.t)) {

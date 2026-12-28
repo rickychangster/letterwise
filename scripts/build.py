@@ -3,12 +3,10 @@
 
 Usage:
     python3 scripts/build.py                          # public build
-    python3 scripts/build.py --sheet-id ID            # personal build with your Google Sheet as the default
     python3 scripts/build.py --support-url URL        # show a "Support Letterwise" link on the web (https only)
     python3 scripts/build.py --out path/index.html    # write somewhere else (licenses.html goes next to it)
 
-Options can also come from environment variables: LETTERWISE_SHEET_ID,
-LETTERWISE_SUPPORT_URL, LETTERWISE_SITE_URL.
+Options can also come from environment variables: LETTERWISE_SUPPORT_URL, LETTERWISE_SITE_URL.
 """
 import argparse
 import html
@@ -36,7 +34,6 @@ def licenses_page():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sheet-id", default=os.environ.get("LETTERWISE_SHEET_ID", ""), help="Google Sheet ID to use by default")
     ap.add_argument("--support-url", default=os.environ.get("LETTERWISE_SUPPORT_URL", ""), help="https link for the web-only Support Letterwise button")
     ap.add_argument("--site-url", default=os.environ.get("LETTERWISE_SITE_URL", DEFAULT_SITE), help="where privacy.html and friends are published")
     ap.add_argument("--out", default=str(ROOT / "index.html"), help="output file")
@@ -56,7 +53,6 @@ def main():
         "__MATURE__": load("mature-words.json"),
         "__UK__": load("uk-spellings.json"),
         "__ENDINGS__": load("endings.json"),
-        "__SHEET_ID__": json.dumps(args.sheet_id),
         "__VERSION__": json.dumps(version),
         "__SUPPORT_URL__": json.dumps(args.support_url),
         "__SITE_URL__": json.dumps(args.site_url),

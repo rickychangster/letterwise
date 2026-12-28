@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Removed
+- **The Google Sheet.** The Claude version could save to a Google Sheet through your Google Sheets connector. Nobody used it, it was less private than keeping your history on your device, and a backup file does the same job, so it's gone: the Settings field, the saving status for it, and the build option. History already saved in the browser stays; rows already in a sheet stay in the sheet. Letterwise clears the old sheet settings once.
+
 ## [0.13.1] - 2026-12-27
 
 ### Added

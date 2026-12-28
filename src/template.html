@@ -627,10 +627,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
   <h2 id="sv-title" tabindex="-1" autofocus>Where your results go</h2>
   <div class="stat"><span>Saving to</span><b id="sv-where" style="font-size:1.1rem"></b></div>
   <div class="stat"><span>Last saved</span><b id="sv-last" style="font-size:1.1rem"></b></div>
-  <div class="stat"><span>Waiting to be saved</span><b id="sv-pending" style="font-size:1.1rem"></b></div>
   <p class="row" style="margin-top:14px"><span class="dot" id="dot" hidden></span><span id="status">Starting…</span></p>
-  <p class="msg"><a id="sv-link" href="#" target="_blank" rel="noopener" hidden>Open your Google Sheet</a></p>
-  <div class="row end"><button class="quiet" id="sv-retry">Retry now</button><button class="primary" id="sv-close">Close</button></div>
+  <div class="row end"><button class="primary" id="sv-close">Close</button></div>
 </div></dialog>
 
 <!-- settings -->
@@ -666,11 +664,6 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
     <label class="check"><input type="checkbox" id="o-remind"> Remind me to practice every day</label>
     <label>Time<input type="time" id="o-remindtime" value="19:00"></label>
     <p class="msg" id="o-remindmsg" aria-live="polite"></p>
-    </div>
-    <div id="o-sheetbox" class="opts">
-    <h3>Google Sheet</h3>
-    <label>Sheet ID or link<input id="o-sheet" spellcheck="false"></label>
-    <div class="row"><button class="quiet" id="o-save">Save and reload data</button></div>
     </div>
     <div id="o-installbox" class="opts" hidden>
     <h3>Install on your phone</h3>
@@ -738,8 +731,6 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
 const WORDS = __WORDS__;
 const HINTS = __HINTS__;
 const HOMO = {}; for (const set of __HOMO__) { const ps = set.map(s => { const i = s.indexOf(':'); return [s.slice(0, i), s.slice(i + 1)]; }); for (const [w] of ps) HOMO[w] = ps; }
-const DEFAULT_SHEET = __SHEET_ID__; // set at build time; empty in the public build
-const GS = "Google Sheets";
 const DAY = 864e5, BOX = [0, DAY, 3*DAY, 7*DAY, 21*DAY, 60*DAY];
 
 const $ = id => document.getElementById(id);
@@ -764,7 +755,8 @@ const can = (name, fn) => !!PLATFORM && PLATFORM[name] != null && (!fn || typeof
 async function safe(fn, fallback){ try { const r = await fn(); return r === undefined ? fallback : r; } catch (e) { console.warn('Letterwise platform:', e); return fallback; } }
 
 /* ---------- storage: in memory, saved to the adapter or localStorage ---------- */
-const KEYS = ['sheet', 'log', 'lookups', 'pending', 'opts', 'lastSave'];
+const KEYS = ['log', 'lookups', 'opts', 'lastSave'];
+const OLD_KEYS = ['sheet', 'pending']; // the Google Sheet, removed in 0.14: cleared once at start-up
 const mem = new Map();
 const local = {
   get(k){ try { return localStorage.getItem(k); } catch { return null; } },
@@ -822,13 +814,6 @@ async function loadStore(){
 }
 const pad = n => String(n).padStart(2,'0');
 const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-const parseStamp = s => {
-  const m = String(s).match(/(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
-  if (m) return new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0)).getTime();
-  const t = Date.parse(s); return isNaN(t) ? 0 : t;
-};
-const txt = s => "'" + String(s ?? '');
-const unq = s => String(s ?? '').replace(/^'/, '');
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const norm = s => String(s).trim().toLowerCase();
@@ -844,11 +829,8 @@ const ICON = {
 
 /* ---------- state ---------- */
 const DEFAULT_OPTS = {voice:'device', voiceId:'', rate:1, followSystem:true, cloud:true, font:'standard', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0, hardOff:false};
-let sheetId = DEFAULT_SHEET;
 let log = [];      // {t,w,typed,ok,type,hints, from?, r?, rn?, d?, sl?, sc?}
 let lookups = [];  // {t,w,ok,mode}
-let pending = [];  // {tab,row,t}
-let mcp = null, sheetOK = false, sheetCols = 8; // 6 for a sheet trimmed to columns A–F
 let opts = {...DEFAULT_OPTS};
 const saveOpts = () => store.set('opts', opts);
 let session = null;
@@ -856,14 +838,12 @@ let session = null;
 let logGen = 0;
 const bumpLog = () => { logGen++; };
 const memo = f => { let key = '', val; return () => { const k = `${logGen}|${log.length}`; if (k !== key) { key = k; val = f(); } return val; }; };
-const save = {mode:'local', err:false, last:0};
+const save = {last:0};
 const arr = v => Array.isArray(v) ? v : [];
 function loadState(){
-  sheetId = String(store.get('sheet', DEFAULT_SHEET) || '');
   log = arr(store.get('log', [])).filter(r => r && typeof r.w === 'string');
   bumpLog();
   lookups = arr(store.get('lookups', [])).filter(r => r && typeof r.w === 'string');
-  pending = arr(store.get('pending', []));
   const o = store.get('opts', {});
   opts = Object.assign({...DEFAULT_OPTS}, o && typeof o === 'object' ? o : {});
   if (typeof opts.voiceId !== 'string') opts.voiceId = '';
@@ -915,25 +895,17 @@ function beep(ok, {step = 0, buzz = true} = {}){
 }
 
 /* ---------- save indicator ---------- */
-function setStatus(kind, text){ $('status').textContent = text; save.err = kind === 'bad' && save.mode === 'sheet'; renderSave(); }
+function setStatus(kind, text){ $('status').textContent = text; renderSave(); }
 function renderSave(){
-  const p = pending.length; let icon, text, bad = false;
+  let icon, text, bad = false;
   if (writeFailed) { icon = ICON.warn; text = 'Not saved on this device'; bad = true; }
-  else if (save.mode === 'sheet') {
-    if (save.err) { icon = ICON.warn; text = p ? `${p} not saved yet` : 'Sheet problem'; bad = true; }
-    else if (p) { icon = ICON.cloud; text = 'Saving…'; }
-    else { icon = ICON.cloud; text = save.last ? `Saved ${ago(save.last)}` : 'Connected to your sheet'; }
-  } else { icon = ICON.device; text = save.last ? `Saved on this device ${ago(save.last)}` : 'Saves on this device'; }
+  else { icon = ICON.device; text = save.last ? `Saved on this device ${ago(save.last)}` : 'Saves on this device'; }
   $('save').classList.toggle('bad', bad);
   $('save-ico').innerHTML = icon; $('save-text').textContent = text;
   $('save').setAttribute('aria-label', `${text}. Show saving details`);
-  $('sv-where').textContent = save.mode === 'sheet' ? 'Your Google Sheet' : PLATFORM ? 'This device' : 'This browser';
+  $('sv-where').textContent = PLATFORM ? 'This device' : 'This browser';
   $('sv-last').textContent = save.last ? ago(save.last) : 'Not yet';
-  $('sv-pending').textContent = save.mode !== 'sheet' ? (p ? `${plural(p, 'row')}, sent when your sheet connects` : 'Nothing') : p ? plural(p, 'row') : 'Nothing';
-  $('sv-link').href = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`;
-  $('sv-link').hidden = !sheetId || save.mode !== 'sheet';
-  $('sv-retry').hidden = save.mode !== 'sheet';
-  $('in-save').textContent = save.mode === 'sheet' ? 'Your results are saved to your Google Sheet.' : `Your results are saved ${where()}.`;
+  $('in-save').textContent = `Your results are saved ${where()}.`;
 }
 function markSaved(){ save.last = Date.now(); store.set('lastSave', save.last); renderSave(); }
 
@@ -1110,8 +1082,8 @@ const partsText = w => { const p = wordParts(w); return p.length > 1 ? p.join(' 
 // sl (Sprint length: 60, 120, or 0 for no timer), sc (Sprint clock in ms), and from (where the answer came from).
 const FROMS = ['reminder', 'daily', 'sprint', 'added'];
 const posInt = v => Number.isInteger(v) && v > 0;
-// r must be a time from the day before the answer up to the answer itself (a number someone typed into the
-// Sheet's column G isn't one), and sc a clock under a day, on Sprint answers only.
+// r must be a time from the day before the answer up to the answer itself (a backup edited by hand may hold
+// anything), and sc a clock under a day, on Sprint answers only.
 function rowExtras(r){
   const x = {};
   if (FROMS.includes(r.from)) x.from = r.from;
@@ -1121,32 +1093,6 @@ function rowExtras(r){
   if ([0, 60, 120].includes(r.sl)) x.sl = r.sl;
   if (x.from === 'sprint' && Number.isFinite(r.sc) && r.sc >= 0 && r.sc < DAY) x.sc = r.sc; // Sprint answers only
   return x;
-}
-// The Sheet's Practice row: time, word, typed, result, mistake, source (F), round start (G), sprint clock (H).
-// G and H are written as text, so Sheets doesn't round a 13-digit time to 1.79828E+12.
-const SL_TEXT = {60: '60s', 120: '120s', 0: 'no timer'};
-function sourceText(r){
-  const from = r.from || 'practice';
-  const base = from === 'daily' ? `daily #${r.d ?? ''}`.trim() : from === 'sprint' ? `sprint ${SL_TEXT[r.sl] ?? ''}`.trim() : from;
-  const parts = [base];
-  if (r.rn) parts.push(`round of ${r.rn}`);
-  if (r.hints) parts.push(plural(r.hints, 'hint'));
-  return parts.join(', ');
-}
-function practiceRow(r){
-  return [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.ok ? 'Correct' : 'Wrong', r.type, sourceText(r), r.r == null ? '' : txt(r.r), r.sc == null ? '' : txt(r.sc)];
-}
-// Reads column F back: "reminder", "daily #12, 2 hints", "sprint 120s", "practice, round of 20".
-function parseSource(src, g, h, t){
-  const s = String(src ?? '').trim().toLowerCase(), x = {};
-  const m = s.match(/^(practice|reminder|daily|sprint|added)\b/);
-  if (m && m[1] !== 'practice') x.from = m[1];
-  const d = s.match(/^daily #(\d+)/); if (d) x.d = +d[1];
-  const sl = s.match(/^sprint (60s|120s|2 min|no timer)/); if (sl) x.sl = {'60s': 60, '120s': 120, '2 min': 120, 'no timer': 0}[sl[1]]; // '2 min': 1.3 test builds
-  const rn = s.match(/round of (\d+)/); if (rn) x.rn = +rn[1];
-  const num = v => v === '' || v == null ? NaN : Number(unq(v));
-  x.r = num(g); x.sc = num(h); x.t = t;
-  const out = rowExtras(x); return out;
 }
 
 /* ---------- word stats ---------- */
@@ -1642,91 +1588,6 @@ function reminderQuiz(n = 30){
 }
 const hintBlank = w => HINTS[w] ? HINTS[w].replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'ig'), '_____') : '';
 
-/* ---------- sheets ---------- */
-function findValues(x){
-  if (!x || typeof x !== 'object') return null;
-  if (Array.isArray(x.values)) return x.values;
-  for (const k of Object.keys(x)) { const r = findValues(x[k]); if (r) return r; }
-  return null;
-}
-async function readTab(range){
-  const r = await mcp.callTool(GS, 'get_values', {spreadsheetId: sheetId, range}, {cache:false});
-  let p = r.payload;
-  if (typeof p === 'string') { try { p = JSON.parse(p); } catch {} }
-  const v = findValues(p);
-  if (v) return v;
-  if (p && typeof p === 'object' && JSON.stringify(p).includes('"range"')) return []; // empty range: Sheets omits values
-  throw {code: 'shape'};
-}
-const hintsFrom = s => +((String(s || '').match(/(\d+) hint/) || [])[1] || 0);
-async function loadSheet(){
-  if (!mcp) return;
-  if (!sheetId) { sheetOK = false; save.mode = 'local'; setStatus('', 'Add your Google Sheet ID in Settings (the gear) to save there.'); renderAll(); return; }
-  save.mode = 'sheet'; setStatus('', 'Reading your Google Sheet…');
-  try {
-    // A sheet trimmed to columns A–F can't be read (or written) past F: only then fall back to the six columns
-    // 0.11 used. Any other error (network, permission, too large) is reported as before.
-    let cols = 8;
-    const errText = e => { let j = ''; try { j = JSON.stringify(e); } catch {} return `${j} ${e?.message ?? ''} ${e?.cause?.message ?? ''}`; };
-    const pastGrid = e => /exceeds grid limits|unable to parse range/i.test(errText(e));
-    const readPractice = () => readTab('Practice!A2:H').catch(e => { if (!pastGrid(e)) throw e; return readTab('Practice!A2:F').then(v => { cols = 6; return v; }, () => { throw e; }); });
-    const [prac, look] = await Promise.all([readPractice(), readTab('Lookups!A2:C')]);
-    sheetCols = cols; // only after a read that worked
-    const seen = new Set(), once = k => !seen.has(k) && seen.add(k);
-    const fromSheet = prac.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), typed: unq(r[2]), ok: /^correct/i.test(r[3] || ''), type: String(r[4] ?? ''), hints: hintsFrom(r[5]), ...parseSource(r[5], r[6], r[7], parseStamp(unq(r[0])))})).filter(r => once(`p|${r.t}|${r.w}|${r.typed}`));
-    const lk = look.filter(r => r[1]).map(r => ({t: parseStamp(unq(r[0])), w: unq(r[1]), ok: /^yes/i.test(r[2] || ''), mode: /^quick/i.test(r[2] || '') ? 'quick' : 'learn'})).filter(r => once(`l|${r.t}|${r.w}`));
-    const pendP = pending.filter(p => p.tab === 'Practice').map(p => ({t: p.t, w: unq(p.row[1]), typed: unq(p.row[2]), ok: p.row[3] === 'Correct', type: p.row[4], hints: hintsFrom(p.row[5]), ...parseSource(p.row[5], p.row[6], p.row[7], p.t)}));
-    const pendL = pending.filter(p => p.tab === 'Lookups').map(p => ({t: p.t, w: unq(p.row[1]), ok: p.row[2] === 'Yes', mode: p.row[2] === 'Quick' ? 'quick' : 'learn'}));
-    // Keep the round fields this device already has for rows the Sheet returns without them (a sheet trimmed
-    // to A–F, or rows written before a column was added). The Sheet's stamp has whole seconds only.
-    const sec = r => `${Math.floor(r.t / 1000)}|${r.w}|${r.typed}`, mine = new Map(log.map(r => [sec(r), r]));
-    for (const r of fromSheet) { const m = mine.get(sec(r)); if (m) Object.assign(r, {...rowExtras(m), ...rowExtras(r)}); }
-    log = [...fromSheet, ...pendP]; lookups = [...lk, ...pendL]; bumpLog();
-    store.set('log', log); store.set('lookups', lookups);
-    sheetOK = true;
-    setStatus('ok', 'Connected to your Google Sheet. New results are added as you go.');
-    flush();
-  } catch (e) {
-    sheetOK = !NO_WRITE.includes(e?.code);
-    if (!sheetOK) save.mode = 'local';
-    setStatus('bad', sheetErr(e));
-    flush();
-  }
-  renderAll();
-}
-const NO_WRITE = ['server_not_connected','server_not_found','not_granted','needs_reauth','approval_required','consent_required','blocked_by_policy','not_in_manifest','tool_error','capability_disabled','capability_removed','user_changed'];
-function sheetErr(e){
-  const c = e?.code;
-  if (c === 'server_not_connected' || c === 'server_not_found') return 'Google Sheets is not connected, so results are saved in this browser.';
-  if (c === 'needs_reauth') return 'Reconnect Google Sheets in claude.ai settings. Until then, results are saved in this browser.';
-  if (c === 'not_granted' || c === 'approval_required' || c === 'consent_required') return 'Sheet access was not allowed, so results are saved in this browser.';
-  if (c === 'tool_error') return 'Could not open the sheet. Check the Sheet ID in Settings.';
-  if (c === 'shape') return 'Could not read the sheet back, so this shows the history saved in this browser. New results are still saved.';
-  if (c === 'response_too_large') return 'The sheet is too big to read back. New results are still saved.';
-  return 'The sheet is unavailable right now. Results wait in this browser and are retried every minute.';
-}
-let flushing = false;
-async function flush(){
-  if (!mcp || !sheetId || !sheetOK || flushing || !pending.length) { renderSave(); return; }
-  flushing = true; renderSave();
-  try {
-    while (pending.length) {
-      const tab = pending[0].tab, batch = pending.filter(p => p.tab === tab);
-      await mcp.callTool(GS, 'append_values', {spreadsheetId: sheetId, range: `${tab}!A1`, values: batch.map(p => tab === 'Practice' ? p.row.slice(0, sheetCols) : p.row)});
-      pending = pending.filter(p => !batch.includes(p)); store.set('pending', pending);
-    }
-    save.err = false; setStatus('ok', 'Connected to your Google Sheet. New results are added as you go.'); markSaved();
-  } catch (e) {
-    setStatus('bad', `${plural(pending.length, 'row')} not saved yet. Retrying every minute.`);
-  }
-  flushing = false;
-}
-const CAN_SHEET = !!window.claude; // only the Claude artifact runtime can reach Google Sheets
-function queue(tab, row, t){
-  if (CAN_SHEET) { pending.push({tab, row, t}); store.set('pending', pending); }
-  if (save.mode === 'local') markSaved();
-  flush();
-}
 
 /* ---------- practice ---------- */
 const cur = () => session.words[session.i];
@@ -1805,8 +1666,7 @@ function showAsk(speak, keep = ''){
 function record(w, typed, ok, type, hints, t = Date.now(), from = 'practice', extra = {}){
   const row = {t, w, typed, ok, type, hints, ...rowExtras({...extra, from})};
   log.push(row); bumpLog(); store.set('log', log);
-  queue('Practice', practiceRow(row), t);
-  if (!ok && row.from !== 'sprint') queue('Missed', [txt(stamp(new Date(t))), txt(w), txt(typed), type], t);
+  markSaved();
 }
 // A word put into the running round from its history ("Add to this round") is logged as 'added', so the round
 // can't count as a whole round of its own words.
@@ -2106,7 +1966,7 @@ function logLookup(result){
   const t = Date.now();
   current.entry = {t, w: current.w, ok: result === 'Yes', mode: result === 'Quick' ? 'quick' : 'learn'};
   lookups.push(current.entry); store.set('lookups', lookups);
-  queue('Lookups', [txt(stamp(new Date(t))), txt(current.w), result], t);
+  markSaved();
   renderRecent(); renderHome();
 }
 async function copyWord(){
@@ -2831,9 +2691,8 @@ $('tabs').addEventListener('keydown', e => {
 function syncSettings(){
   $('o-voice').closest('label').hidden = !tts;
   $('o-voice').value = opts.voice; $('o-rate').value = String(opts.rate); $('o-font').value = opts.font;
-  $('o-ls').value = String(opts.ls); lsWords(); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-family').checked = familyOn(); $('o-sheet').value = sheetId;
+  $('o-ls').value = String(opts.ls); lsWords(); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-family').checked = familyOn();
 }
-$('o-sheetbox').hidden = !CAN_SHEET;
 $('gear').onclick = () => { settleLookup(); loadVoices(); renderCloud(); $('o-sysbox').hidden = !can('textScale'); $('o-system').checked = !!opts.followSystem; syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
 
 /* ---------- native-only settings: haptics and daily reminder ---------- */
@@ -2906,7 +2765,7 @@ $('o-about').textContent = PLATFORM?.appVersion
 
 /* ---------- delete everything on this device ---------- */
 $('o-wipe').onclick = () => {
-  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}${cloudOK && (!opts.cloudAccount || !cloudAccountNow || cloudAccountNow === opts.cloudAccount) ? `, and the copy in ${cloudName()}` : ''}.${save.mode === 'sheet' ? ' Your Google Sheet is not changed.' : ''}${cloudOK ? ` Other devices signed in to the same ${cloudName()} account keep their own history, and can save it there again.` : ''} Download a backup first if you might want them.`;
+  $('o-wipetext').textContent = `This deletes your practice and look-up history and your settings ${where()}${cloudOK && (!opts.cloudAccount || !cloudAccountNow || cloudAccountNow === opts.cloudAccount) ? `, and the copy in ${cloudName()}` : ''}.${cloudOK ? ` Other devices signed in to the same ${cloudName()} account keep their own history, and can save it there again.` : ''} Download a backup first if you might want them.`;
   $('o-wipeconfirm').hidden = false; $('o-wipeno').focus();
 };
 $('o-wipeno').onclick = () => { $('o-wipeconfirm').hidden = true; $('o-wipe').focus(); };
@@ -2924,7 +2783,6 @@ $('o-wipeyes').onclick = () => {
   const cloudGone = hadCloud ? cloudDelete(true) : Promise.resolve(true); // in another account: remembered, not attempted
   const wiped = Promise.all([can('wipe') ? safe(() => PLATFORM.wipe()) : null, cloudGone]);
   cloudReadAt = Date.now();
-  if (sheetId) store.set('sheet', sheetId);
   syncRunning();
   $('p-start').hidden = false; $('p-run').hidden = true; $('p-done').hidden = true; $('l-result').hidden = true;
   applyLook(); setLookMode(opts.lookMode); syncSettings(); renderAll();
@@ -3218,11 +3076,7 @@ $('o-restore').onchange = async e => {
   try {
     const {addP, addL, upgraded} = mergeBackup(JSON.parse(await f.text()));
     store.set('log', log); store.set('lookups', lookups);
-    for (const r of addP) {
-      queue('Practice', practiceRow(r), r.t);
-      if (!r.ok && r.from !== 'sprint') queue('Missed', [txt(stamp(new Date(r.t))), txt(r.w), txt(r.typed), r.type], r.t);
-    }
-    for (const r of addL) queue('Lookups', [txt(stamp(new Date(r.t))), txt(r.w), r.ok ? 'Yes' : r.mode === 'quick' ? 'Quick' : 'No'], r.t);
+    if (addP.length || addL.length) markSaved();
     renderAll();
     cloudSave(true);
     $('o-datamsg').textContent = addP.length || addL.length ? `Restored ${plural(addP.length, 'answer')} and ${plural(addL.length, 'look-up')}.` : upgraded ? `Marked ${plural(upgraded, 'look-up')} as typed back, as in the backup.` : 'Nothing new in that backup: everything in it is already here.';
@@ -3254,11 +3108,9 @@ $('o-family').onchange = () => {
   if (!familyOn()) $('l-hidden')?.remove(); else if (current && isMature(current.w)) showHidden();
   if (!$('o-remindbox').hidden && $('o-remind').checked) saveReminder(); // the scheduled questions follow it now
 };
-$('o-save').onclick = () => { const v = $('o-sheet').value.trim().replace(/.*\/d\/([\w-]+).*/, '$1'); if (v) { sheetId = v; store.set('sheet', v); $('o-sheet').value = v; loadSheet(); } };
 $('o-intro').onclick = () => { $('settings').close(); openIntro(); };
 $('save').onclick = () => { renderSave(); $('saveDlg').showModal(); };
 $('sv-close').onclick = () => $('saveDlg').close();
-$('sv-retry').onclick = () => { sheetOK = true; flush(); };
 let introStep = 0;
 function introGo(s){
   introStep = s;
@@ -3379,8 +3231,6 @@ $('a-dl').onclick = ankiDownload; $('a-copy').onclick = ankiCopy;
 $('a-close').onclick = () => $('ankiDlg').close();
 $('o-anki').onclick = e => openAnki('both', e.currentTarget);
 $('wb-anki').onclick = e => openAnki('both', e.currentTarget);
-window.addEventListener('online', flush);
-setInterval(flush, 60000);
 setInterval(renderSave, 30000);
 
 /* ---------- status-bar strip follows the visible screen (iOS pans the page when the keyboard opens) ---------- */
@@ -3534,9 +3384,7 @@ async function capabilities(){
       } else { $('l-mic').disabled = true; micState(false, PLATFORM ? 'Voice input is not available on this device. Type the word how it sounds instead.' : 'Voice input is not available here. Type the word how it sounds instead.'); }
     }
   });
-  mcp = await use('mcp');
-  if (mcp) loadSheet();
-  else { save.mode = 'local'; setStatus('', window.claude ? 'Google Sheets is not available here, so results are saved in this browser.' : `Results are saved ${where()}.`); }
+  setStatus('', `Results are saved ${where()}.`);
 }
 
 /* ---------- actions from the shell: Siri, Shortcuts, Home Screen quick actions ---------- */
@@ -3600,7 +3448,7 @@ function runAction(a){
     const mode = a.type === 'shared' ? 'shared' : 'siri';
     if (lookups.some(l => l.t === t && l.w === word)) return; // handed over twice (the share extension and the app are separate processes)
     lookups.push({t, w: word, ok: false, mode}); store.set('lookups', lookups);
-    queue('Lookups', [txt(stamp(new Date(t))), txt(word), mode === 'shared' ? 'Shared' : 'Siri'], t);
+    markSaved();
     renderRecent(); renderHome();
     return;
   }
@@ -3632,7 +3480,7 @@ async function start(){
   }
   loadState();
   if ('speechSynthesis' in window) pickVoice();
-  if (!CAN_SHEET && pending.length) { pending = []; store.set('pending', pending); }
+  for (const k of OLD_KEYS) store.del(k); // left by the Google Sheet (removed in 0.14); deleting a missing key is harmless
   applyLook();
   setLookMode(opts.lookMode);
   showTab('practice');

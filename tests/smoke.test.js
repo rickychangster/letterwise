@@ -2398,7 +2398,8 @@ const workWords = async page => {
       assert.equal(await pick([v('English United States', 'en_US'), v('English United Kingdom', 'en_GB')]), 'English United States', 'Android Chrome writes en_US');
       assert.equal(await pick([v('Bubbles'), v('Zarvox')]), null, 'novelty voices only: none');
       assert.equal(await pick(macChrome, 'Samantha'), 'Samantha', 'the user\'s choice wins');
-      assert.equal(await pick(macChrome, 'Fred'), 'Google US English', 'a chosen novelty voice (no longer listed) is ignored');
+      assert.equal(await pick(macChrome, 'Fred'), 'Samantha', 'a chosen novelty voice (no longer listed) is ignored, and device voices only');
+      assert.equal(await pick(macChrome, 'Uninstalled voice'), 'Samantha', 'a chosen voice that is gone: device voices only');
       assert.equal(await pick(macChrome, 'Google US English', false), 'Samantha', 'a chosen network voice is skipped offline');
       await ctx.close();
     });
@@ -2414,13 +2415,21 @@ const workWords = async page => {
       await pg.click('#p-slow');
       await pg.evaluate(() => { window.__first = window.__held; });
       assert.equal(await pg.evaluate(() => window.__first?.text), 'privileged', 'part one is speaking');
+      for (const end of ['answer', 'End round']) {
+        await pg.evaluate(() => startRound(['acquaintance']));
+        await pg.evaluate(() => { window.__spoken = []; window.__held = null; });
+        await pg.click('#p-slow');
+        await pg.evaluate(() => { window.__first = window.__held; });
+        if (end === 'answer') { await pg.fill('#p-in', 'acquaintance'); await pg.press('#p-in', 'Enter'); } else await pg.click('#p-end');
+        await pg.evaluate(() => { window.__spoken = []; window.__first.onend(); });
+        await pg.waitForTimeout(50);
+        assert.ok(!(await pg.evaluate(() => window.__spoken)).includes('As in: an old acquaintance.'), `${end} ends the chain`);
+      }
+      const logLen = await pg.evaluate(() => { startRound(['privileged']); return JSON.parse(localStorage.getItem('sb.log') || '[]').length; });
       await pg.fill('#p-in', 'privilege'); await pg.press('#p-in', 'Enter');
-      await pg.evaluate(() => { window.__spoken = []; window.__first.onend(); });
-      await pg.waitForTimeout(50);
-      assert.ok(!(await pg.evaluate(() => window.__spoken)).includes('As in: a privileged few.'), 'an answer ends the chain');
       // The near word: one replay, nothing logged yet.
       assert.equal(await text(pg, '#p-fb .verdict'), "That's a different word: privilege. Listen to the ending.");
-      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log') || '[]').length), 0, 'nothing recorded on the first try');
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log') || '[]').length), logLen, 'nothing recorded on the first try');
       await pg.click('#p-hintbtn');
       assert.match(await text(pg, '#p-hintview'), /10 letters/, 'Hint still starts at its first step');
       await pg.fill('#p-in', 'privileged'); await pg.press('#p-in', 'Enter');
@@ -2453,6 +2462,30 @@ const workWords = async page => {
       await ctx.close();
     });
 
+    await check('clearer endings: a voice that fails moves to the next once; a cancel never does; online voices step aside together', async () => {
+      const { ctx, pg } = await freshPage();
+      const used = await pg.evaluate(async () => {
+        // Plain stand-ins: the real SpeechSynthesisUtterance only takes real voices.
+        window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+        const mk = (name, localService) => ({ name, lang: 'en-US', localService, voiceURI: name });
+        const vs = [mk('Microsoft David - English (United States)', true), mk('Microsoft Aria Online (Natural) - English (United States)', false), mk('Microsoft Jenny Online (Natural) - English (United States)', false)];
+        speechSynthesis.getVoices = () => vs;
+        const log = [];
+        speechSynthesis.cancel = () => {};
+        speechSynthesis.speak = u => { log.push([u.text, u.voice?.name]); setTimeout(() => u.voice?.localService === false ? u.onerror({ error: 'synthesis-failed' }) : u.onend(), 5); };
+        pickVoice();
+        await sayText('one'); await sayText('two');
+        const interrupted = [];
+        speechSynthesis.speak = u => { interrupted.push(u.voice?.name); setTimeout(() => u.onerror({ error: 'interrupted' }), 5); };
+        await sayText('three'); await sayText('four');
+        return { log, interrupted };
+      });
+      assert.deepEqual(used.log.map(x => x[1]), ['Microsoft Aria Online (Natural) - English (United States)', 'Microsoft David - English (United States)', 'Microsoft David - English (United States)'],
+        'Aria fails: the same word on David, and the next word starts on David (all online voices set aside, not Jenny)');
+      assert.deepEqual(used.interrupted, ['Microsoft David - English (United States)', 'Microsoft David - English (United States)'], 'a cancel ("interrupted") keeps the voice');
+      await ctx.close();
+    });
+
     await check('clearer endings: the Hard to hear? link opens steps for this device and can be turned off', async () => {
       const { ctx, pg } = await freshPage();
       await pg.evaluate(() => startRound(['necessary']));
@@ -2466,6 +2499,26 @@ const workWords = async page => {
       await pg.click('#p-hard'); await pg.click('#hard-off');
       assert.equal(await visible(pg, '#p-hard'), false, 'Don\'t show again hides it');
       assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts')).hardOff), true, 'and is saved');
+      await ctx.close();
+    });
+
+    await check('keyboard up on a phone: compact practice, Hear and Check above the keyboard, header back after', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true });
+      const pg = await ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.evaluate(() => startRound(['necessary']));
+      await pg.focus('#p-in');
+      await pg.setViewportSize({ width: 393, height: 470 }); // the keyboard takes the bottom (the page shrinks, as in the apps)
+      await pg.waitForFunction(() => document.documentElement.classList.contains('kb'));
+      assert.equal(await pg.isVisible('header'), false, 'no header while typing');
+      const inView = id => pg.evaluate(id => { const r = document.getElementById(id).getBoundingClientRect(), h = visualViewport.height; return r.top >= 0 && r.bottom <= h; }, id);
+      for (const id of ['p-count', 'p-say', 'p-slow', 'p-in', 'p-check']) assert.ok(await inView(id), `${id} is above the keyboard`);
+      await pg.$eval('#p-in', e => e.blur());
+      await pg.setViewportSize({ width: 393, height: 852 });
+      await pg.waitForFunction(() => !document.documentElement.classList.contains('kb'));
+      assert.equal(await pg.isVisible('header'), true, 'the header is back');
       await ctx.close();
     });
 

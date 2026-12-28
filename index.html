@@ -326,6 +326,17 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 @media(max-width:480px){#save-text{display:none}#p-go{flex:1 1 100%;min-height:52px}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #tabs{display:none}}
 @media(max-width:700px){button,input{scroll-margin-bottom:96px}.speak{width:84px;height:84px}}
+/* Keyboard up (html.kb, set from the visible height): everything you need fits above it and nothing scrolls away.
+   No header (the title and Settings come back with the keyboard's going), tighter spacing, a smaller Hear button. */
+html.kb header{display:none}
+html.kb main.wrap{padding-top:calc(env(safe-area-inset-top,0px) + 8px);padding-bottom:8px}
+html.kb .card{padding-top:12px;padding-bottom:12px}
+html.kb .dotsrow{margin-bottom:6px}
+html.kb .speak{width:56px;height:56px}
+html.kb .speak svg{width:26px;height:26px}
+html.kb #p-tools{margin-top:6px!important}
+html.kb #p-hard{display:none}
+html.kb #p-ctx:empty,html.kb #p-hintview:empty{display:none}
 @media(max-width:600px){table{font-size:.82rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -1400,13 +1411,16 @@ $('p-daily').addEventListener('click', async e => {
 
 /* ---------- voice ---------- */
 let tts = null, voice = null;
-// Voices that failed for real this session (network, synthesis): skipped by pickVoice.
+// Voices that failed for real this session (network, synthesis): skipped by pickVoice. When an online voice fails,
+// they all may (a firewall, a dropped connection that still says online): networkVoicesDown sets them all aside until
+// the browser's next "online" event.
 const failedVoices = new Set();
+let networkVoicesDown = false;
 // Novelty and Eloquence voices (and the old robotic Mac ones), never picked on their own.
 const NOVELTY_VOICE = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Junior|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Deranged|Hysterical|Pipe Organ|Fred|Ralph|Kathy)\b/i;
 // Lower is better; 99 never. Local Premium, then local Enhanced/Natural, then (online only) network natural voices
 // (Edge's Online voices, Google US English), then Samantha/Alex, then other local US voices, then other local English.
-function voiceRank(v, online = navigator.onLine){
+function voiceRank(v, online = navigator.onLine && !networkVoicesDown){
   const lang = String(v.lang || ''), tag = `${v.name} ${v.voiceURI}`, local = v.localService !== false;
   if (!/^en([-_]|$)/i.test(lang) || NOVELTY_VOICE.test(String(v.name))) return 99;
   if (!local && !online) return 99;
@@ -1420,10 +1434,12 @@ function voiceRank(v, online = navigator.onLine){
 // The voice to use from a list: the user's choice (unless it's a network voice and we're offline), else the best ranked.
 // A chosen device voice that fails falls back to device voices only, so the word still never leaves the device.
 // A chosen novelty voice (no longer listed in Settings) is ignored.
-function pickVoiceFrom(vs, chosenId = opts.voiceId, online = navigator.onLine){
-  const ok = vs.filter(v => !failedVoices.has(v.voiceURI)), mine = chosenId && vs.find(v => v.voiceURI === chosenId && !NOVELTY_VOICE.test(String(v.name)));
+function pickVoiceFrom(vs, chosenId = opts.voiceId, online = navigator.onLine && !networkVoicesDown){
+  const ok = vs.filter(v => !failedVoices.has(v.voiceURI)), raw = chosenId ? vs.find(v => v.voiceURI === chosenId) : null;
+  const mine = raw && !NOVELTY_VOICE.test(String(raw.name)) ? raw : null;
   const chosen = mine && ok.includes(mine) && (mine.localService !== false || online) ? mine : null;
-  const pool = mine && mine.localService !== false ? ok.filter(v => v.localService !== false) : ok;
+  // Someone who chose a device voice (even one now missing, or a novelty voice no longer listed) never gets an online one.
+  const pool = chosenId && raw?.localService !== false ? ok.filter(v => v.localService !== false) : ok;
   return chosen || pool.map(v => [voiceRank(v, online), v]).filter(x => x[0] < 99).sort((x, y) => x[0] - y[0])[0]?.[1] || null;
 }
 function pickVoice(){
@@ -1431,7 +1447,8 @@ function pickVoice(){
 }
 if ('speechSynthesis' in window) {
   pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { pickVoice(); if ($('settings').open && !can('voices')) loadVoices(); });
-  for (const ev of ['online', 'offline']) addEventListener(ev, pickVoice); // network voices only while online
+  addEventListener('online', () => { networkVoicesDown = false; for (const v of speechSynthesis.getVoices()) if (v.localService === false) failedVoices.delete(v.voiceURI); pickVoice(); });
+  addEventListener('offline', pickVoice); // network voices only while online
 }
 
 // English voices to choose from: the shell's (iPhone voices, with their quality) or the browser's.
@@ -1532,7 +1549,8 @@ function browserSay(text, rate, seq = speechSeq, retried = false){
         // audio device or a missing tap ("audio-busy", "not-allowed").
         u.onerror = e => {
           const real = ['network', 'synthesis-failed', 'synthesis-unavailable', 'voice-unavailable', 'audio-hardware'].includes(e?.error);
-          if (real && !retried && seq === speechSeq && used) { failedVoices.add(used.voiceURI); pickVoice(); clearTimeout(guard); off(); res(browserSay(text, rate, seq, true)); }
+          if (real && used) { failedVoices.add(used.voiceURI); if (used.localService === false) networkVoicesDown = true; pickVoice(); }
+          if (real && !retried && seq === speechSeq && used) { clearTimeout(guard); off(); res(browserSay(text, rate, seq, true)); }
           else done();
         };
         on(); speechSynthesis.speak(u);
@@ -3308,6 +3326,26 @@ if (window.visualViewport) {
   const pin = () => { $('statusbar').style.transform = `translateY(${Math.max(0, visualViewport.offsetTop)}px)`; };
   visualViewport.addEventListener('scroll', pin); visualViewport.addEventListener('resize', pin); pin();
 }
+
+/* ---------- keyboard up: the compact layout (html.kb) ---------- */
+// An answer box is focused and the visible height is well below the height seen with nothing being typed. That works
+// whether the page shrinks for the keyboard (Android, the iPhone app) or the keyboard covers it (mobile Safari).
+let fullHeight = 0;
+function keyboardCheck(){
+  const h = window.visualViewport ? visualViewport.height : innerHeight, el = document.activeElement;
+  const typing = !!el?.matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea,select');
+  if (!typing || h > fullHeight) fullHeight = h;
+  const up = typing && h < fullHeight - 120;
+  if (up === document.documentElement.classList.contains('kb')) return;
+  document.documentElement.classList.toggle('kb', up);
+  // The card you're typing in starts at the top of what's visible, not pushed above it.
+  if (up) { const card = el.closest('.card, dialog'); if (card && !card.matches('dialog')) scrollTo({top: Math.max(0, card.getBoundingClientRect().top + scrollY - 8 - (visualViewport?.offsetTop || 0))}); }
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', keyboardCheck);
+addEventListener('resize', keyboardCheck);
+addEventListener('focusin', () => setTimeout(keyboardCheck, 50));
+addEventListener('focusout', () => setTimeout(keyboardCheck, 50));
+addEventListener('orientationchange', () => { fullHeight = 0; setTimeout(keyboardCheck, 300); });
 
 ['p-sword', 'l-word', 'wd-word'].forEach(id => wordRO.observe($(id)));
 

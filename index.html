@@ -657,7 +657,7 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
 </div></dialog>
 
 <p id="undo-say" class="vh" role="status" aria-live="polite"></p>
-<div id="undobar" hidden data-keepundo><span id="undo-msg"></span><button class="quiet" id="undo-more" data-keepundo hidden>Remove answers too</button><button class="quiet" id="undo-btn" data-keepundo>Undo</button></div>
+<div id="undobar" hidden data-keepundo><span id="undo-msg" tabindex="-1"></span><button class="quiet" id="undo-more" data-keepundo hidden>Remove answers too</button><button class="quiet" id="undo-btn" data-keepundo>Undo</button></div>
 <!-- save details -->
 <dialog id="saveDlg" aria-labelledby="sv-title"><div class="dlg">
   <h2 id="sv-title" tabindex="-1" autofocus>Where your results go</h2>
@@ -729,7 +729,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
     <p class="msg" id="o-supportmsg" aria-live="polite"></p>
     </div>
     <h3>Help</h3>
-    <div class="row"><button class="quiet" id="o-intro">Show the introduction again</button></div>
+    <div class="row"><a class="btnlink quiet" id="o-feedback" href="mailto:letterwise@rickychang.com" aria-describedby="o-feedbackhelp">Send feedback</a><button class="quiet" id="o-intro">Show the introduction again</button></div>
+    <p class="msg" id="o-feedbackhelp">Opens an email to the developer with the app version and the kind of device filled in, and none of your words or history. Nothing is sent until you send it.</p>
     <h3>About</h3>
     <p class="msg" id="o-about"></p>
     <p class="row" id="o-links"><a data-page="support.html" href="support.html" target="_blank" rel="noopener">Help and contact</a> <a data-page="privacy.html" href="privacy.html" target="_blank" rel="noopener">Privacy</a> <a data-page="licenses.html" href="licenses.html" target="_blank" rel="noopener">Open-source licenses</a></p>
@@ -932,7 +933,7 @@ function removeHistory({words = null, from = 0, scope = 'lookups', extend = fals
 }
 let undoMore = null; // the word "Remove answers too" acts on (a look-up just removed, with practice answers left)
 function showUndo(text, refused = false, more = null){
-  undoMore = more; $('undo-more').hidden = !more; $('undobar').classList.toggle('two', !!more);
+  undoMore = more; $('undo-more').hidden = !more; if (more) $('undo-more').textContent = `Remove ${more}'s answers too`; $('undobar').classList.toggle('two', !!more);
   $('undo-msg').textContent = text; $('undo-say').textContent = ''; setTimeout(() => { $('undo-say').textContent = text; }, 50); $('undobar').hidden = false; document.documentElement.classList.add('undo');
   $('undo-btn').hidden = !pendingUndo; // a refusal keeps an earlier batch's Undo
   $('undo-btn').textContent = pendingUndo && pendingUndo.n > 1 ? `Undo ${pendingUndo.n} removals` : 'Undo';
@@ -941,9 +942,10 @@ function showUndo(text, refused = false, more = null){
 // "Remove answers too": the word's practice answers join the same Undo (not while it's in a running Daily five).
 function undoMoreClick(){
   const w = undoMore; if (!w) return;
-  if (session && session.kind === 'daily' && session.phase !== 'done' && session.words.some(x => wordHash(x) === wordHash(w))) return showUndo(`Finish today's Daily five first to remove ${w}'s answers.`);
+  const refuse = t => { showUndo(t, !pendingUndo); ($('undo-btn').hidden ? $('undo-msg') : $('undo-btn')).focus(); };
+  if (session && session.kind === 'daily' && session.phase !== 'done' && session.words.some(x => wordHash(x) === wordHash(w))) return refuse(`Finish today's Daily five first to remove ${w}'s answers.`);
   const res = removeHistory({words: [w], scope: 'all', extend: true});
-  if (res.refused) return showUndo(`Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`, true);
+  if (res.refused) return refuse(`Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`);
   showUndo(`Removed ${w} and its ${plural(res.p, 'practice answer')}.`);
   $('undo-btn').focus();
 }
@@ -958,6 +960,12 @@ function undoRemoval(){
   const P = applyRemovals(u.p.filter(r => !haveP.has(pKey(r))), removed, 'p'), L = applyRemovals(u.l.filter(r => !haveL.has(lKey(r))), removed, 'l');
   if (P.length) { log.push(...P); log.sort((a, b) => a.t - b.t); bumpLog(); store.set('log', log); }
   if (L.length) { lookups.push(...L); lookups.sort((a, b) => a.t - b.t); lookGen++; store.set('lookups', lookups); }
+  const sm = u.summary;
+  if (sm && session === sm.session && session.phase === 'done') {
+    session.retry = sm.retry; if (sm.misses) session.misses = sm.misses;
+    $('p-rightchips').innerHTML = sm.chips; $('p-rbody').innerHTML = sm.rows; $('p-review').hidden = sm.review;
+    [$('p-retry').hidden, $('p-retry').textContent] = sm.btn;
+  }
   hideUndo(); $('undo-say').textContent = 'Put back.';
   rescheduleReminder(); renderAll();
 }
@@ -2090,6 +2098,7 @@ function showHidden(){
   if (/^Hearing/.test($('l-state').textContent)) $('l-state').textContent = '';
   $('l-sugg').innerHTML = '<div id="l-hidden" role="status" style="display:contents"><p class="msg" style="width:100%;text-align:center">That word isn\'t shown, because Family-friendly words is on.</p></div>';
   $('l-sugg').scrollIntoView({block: 'nearest'});
+  lookSay("That word isn't shown, because Family-friendly words is on.");
 }
 function showLookup(words, refine){
   if (!words.length) return;
@@ -2135,7 +2144,8 @@ async function copyWord(){
   if (!current) return;
   const b = $('l-copy'), w = current.w; // a new search may clear current while the copy is in progress
   try {
-    if (can('copy')) { if (await safe(() => PLATFORM.copy(current.w), false) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(current.w);
+    if (can('copy')) { if (await safe(() => PLATFORM.copy(w), false) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(w);
+    if (current?.w !== w) return; // another word is on screen now: its button and announcements stay as they are
     b.textContent = 'Copied'; b.classList.add('done'); b.disabled = false; lookSay(`Copied ${w}`);
     setTimeout(() => { if (current) { b.textContent = `Copy ${current.w}`; b.classList.remove('done'); } }, 2000);
   } catch { $('l-verdict').textContent = 'Copy was blocked here. Select the word above and copy it.'; $('l-verdict').className = 'verdict'; }
@@ -2935,7 +2945,8 @@ async function rescheduleReminder({clearDelivered = false} = {}){
   const hour = reminderNow?.hour ?? g.hour, minute = reminderNow?.minute ?? g.minute, quiz = reminderQuiz(), sent = JSON.stringify([hour, minute, quiz]);
   if (reminderNow?.sent === sent && !clearDelivered) return;
   reminderNow = {enabled: true, hour, minute, sent};
-  await safe(() => PLATFORM.reminders.set({enabled: true, hour, minute, quiz, ...(clearDelivered ? {clearDelivered: true} : {})}));
+  const r = await safe(() => PLATFORM.reminders.set({enabled: true, hour, minute, quiz, ...(clearDelivered ? {clearDelivered: true} : {})}), {ok: false});
+  if (r?.ok !== true && reminderNow?.sent === sent) reminderNow = null; // not set: the next refresh tries again
 }
 // What a removal changes on screen, for removals made here and those arriving from another device.
 function afterRemoval(records, local){
@@ -2955,6 +2966,8 @@ function afterRemoval(records, local){
   // A finished round's summary drops removed words, so "Practice these again now" can't bring them back.
   if (wordAll.length && session?.phase === 'done' && Array.isArray(session.retry)) {
     const gone = w => wordAll.some(r => r.h === wordHash(w));
+    // Undo puts the summary back as it was (the first removal of the batch keeps it).
+    if (local && pendingUndo && !pendingUndo.summary) pendingUndo.summary = {session, retry: session.retry.slice(), misses: session.misses?.slice(), chips: $('p-rightchips').innerHTML, rows: $('p-rbody').innerHTML, review: $('p-review').hidden, btn: [$('p-retry').hidden, $('p-retry').textContent]};
     session.retry = session.retry.filter(w => !gone(w));
     if (Array.isArray(session.misses)) session.misses = session.misses.filter(w => !gone(w));
     if (session.kind !== 'sprint') { // a Sprint's summary has no review table or chips
@@ -3018,6 +3031,22 @@ document.querySelectorAll('#o-links [data-page]').forEach(a => {
   a.onclick = e => { if (can('openURL')) { e.preventDefault(); safe(() => PLATFORM.openURL(a.href)); } };
 });
 const platformName = PLATFORM?.name ? (PLATFORM.name === 'ios' ? 'iOS' : String(PLATFORM.name)) : '';
+// Send feedback (core #5): a mail draft with the versions and the kind of device, from the user agent, coarsely
+// (no model, no words, no history). The mail app sends it only if the person does.
+function deviceKind(ua = navigator.userAgent){
+  const v = (re, f = m => m[1]) => { const m = ua.match(re); return m ? f(m) : ''; };
+  if (/iPhone|iPad|iPod/.test(ua)) return `${/iPad/.test(ua) ? 'iPad' : 'iPhone'}, iOS ${v(/OS (\d+)[_.](\d+)/, m => `${m[1]}.${m[2]}`)}`.replace(/, iOS $/, '');
+  if (/Android/.test(ua)) return `Android ${v(/Android (\d+(?:\.\d+)?)/)}`.trim();
+  const os = /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'computer';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'a browser';
+  return `${br} on ${os}`;
+}
+function feedbackURL(){
+  const ver = PLATFORM?.appVersion ? `Letterwise for ${platformName} ${String(PLATFORM.appVersion)} (core ${VERSION})` : window.claude ? `Letterwise ${VERSION} in Claude` : `Letterwise ${VERSION} on the web`;
+  const body = `\n\n\n--\nThis helps with your question (you can delete it):\n${ver}\n${deviceKind()}`;
+  return `mailto:letterwise@rickychang.com?subject=${encodeURIComponent('Letterwise feedback')}&body=${encodeURIComponent(body)}`;
+}
+$('o-feedback').href = feedbackURL();
 $('o-about').textContent = PLATFORM?.appVersion
   ? `Letterwise for ${platformName} ${String(PLATFORM.appVersion)} (core ${VERSION}). The core is free and open source under the MIT License.`
   : `Letterwise ${VERSION}${platformName ? ` for ${platformName}` : ''}. Free and open source under the MIT License.`;
@@ -3591,7 +3620,7 @@ function findSpelling(qs, note){
   const exact = !us && !note && exactWord(qs);
   if (exact) {
     // Near real words are still offered (wether: weather, whether), unless the sound-alike list covers them.
-    const nq = norm(qs), near = HOMO[nq] ? [] : suggest(qs).filter(x => x.toLowerCase() !== nq && lev(x.toLowerCase(), nq) <= 2).slice(0, 4);
+    const nq = norm(qs), near = HOMO[nq] ? [] : suggest(qs).filter(x => !x.toLowerCase().startsWith(nq) && lev(x.toLowerCase(), nq) <= 2).slice(0, 4);
     $('l-sugg').innerHTML = near.length ? `<span class="msg" style="width:100%;text-align:center">Also close:</span>` + near.map(w => `<button class="quiet" data-sugg="${esc(w)}">${esc(w)}</button>`).join('') : '';
     $('l-sugg').querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => showLookup([b.dataset.sugg]));
     showLookup([exact]);

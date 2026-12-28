@@ -2571,6 +2571,41 @@ const workWords = async page => {
       assert.ok(box.msg > 200 && box.h < 200, `the message gets its own row: ${JSON.stringify(box)}`);
       await ctx.close();
     });
+    await check('Send feedback: a mail draft with versions and the kind of device, nothing else (core #5)', async () => {
+      const { ctx, pg } = await freshPage({ 'sb.lookups': [{ t: Date.now() - 6e5, w: 'zeitgeist', ok: false, mode: 'quick' }] });
+      const href = await pg.$eval('#o-feedback', a => a.href);
+      assert.match(href, /^mailto:letterwise@rickychang\.com\?subject=Letterwise%20feedback&body=/);
+      const body = decodeURIComponent(href.split('body=')[1]);
+      assert.match(body, /Letterwise \d+\.\d+\.\d+ on the web\n.+ on .+$/);
+      assert.ok(!/zeitgeist/.test(body), 'no words or history');
+      assert.deepEqual(await pg.evaluate(() => [deviceKind('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15'), deviceKind('Mozilla/5.0 (Linux; Android 15; Pixel 8 Pro) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'), deviceKind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36')]), ['iPhone, iOS 18.2', 'Android 15', 'Chrome on Mac'], 'no phone model');
+      await ctx.close();
+    });
+    await check('1.3.2 review round 2: Undo restores a finished round\'s summary; the button names its word; hidden words are said', async () => {
+      const { ctx, pg } = await freshPage({ 'sb.lookups': [{ t: Date.now() - 6e5, w: 'rhythm', ok: false, mode: 'quick' }] });
+      await pg.evaluate(() => startRound(['rhythm', 'separate'], 'list'));
+      for (let i = 0; i < 2; i++) {
+        const w = await pg.evaluate(() => window.__spoken.at(-1).split('.')[0]);
+        await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter');
+        await pg.click('#p-hide'); await pg.fill('#p-in', w); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      }
+      if (await pg.isVisible('#p-end')) await pg.click('#p-end');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      await pg.click('[data-word="rhythm"]'); await pg.click('#wd-remove'); await pg.click('#wd-rmall');
+      assert.equal(await text(pg, '#p-retry'), 'Practice this word again now');
+      await pg.click('#undo-btn');
+      assert.equal(await text(pg, '#p-retry'), 'Practice these 2 again now', 'Undo puts the summary back');
+      assert.equal(await pg.$$eval('#p-rbody [data-word="rhythm"]', b => b.length), 1);
+      // the button names the word it acts on
+      await pg.click('#tab-lookup'); await pg.click('#l-edit'); await pg.click('[data-rm="rhythm"]');
+      assert.equal(await text(pg, '#undo-more'), "Remove rhythm's answers too");
+      await ctx.close();
+      const b = await freshPage();
+      await b.pg.click('#tab-lookup');
+      await b.pg.evaluate(() => showHidden());
+      await b.pg.waitForFunction(() => /isn't shown/.test(document.getElementById('l-say').textContent));
+      await b.ctx.close();
+    });
     await check('1.3.2 review fixes: tricky parts in words, the reading font on the spelled word (#13, #14)', async () => {
       const { ctx, pg } = await freshPage();
       await pg.click('#tab-lookup');

@@ -515,6 +515,7 @@ const workWords = async page => {
       assert.equal(await workWords(pg), 'necessary', 'web-view history migrated');
       assert.equal((await n()).store['sb.migrated'], '1');
       assert.ok((await n()).store['sb.log'].includes('neccesary'));
+      assert.deepEqual(await pg.evaluate(() => [localStorage.getItem('sb.log'), localStorage.getItem('sb.opts')]), [null, null], 'the web view\'s old copy is deleted once the move is confirmed');
       // speech for practice words, haptics for answers
       await pg.click('#p-go');
       assert.ok((await n()).said.length >= 1, 'practice word spoken by the adapter');

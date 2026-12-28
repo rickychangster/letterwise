@@ -852,7 +852,11 @@ async function loadStore(){
     }
     scheduleWrite('sb.migrated', '1');
     await flushWrites();
+    try { migrated = await withTimeout(Promise.resolve().then(() => PLATFORM.storage.get('sb.migrated')), 8000); } catch { return; }
   }
+  // Once the move is confirmed, the web view's own copy is out of date for good (it's never written again) and could
+  // still hold words removed since (core #7): delete it.
+  if (migrated) for (const k of KEYS) local.del('sb.' + k);
 }
 const pad = n => String(n).padStart(2,'0');
 const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;

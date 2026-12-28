@@ -1912,7 +1912,7 @@ function check(){
     beep(false);
     session.retypes = (session.retypes || 0) + 1;
     const lead = nearWord(typed, w) ? 'Close.' : 'Not yet.';
-    return showStudy(w, typed, mistakeType(typed, w), !canMoveOn(w) ? `${lead} Look once more.` : lastLeft(w) ? `${lead} Look once more, or finish the round. It comes back on a later day.` : `${lead} Look once more, or move on and it comes back later.`);
+    return showStudy(w, typed, mistakeType(typed, w), !canMoveOn(w) ? `${lead} Look once more.` : lastLeft(w) ? `${lead} Look once more, or finish the round. It comes back in your next rounds.` : `${lead} Look once more, or move on and it comes back later.`);
   }
   if (session.phase !== 'ask') return;
   const v = norm(typed) === norm(w) ? null : spellingVariant(typed, w);
@@ -2073,7 +2073,7 @@ function finish(){
     : session.kind === 'retry' && !missed.length && !helped.length ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`)
     : firstEver && missed.length ? 'Your first round. The words you missed come back in your next rounds, and you\'ll see them get easier.'
     : tough ? 'A tough set. The words you missed come back a few at a time, and they get easier each time.'
-    : [best, missed.length ? 'The words you missed come back on later days. Each time, they get a little easier.' : helped.length ? 'Words you needed hints for come back soon to try without hints.' : best ? '' : 'Nice work. New words next round.'].filter(Boolean).join(' ');
+    : [best, missed.length ? 'The words you missed come back in your next rounds. Each time, they get a little easier.' : helped.length ? 'Words you needed hints for come back soon to try without hints.' : best ? '' : 'Nice work. New words next round.'].filter(Boolean).join(' ');
   // What moved up: words with more rings than when the round started.
   const st = stats(), sb = session.startBox || {};
   const up = Object.keys(sb).filter(w => (st[w]?.box ?? 0) > sb[w]), nowMastered = up.filter(w => sb[w] < MASTERED && st[w].box >= MASTERED);

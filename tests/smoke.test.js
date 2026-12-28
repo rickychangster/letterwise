@@ -2053,7 +2053,7 @@ const workWords = async page => {
             assert.equal(await pg.isVisible('#p-moveon'), true, 'Move on after the second wrong retype');
             await pg.click('#p-moveon');
           } else { // the last word: a way on all the same, which finishes the round
-            assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or finish the round. It comes back on a later day.');
+            assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or finish the round. It comes back in your next rounds.');
             assert.equal(await pg.isVisible('#p-moveon'), true, 'a way on from the last word too');
             assert.equal(await text(pg, '#p-moveon'), 'Finish round');
             await pg.click('#p-hide'); await pg.fill('#p-in', 'separate'); await pg.press('#p-in', 'Enter');
@@ -2070,15 +2070,15 @@ const workWords = async page => {
       assert.match(await text(pg, '#p-rightchips'), /^Spelled right:/);
       assert.equal(await pg.$$eval('#p-review th', t => t.map(x => x.textContent).join()), 'Word,You typed,Tip');
       assert.match(await text(pg, '#p-rbody'), /Right with 1 hint.*Comes back soon to try without hints/);
-      assert.equal(await text(pg, '#p-dsub'), 'The words you missed come back on later days. Each time, they get a little easier.');
+      assert.equal(await text(pg, '#p-dsub'), 'The words you missed come back in your next rounds. Each time, they get a little easier.');
       // A one-word round: nothing else to move on to, so the way on is Finish round. "Close." only for a near retype.
       await pg.evaluate(() => startRound(['embarrass'], 'word'));
       await pg.fill('#p-in', 'embaras'); await pg.press('#p-in', 'Enter');
       for (let k = 0; k < 2; k++) { await pg.click('#p-hide'); await pg.fill('#p-in', 'embarass'); await pg.press('#p-in', 'Enter'); }
-      assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or finish the round. It comes back on a later day.');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Close. Look once more, or finish the round. It comes back in your next rounds.');
       assert.equal(await text(pg, '#p-moveon'), 'Finish round');
       await pg.click('#p-hide'); await pg.fill('#p-in', 'qqq'); await pg.press('#p-in', 'Enter');
-      assert.equal(await text(pg, '#p-fb .verdict'), 'Not yet. Look once more, or finish the round. It comes back on a later day.', 'a far guess is never "Close."');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Not yet. Look once more, or finish the round. It comes back in your next rounds.', 'a far guess is never "Close."');
       await pg.click('#p-moveon');
       await pg.waitForSelector('#p-done:not([hidden])');
       assert.equal(await text(pg, '#p-retry'), 'Practice this word again now', 'Finish round ends the round; the word is offered again');

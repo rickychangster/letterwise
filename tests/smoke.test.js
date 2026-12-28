@@ -2368,6 +2368,90 @@ const workWords = async page => {
       await ctx.close();
     });
 
+    // Clearer word endings (slice 14).
+    const WEAK = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'endings.json'), 'utf8'));
+    const HINTS_D = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'hints.json'), 'utf8'));
+    await check('clearer endings: the endings data follows its rules', async () => {
+      const lists = new Set(['words500.json', 'daily-words.json'].flatMap(f => JSON.parse(fs.readFileSync(path.join(ROOT, 'data', f), 'utf8'))));
+      for (const [w, e] of Object.entries(WEAK)) {
+        assert.ok(lists.has(w), `${w} is a practice or Daily five word`);
+        assert.ok(Array.isArray(e.near) && e.near.length, `${w} has near words`);
+        if (HINTS_D[w]) { assert.equal(e.as, undefined, `${w} has a hint: hints.json's phrase is spoken, so no "as"`); continue; }
+        assert.ok(e.as.split(' ').includes(w) && e.as === e.as.toLowerCase() && e.as.split(' ').length <= 6, `${w}: "${e.as}" holds the word, lowercase, at most 6 words`);
+        for (const n of e.near) assert.ok(!e.as.split(' ').includes(n), `${w}: the phrase doesn't hold ${n}`);
+      }
+      for (const w of ['twelfth', 'privileged', 'assistance']) assert.ok(WEAK[w]?.as, `${w} (reported by a tester) has a phrase`);
+    });
+
+    await check('clearer endings: the voice order picks the clearest US voice, never a novelty, foreign or offline network one', async () => {
+      const { ctx, pg } = await freshPage();
+      const pick = (vs, chosen = '', online = true) => pg.evaluate(([vs, chosen, online]) => pickVoiceFrom(vs, chosen, online)?.name ?? null, [vs, chosen, online]);
+      const v = (name, lang = 'en-US', localService = true, voiceURI = name) => ({ name, lang, localService, voiceURI });
+      const macChrome = [v('Samantha'), v('Eddy (English (United States))'), v('Fred'), v('Google US English', 'en-US', false), v('Google UK English Female', 'en-GB', false)];
+      assert.equal(await pick(macChrome), 'Google US English', 'Mac Chrome: Google beats compact Samantha when online');
+      assert.equal(await pick(macChrome, '', false), 'Samantha', 'offline: never a network voice');
+      assert.equal(await pick([...macChrome, v('Ava', 'en-US', true, 'com.apple.voice.enhanced.en-US.Ava')]), 'Ava', 'Safari: Enhanced shows only in voiceURI, and a local Enhanced voice wins');
+      assert.equal(await pick([v('Thomas (Premium)', 'fr-FR'), v('Samantha')]), 'Samantha', 'never a non-English voice, even Premium');
+      const edge = [v('Microsoft David - English (United States)'), v('Microsoft Zira - English (United States)'), v('Microsoft Adri Online (Natural) - Afrikaans (South Africa)', 'af-ZA', false), v('Microsoft Aria Online (Natural) - English (United States)', 'en-US', false)];
+      assert.equal(await pick(edge), 'Microsoft Aria Online (Natural) - English (United States)', 'Edge: the US online Natural voice, not Afrikaans, not David');
+      assert.equal(await pick([v('Microsoft David - English (United States)'), v('Google US English', 'en-US', false)]), 'Google US English', 'Windows Chrome');
+      assert.equal(await pick([v('English United States', 'en_US'), v('English United Kingdom', 'en_GB')]), 'English United States', 'Android Chrome writes en_US');
+      assert.equal(await pick([v('Bubbles'), v('Zarvox')]), null, 'novelty voices only: none');
+      assert.equal(await pick(macChrome, 'Samantha'), 'Samantha', 'the user\'s choice wins');
+      assert.equal(await pick(macChrome, 'Google US English', false), 'Samantha', 'a chosen network voice is skipped offline');
+      await ctx.close();
+    });
+
+    await check('clearer endings: Slower says the word then its phrase; an answer cuts the chain; a near word earns one replay', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.evaluate(() => startRound(['privileged']));
+      await pg.evaluate(() => { window.__spoken = []; speechSynthesis.speak = u => { window.__spoken.push(u.text); setTimeout(() => u.onend?.(), 5); }; });
+      await pg.click('#p-slow'); await pg.waitForTimeout(150);
+      assert.deepEqual(await pg.evaluate(() => window.__spoken), ['privileged', 'As in: a privileged few.']);
+      // A held first part, then an answer: the phrase never comes.
+      await pg.evaluate(() => { window.__spoken = []; window.__held = null; speechSynthesis.speak = u => { window.__spoken.push(u.text); window.__held = u; }; });
+      await pg.click('#p-slow');
+      await pg.fill('#p-in', 'privilege'); await pg.press('#p-in', 'Enter');
+      await pg.evaluate(() => window.__held === null || window.__spoken.length ? (window.__first = window.__spoken[0], window.__spoken.forEach(() => {}), window.__heldFirst = window.__held) : 0);
+      await pg.evaluate(() => { window.__spoken = []; window.__heldFirst?.onend?.(); }); // part one "finishes" after the answer
+      await pg.waitForTimeout(50);
+      assert.ok(!(await pg.evaluate(() => window.__spoken)).includes('As in: a privileged few.'), 'an answer ends the chain');
+      // The near word: one replay, nothing logged yet.
+      assert.equal(await text(pg, '#p-fb .verdict'), "That's a different word: privilege. Listen to the ending.");
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log') || '[]').length), 0, 'nothing recorded on the first try');
+      await pg.click('#p-hintbtn');
+      assert.match(await text(pg, '#p-hintview'), /10 letters/, 'Hint still starts at its first step');
+      await pg.fill('#p-in', 'privileged'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Got it, with hints', 'a hint plus the replay');
+      const row = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).at(-1));
+      assert.deepEqual([row.ok, row.hints], [true, 2], 'the replay counts as one hint');
+      // Without a hint, and never in the Daily five.
+      await pg.evaluate(() => startRound(['twelfth']));
+      await pg.fill('#p-in', 'twelve'); await pg.press('#p-in', 'Enter');
+      await pg.fill('#p-in', 'twelfth'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Got it, after a replay (counts as a hint)');
+      await pg.evaluate(() => startRound(['twelfth'], 'daily'));
+      await pg.fill('#p-in', 'twelve'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Not quite', 'the Daily five has no replay');
+      await ctx.close();
+    });
+
+    await check('clearer endings: the Hard to hear? link opens steps for this device and can be turned off', async () => {
+      const { ctx, pg } = await freshPage();
+      await pg.evaluate(() => startRound(['necessary']));
+      assert.ok(await visible(pg, '#p-hard'));
+      await pg.click('#p-hard');
+      await pg.waitForSelector('#hard[open]');
+      assert.match(await text(pg, '#hard-voice'), /^Letterwise is using: /);
+      assert.ok((await text(pg, '#hard-steps')).length > 10);
+      await pg.click('#hard-close'); await pg.waitForTimeout(50);
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'p-in', 'back to the answer box');
+      await pg.click('#p-hard'); await pg.click('#hard-off');
+      assert.equal(await visible(pg, '#p-hard'), false, 'Don\'t show again hides it');
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.opts')).hardOff), true, 'and is saved');
+      await ctx.close();
+    });
+
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

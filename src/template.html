@@ -369,6 +369,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
       <div id="p-run" class="card" hidden>
         <div class="dotsrow"><div class="dots" id="p-dots" role="img"></div><span class="count" id="p-count"></span><button class="link" id="p-end">End round</button></div>
         <div class="row center"><button class="speak" id="p-say" aria-label="Say the word again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button></div>
+        <p class="center" style="margin:6px 0 0"><button class="link" id="p-hard">Hard to hear a word? Get a clearer voice</button></p>
         <div class="row center" id="p-tools" style="margin-top:12px">
           <button class="quiet" id="p-slow">Slower</button>
           <button class="quiet" id="p-hintbtn">Hint</button>
@@ -468,6 +469,7 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
         <p class="msg" id="l-tricky" style="text-align:center"></p>
         <div class="row center">
           <button class="quiet" id="l-hear">Hear it</button>
+          <button class="link" id="l-hard">Hard to hear? Get a clearer voice</button>
           <button class="quiet" id="l-spell">Spell it out</button>
           <button class="quiet" id="l-case" aria-label="Switch capital letter">Aa</button>
         </div>
@@ -593,6 +595,13 @@ a.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;
 </div></dialog>
 
 <!-- settings -->
+<dialog id="hard" aria-labelledby="hard-title"><div class="dlg">
+  <h2 id="hard-title">Get a clearer voice</h2>
+  <p id="hard-voice"></p>
+  <p>Some voices swallow the ends of words. A better voice on this device makes them clearer.</p>
+  <p id="hard-steps"></p>
+  <div class="row"><button id="hard-choose">Choose a voice</button><button class="quiet" id="hard-off">Don't show again</button><button class="quiet" id="hard-close">Close</button></div>
+</div></dialog>
 <dialog id="settings" aria-labelledby="o-title"><div class="dlg">
   <h2 id="o-title" tabindex="-1" autofocus>Settings</h2>
   <div class="opts">
@@ -795,7 +804,7 @@ const ICON = {
 };
 
 /* ---------- state ---------- */
-const DEFAULT_OPTS = {voice:'device', voiceId:'', rate:1, followSystem:true, cloud:true, font:'standard', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0};
+const DEFAULT_OPTS = {voice:'device', voiceId:'', rate:1, followSystem:true, cloud:true, font:'standard', ls:0.04, scale:1, sounds:false, haptics:true, lookMode:'learn', intro:0, hardOff:false};
 let sheetId = DEFAULT_SHEET;
 let log = [];      // {t,w,typed,ok,type,hints, from?, r?, rn?, d?, sl?, sc?}
 let lookups = [];  // {t,w,ok,mode}
@@ -1153,6 +1162,10 @@ function acceptedForms(w){
   out.delete(b);
   return [...out];
 }
+// Words whose ending voices swallow (slice 14): an "As in" phrase spoken after them, and near words (privilege for
+// privileged) that earn one replay and a second try. Separate from HINTS, which marks sound-alikes and keeps words out of Sprint.
+const WEAK_ENDINGS = __ENDINGS__;
+function endingOf(w){ const k = norm(w); return Object.hasOwn(WEAK_ENDINGS, k) ? WEAK_ENDINGS[k] : null; }
 const MATURE_DATA = __MATURE__, MATURE = new Set(MATURE_DATA.mature), MATURE_OK = new Set(MATURE_DATA.allow || []), MATURE_IN = MATURE_DATA.compound || [];
 // One word: the list word, or a regular form of it (-s, -es after s/x/z/ch/sh, -ed, -ing with a dropped e or a
 // doubled consonant, -ies/-ier/-iest from -y, -ing for an -er entry), or a compound that starts or ends with one of the strongest stems.
@@ -1387,14 +1400,36 @@ $('p-daily').addEventListener('click', async e => {
 
 /* ---------- voice ---------- */
 let tts = null, voice = null;
-function pickVoice(){
-  try {
-    const vs = speechSynthesis.getVoices();
-    voice = (opts.voiceId && vs.find(v => v.voiceURI === opts.voiceId))
-      || vs.find(v => /en-US/i.test(v.lang) && /Premium|Enhanced|Natural|Google|Samantha|Aria|Jenny/i.test(v.name)) || vs.find(v => /en-US/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
-  } catch { voice = null; }
+// Voices that failed for real this session (network, synthesis): skipped by pickVoice.
+const failedVoices = new Set();
+// Novelty and Eloquence voices (and the old robotic Mac ones), never picked on their own.
+const NOVELTY_VOICE = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Junior|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Deranged|Hysterical|Pipe Organ|Fred|Ralph|Kathy)\b/i;
+// Lower is better; 99 never. Local Premium, then local Enhanced/Natural, then (online only) network natural voices
+// (Edge's Online voices, Google US English), then Samantha/Alex, then other local US voices, then other local English.
+function voiceRank(v, online = navigator.onLine){
+  const lang = String(v.lang || ''), tag = `${v.name} ${v.voiceURI}`, local = v.localService !== false;
+  if (!/^en([-_]|$)/i.test(lang) || NOVELTY_VOICE.test(String(v.name))) return 99;
+  if (!local && !online) return 99;
+  if (!/^en[-_]US$/i.test(lang)) return local ? 7 : 99;
+  if (local && /premium/i.test(tag)) return 2;
+  if (local && /enhanced|natural|neural/i.test(tag)) return 3;
+  if (!local) return /natural|online/i.test(tag) ? 4 : /google/i.test(tag) ? 4.5 : 4.8;
+  if (/^(samantha|alex)\b/i.test(String(v.name))) return 5;
+  return 6;
 }
-if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { pickVoice(); if ($('settings').open && !can('voices')) loadVoices(); }); }
+// The voice to use from a list: the user's choice (unless it's a network voice and we're offline), else the best ranked.
+function pickVoiceFrom(vs, chosenId = opts.voiceId, online = navigator.onLine){
+  const ok = vs.filter(v => !failedVoices.has(v.voiceURI));
+  const chosen = chosenId && ok.find(v => v.voiceURI === chosenId && (v.localService !== false || online));
+  return chosen || ok.map(v => [voiceRank(v, online), v]).filter(x => x[0] < 99).sort((x, y) => x[0] - y[0])[0]?.[1] || null;
+}
+function pickVoice(){
+  try { voice = pickVoiceFrom(speechSynthesis.getVoices()); } catch { voice = null; }
+}
+if ('speechSynthesis' in window) {
+  pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => { pickVoice(); if ($('settings').open && !can('voices')) loadVoices(); });
+  for (const ev of ['online', 'offline']) addEventListener(ev, pickVoice); // network voices only while online
+}
 
 // English voices to choose from: the shell's (iPhone voices, with their quality) or the browser's.
 let voiceList = [];
@@ -1406,7 +1441,7 @@ async function loadVoices(){
     list = (Array.isArray(vs) ? vs : []).filter(v => v && typeof v.id === 'string' && typeof v.name === 'string' && /^en([-_]|$)/i.test(String(v.lang || '')))
       .map(v => ({id: v.id, name: v.name, lang: String(v.lang), quality: v.quality in QUALITY ? v.quality : 'default'}));
   } else if ('speechSynthesis' in window) {
-    try { list = speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang)).map(v => ({id: v.voiceURI, name: v.name, lang: v.lang, quality: /premium/i.test(v.name) ? 'premium' : /enhanced|natural|neural/i.test(v.name) ? 'enhanced' : 'default'})); } catch {}
+    try { list = speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang) && !NOVELTY_VOICE.test(v.name)).map(v => ({id: v.voiceURI, name: v.name, lang: v.lang, online: v.localService === false, quality: /premium/i.test(v.name) ? 'premium' : /enhanced|natural|neural/i.test(v.name) ? 'enhanced' : 'default'})); } catch {}
   }
   voiceList = list.sort((a, b) => QUALITY[a.quality] - QUALITY[b.quality] || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
   renderVoices();
@@ -1429,7 +1464,7 @@ function voiceLabels(list){
     let name = base(v);
     if (g) name = g.length > 1 ? `${m[1]}, voice ${g.indexOf(v.id) + 1}` : m[1];
     const region = regionName(v.lang);
-    const extras = [label[v.quality], region && !name.includes(region) ? region : ''].filter(Boolean);
+    const extras = [label[v.quality], region && !name.includes(region) ? region : '', v.online ? 'online' : ''].filter(Boolean);
     return [v.id, extras.length ? `${name} (${extras.join(', ')})` : name || v.lang];
   }));
 }
@@ -1460,16 +1495,20 @@ function spellOutText(w){
   return words.length ? words.join('. Next word: ') + '.' : '';
 }
 const spellOut = w => { const s = spellOutText(w || ''); if (s) sayText(s, Math.max(0.6, opts.rate * 0.9)); };
-function sayText(text, rate = opts.rate){
+// Every new utterance takes a number; a chained part (Slower's context) or a fallback only speaks if its number is
+// still the latest. stopSpeech() ends what's playing for moments that aren't speech (answering, the mic, a new tab).
+let speechSeq = 0;
+function stopSpeech(){ speechSeq++; try { if ('speechSynthesis' in window && !can('speak')) speechSynthesis.cancel(); } catch {} }
+function sayText(text, rate = opts.rate, seq = ++speechSeq){
   const btn = $('p-say');
   const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
   if (can('speak')) {
     on();
-    return Promise.resolve().then(() => PLATFORM.speak(text, {rate, voice: opts.voiceId || undefined})).then(off, e => { console.warn('Letterwise: native speech failed, using the browser voice', e); off(); return browserSay(text, rate); });
+    return Promise.resolve().then(() => PLATFORM.speak(text, {rate, voice: opts.voiceId || undefined})).then(off, e => { off(); if (seq !== speechSeq) return; console.warn('Letterwise: native speech failed, using the browser voice', e); return browserSay(text, rate, seq); });
   }
-  return browserSay(text, rate);
+  return browserSay(text, rate, seq);
 }
-function browserSay(text, rate){
+function browserSay(text, rate, seq = speechSeq, retried = false){
   const btn = $('p-say');
   const on = () => btn.classList.add('on'), off = () => btn.classList.remove('on');
   let noVoices = false; try { noVoices = !speechSynthesis.getVoices().length; } catch { noVoices = true; }
@@ -1484,7 +1523,13 @@ function browserSay(text, rate){
         if (voice) u.voice = voice; u.lang = voice?.lang || 'en-US'; u.rate = rate;
         const done = () => { clearTimeout(guard); off(); res(); };
         const guard = setTimeout(done, 4000 + text.length * 150);
-        u.onend = u.onerror = done;
+        u.onend = done;
+        // Cancelling (a newer word, Slower again) fires "interrupted" or "canceled": never a reason to change voice.
+        u.onerror = e => {
+          const real = !['interrupted', 'canceled'].includes(e?.error);
+          if (real && !retried && seq === speechSeq && voice) { failedVoices.add(voice.voiceURI); pickVoice(); clearTimeout(guard); off(); res(browserSay(text, rate, seq, true)); }
+          else done();
+        };
         on(); speechSynthesis.speak(u);
       } catch { off(); res(); }
     });
@@ -1492,7 +1537,15 @@ function browserSay(text, rate){
   if (tts) { on(); return tts.speak(text, {rate, language:'en'}).catch(() => {}).finally(off); }
   return Promise.resolve();
 }
-const spoken = (w, slow) => HINTS[w] && !slow ? `${w}. As in: ${HINTS[w]}.` : w;
+// The phrase said after a word: its sound-alike hint, else its endings phrase (hints.json wins).
+const contextOf = w => HINTS[w] || endingOf(w)?.as || '';
+const spoken = (w, slow) => contextOf(w) && !slow ? `${w}. As in: ${contextOf(w)}.` : w; // (Anki cards keep hints only, as in 0.11.11)
+// Slower: the word slowly, then its context at the normal speed. Any newer speech ends the chain.
+async function saySlow(w){
+  const seq = ++speechSeq, c = contextOf(w);
+  await sayText(w, 0.6, seq);
+  if (c && seq === speechSeq) await sayText(`As in: ${c}.`, opts.rate, seq);
+}
 // The tricky parts of a word as gaps: "acco__odate". Empty when the word has no tricky part.
 function gapped(w, typed = ''){
   const re = new RegExp(TRICKY.source, 'gi');
@@ -1654,7 +1707,7 @@ function startRound(list, kind = Array.isArray(list) && list.length ? 'list' : '
   }
   clearTimeout(nextTimer); stopTaps();
   const st = stats();
-  session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, variants:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: size} : {}), rnDone: false,
+  session = {kind, words, i:0, res:[], first:{}, helped:{}, answered:{}, added:{}, variants:{}, retried:{}, hints:0, score:0, requeued:{}, phase:'ask', fb:'', r: Date.now(), ...(built ? {rn: size} : {}), rnDone: false,
     startBox: Object.fromEntries(words.map(w => [w, st[w]?.box ?? 0])), ...(kind === 'daily' ? {d: extra.d} : {})};
   if (built) { for (const w of pushed) session.added[w] = 1; laterWords = []; }
   syncRunning();
@@ -1748,6 +1801,7 @@ function check(){
   const w = cur(), typed = $('p-in').value.trim();
   // Nothing typed (the Check button tapped with the keyboard closed): bring the keyboard back.
   if (!typed) { if (session.phase === 'ask' || session.phase === 'recall') $('p-in').focus(); return; }
+  stopSpeech(); // an answer ends the word (and any "As in" still to come)
   if (session.phase === 'recall') {
     if (norm(typed) === norm(w)) return right(w, true);
     const rv = spellingVariant(typed, w);
@@ -1759,13 +1813,26 @@ function check(){
   if (session.phase !== 'ask') return;
   const v = norm(typed) === norm(w) ? null : spellingVariant(typed, w);
   const ok = norm(typed) === norm(w) || !!v, type = ok ? '' : mistakeType(typed, w);
+  // A near word whose ending a voice swallows (privilege for privileged): one replay and a second try, before
+  // anything is recorded. Not in the Daily five (the same rules for everyone), and once per word.
+  if (!ok && session.kind !== 'daily' && !session.answered[w] && !session.retried?.[w] && endingOf(w)?.near?.includes(norm(typed))) {
+    (session.retried || (session.retried = {}))[w] = 1;
+    $('p-in').value = '';
+    $('p-fb').innerHTML = `<p class="verdict bad">That's a different word: ${esc(norm(typed))}. Listen to the ending.</p>`;
+    sayText(spoken(w));
+    $('p-in').focus();
+    return;
+  }
+  // The second try after a replay counts as one hint (the Hint button's own count is left alone).
+  const replay = session.retried?.[w] === 1, hints = session.hints + (replay ? 1 : 0);
+  if (replay) session.retried[w] = 2;
   session.answered[w] = 1;
   if (v) (session.variants || (session.variants = {}))[w] = {typed, kind: v.kind};
-  record(w, typed, ok, type, session.hints, Date.now(), rowFrom(w), roundFields());
+  record(w, typed, ok, type, hints, Date.now(), rowFrom(w), roundFields());
   if (ok) {
-    session.res[session.i] = session.hints ? 'help' : 'ok';
-    if (session.hints) session.helped[w] = session.hints; else session.score++;
-    right(w, false, v && {v, typed});
+    session.res[session.i] = hints ? 'help' : 'ok';
+    if (hints) session.helped[w] = hints; else session.score++;
+    right(w, false, v && {v, typed}, replay);
   } else {
     session.res[session.i] = 'bad';
     if (!session.first[w]) session.first[w] = {typed, type};
@@ -1778,7 +1845,7 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 let tapTimers = [], rightBuzz = false;
 // Taps never run on into the next word or the summary; moving on early still gives the "right" vibration (flush).
 const stopTaps = (flush = false) => { tapTimers.forEach(clearTimeout); tapTimers = []; if (flush && rightBuzz) safe(() => PLATFORM.haptic('right')); rightBuzz = false; };
-function right(w, afterStudy, variant = null){
+function right(w, afterStudy, variant = null, replay = false){
   setMode('right'); session.rightAt = Date.now(); session.awaitUp = true; // until the key that checked is let go
   $('p-in').value = '';
   const step = tileStep(w.length), taps = can('haptic') && opts.haptics && !reduceMotion();
@@ -1787,9 +1854,9 @@ function right(w, afterStudy, variant = null){
   if (!afterStudy) session.missRun = 0;
   const o = stats()[w], today = dayNum(Date.now());
   const prev = afterStudy ? null : learningLog().filter(r => r.w === w).sort((a, b) => a.t - b.t).at(-2); // the answer before this one
-  const fixedIt = !afterStudy && !session.hints && !!prev && !prev.ok && dayNum(prev.t) < today;
+  const fixedIt = !afterStudy && !session.hints && !replay && !!prev && !prev.ok && dayNum(prev.t) < today;
   const nowMastered = !afterStudy && (session.startBox?.[w] ?? 0) < MASTERED && o?.box >= MASTERED;
-  const verdict = afterStudy ? 'Got it' : session.hints ? `Got it, with ${session.hints > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
+  const verdict = afterStudy ? 'Got it' : replay && !session.hints ? 'Got it, after a replay (counts as a hint)' : session.hints || replay ? `Got it, with ${session.hints + (replay ? 1 : 0) > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
   const run = session.run || 0;
   // A British (or other accepted) spelling: its note takes the place of "N in a row", under "You missed this one last time".
   const notes = [fixedIt ? 'You missed this one last time.' : '', variant ? variantNote(variant.v, variant.typed, w) : !fixedIt && !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : ''].filter(Boolean);
@@ -1824,6 +1891,7 @@ function hideStudy(){
 }
 function skip(){
   if (session?.phase !== 'ask') return;
+  stopSpeech();
   const w = cur();
   record(w, '', false, 'Did not know', session.hints, Date.now(), rowFrom(w), roundFields());
   session.run = 0; missedInARow();
@@ -1971,7 +2039,7 @@ function micClick(){
   if (dict) {
     if (listening) { dict.stop().catch(() => {}); return; }
     heard = '';
-    dict.start().then(() => micState(true, 'Listening… say the word.')).catch(e => {
+    stopSpeech(); dict.start().then(() => micState(true, 'Listening… say the word.')).catch(e => {
       micState(false, e?.code === 'not_granted' ? 'Microphone not allowed. Type the word how it sounds instead.' : 'Could not start. Tap to try again.');
       $('l-micsettings').hidden = !(e?.code === 'not_granted' && can('openSettings'));
       // Not disabled: the next tap asks again, so allowing the microphone in the phone's settings (or answering
@@ -1979,7 +2047,7 @@ function micClick(){
     });
     return;
   }
-  if (rec) { if (listening) { rec.stop(); return; } try { rec.start(); micState(true, 'Listening… say the word.'); } catch {} }
+  if (rec) { if (listening) { rec.stop(); return; } try { stopSpeech(); rec.start(); micState(true, 'Listening… say the word.'); } catch {} }
 }
 let heard = '';
 function heardFinal(text){ heard = (heard + ' ' + text).trim(); const ws = cleanSpoken(heard); if (ws.length) showLookup(ws); }
@@ -2024,7 +2092,7 @@ function ankiFile(){
   for (const w of words) {
     const h = hintBlank(w), lw = lookups.some(l => l.w === w), o = st[w];
     const tags = ['letterwise', o?.miss ? 'missed' : '', lw ? 'lookup' : '', WORDS.includes(w) ? 'list500' : ''].filter(Boolean).join(' ');
-    lines.push([clean(`[anki:tts lang=en_US]${esc(spoken(w))}[/anki:tts]<div>Listen and spell the word.</div>${h ? `<div style="opacity:.6">${esc(h)}</div>` : ''}`), clean(esc(w)), tags].join('\t'));
+    lines.push([clean(`[anki:tts lang=en_US]${esc(HINTS[w] ? `${w}. As in: ${HINTS[w]}.` : w)}[/anki:tts]<div>Listen and spell the word.</div>${h ? `<div style="opacity:.6">${esc(h)}</div>` : ''}`), clean(esc(w)), tags].join('\t'));
     cards++;
     if (fix && o?.lastSpelling) {
       lines.push([clean(`<div>Fix this spelling:</div><div style="font-size:1.6em;text-decoration:line-through">${esc(o.lastSpelling)}</div>[anki:tts lang=en_US]${esc(w)}[/anki:tts]`), clean(esc(w)), tags + ' fixit'].join('\t'));
@@ -2280,12 +2348,13 @@ const spClock = () => session.acc + (session.running ? Date.now() - session.sinc
 const spPause = () => { if (session.running) { session.acc += Date.now() - session.since; session.running = false; } };
 const spResume = () => { if (!session.running) { session.since = Date.now(); session.running = true; } };
 function startSprint(sl){
+  stopSpeech();
   if (roundRunning() || ![0, 60, 120].includes(sl)) return;
   const pool = sprintPool();
   if (pool.length < 5) return;
   clearTimeout(nextTimer); stopTaps();
   session = {kind: 'sprint', sl, phase: 'count', words: [], i: 0, bag: shuffle([...pool]), pool, cur: '', n: 0, right: 0, misses: [], acc: 0, since: 0, running: false, tenSaid: false, tenSay: false,
-    res: [], first: {}, helped: {}, answered: {}, added: {}, variants: {}, requeued: {}, startBox: {}, hints: 0, score: 0, fb: ''};
+    res: [], first: {}, helped: {}, answered: {}, added: {}, variants: {}, retried: {}, requeued: {}, startBox: {}, hints: 0, score: 0, fb: ''};
   syncRunning();
   for (const id of ['p-start', 'p-run', 'p-done']) $(id).hidden = true;
   // The answer box is focused now, inside the tap, so the phone raises the keyboard. It stays editable (a read-only
@@ -2619,12 +2688,40 @@ function renderProgress(){
   renderStreak(); renderSprintStats(); renderBadges();
   if (!$('progress').hidden) { renderCal(); drawAcc(); }
 }
-function renderAll(){ renderHome(); renderRecent(); renderProgress(); renderWordbook(); renderSave(); }
+function renderAll(){ renderHome(); renderRecent(); renderProgress(); renderWordbook(); renderSave(); renderHardTip(); }
+/* ---------- "Hard to hear?": steps for a clearer voice on this device ---------- */
+// A quiet link by Hear and Slower in practice, and by Hear it in Look up, until Don't show again. Not with the
+// Claude voice (nothing to download) and never in Sprint (its own screen).
+function renderHardTip(){ const off = !!opts.hardOff || (!!tts && opts.voice === 'claude'); for (const id of ['p-hard', 'l-hard']) $(id).hidden = off; }
+function voiceSteps(){
+  if (PLATFORM && typeof PLATFORM.voiceHelp === 'string' && PLATFORM.voiceHelp) return PLATFORM.voiceHelp; // the app knows its own settings path
+  const ua = navigator.userAgent, touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  if (/iPhone|iPad|iPod/.test(ua) || touchMac) return 'On iPhone or iPad: Settings → Accessibility → Spoken Content (Read & Speak on newer iOS) → Voices → English. Download an Enhanced or Premium voice, then reload this page.';
+  if (/Android/.test(ua)) return 'On Android: Settings → System → Languages → Text-to-speech output → Speech Services by Google → Install voice data → English (United States).';
+  if (/CrOS/.test(ua)) return 'On a Chromebook: Settings → Accessibility → Text-to-speech → Text-to-speech engines.';
+  if (/Macintosh/.test(ua)) return 'On a Mac: System Settings → Accessibility → Spoken Content → System voice → Manage Voices → English (United States). Download an Enhanced or Premium voice (for example Ava or Zoe), then reload this page.';
+  if (/Windows/.test(ua)) return 'On Windows: Settings → Time & language → Speech → Manage voices → Add voices. Or choose an "(online)" voice in Settings, or use Microsoft Edge, whose online voices are clearer.';
+  return 'Choose a voice in Settings.';
+}
+function voiceInUseName(){
+  if (can('speak')) { const v = voiceList.find(x => x.id === opts.voiceId); return v ? voiceLabels(voiceList).get(v.id) : 'Best available'; }
+  return voice ? voice.name + (voice.localService === false ? ' (online)' : '') : "your browser's own voice";
+}
+let hardFrom = null;
+async function openHard(from){
+  hardFrom = from;
+  await loadVoices(); // the list decides whether "Choose a voice" has anything to choose
+  $('hard-voice').textContent = `Letterwise is using: ${voiceInUseName()}.`;
+  $('hard-steps').textContent = voiceSteps();
+  $('hard-choose').hidden = voiceList.length < 2;
+  $('hard').showModal();
+}
 
 /* ---------- tabs ---------- */
 const TABS = ['practice', 'lookup', 'wordbook', 'progress'];
 function showTab(name){
-  if (!TABS.includes(name)) name = 'practice'; // an old saved tab, such as 'anki', which is now a dialog
+  if (!TABS.includes(name)) name = 'practice';
+  stopSpeech(); // an old saved tab, such as 'anki', which is now a dialog
   if (name !== 'practice' && sprintRunning()) endSprint(false, false);
   if (name !== 'lookup') settleLookup();
   const changed = $(name).hidden;
@@ -3046,7 +3143,14 @@ $('o-restore').onchange = async e => {
   } catch { $('o-datamsg').textContent = 'That file is not a Letterwise backup.'; }
 };
 $('o-done').onclick = () => $('settings').close();
-$('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); renderVoices(); };
+$('p-hard').onclick = () => openHard($('p-hard'));
+$('l-hard').onclick = () => openHard($('l-hard'));
+$('hard-close').onclick = () => $('hard').close();
+$('hard-off').onclick = () => { opts.hardOff = true; saveOpts(); renderHardTip(); $('hard').close(); };
+$('hard-choose').onclick = () => { $('hard').close(); $('gear').click(); setTimeout(() => $('o-which').focus(), 0); };
+// Back to the visible answer box (hidden while studying a miss), else the link that opened the sheet.
+$('hard').addEventListener('close', () => setTimeout(() => { if ($('settings').open) return; const box = ['p-in', 'l-in'].map(id => $(id)).find(e => e.offsetParent); (box || (hardFrom?.offsetParent ? hardFrom : null))?.focus(); }, 0)); // after the browser's own focus return
+$('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); renderVoices(); renderHardTip(); };
 $('o-which').onchange = () => { opts.voiceId = $('o-which').value; saveOpts(); pickVoice(); sayText('necessary'); };
 $('o-rate').onchange = () => { opts.rate = +$('o-rate').value; saveOpts(); };
 $('o-test').onclick = () => sayText('necessary');
@@ -3118,7 +3222,7 @@ $('p-next').onclick = () => { if (session?.phase === 'right') next(); };
 $('p-next').addEventListener('mousedown', e => e.preventDefault()); // keeps the answer box focused, so the keyboard stays up
 $('p-in').addEventListener('input', () => { if (session?.phase === 'right' && $('p-in').value) next({keep: $('p-in').value}); });
 $('p-say').onclick = () => session && sayText(spoken(cur()));
-$('p-slow').onclick = () => session && sayText(cur(), 0.6);
+$('p-slow').onclick = () => session && saySlow(cur());
 $('p-spell').onclick = () => session?.phase === 'study' && spellOut(cur());
 $('p-hintbtn').onclick = hint;
 $('p-skip').onclick = skip;
@@ -3130,7 +3234,7 @@ $('p-toanki').onclick = e => openAnki('missed', e.currentTarget);
 $('p-in').addEventListener('keydown', e => {
   if (!session) return;
   if (e.repeat && e.key === 'Enter' && session.phase === 'right') { e.preventDefault(); return; } // a held Enter doesn't skip the next word
-  if (e.key === ' ') { e.preventDefault(); e.shiftKey ? sayText(cur(), 0.6) : sayText(spoken(cur())); }
+  if (e.key === ' ') { e.preventDefault(); e.shiftKey ? saySlow(cur()) : sayText(spoken(cur())); }
   else if (e.key === '?') { e.preventDefault(); hint(); }
   else if (e.key === 'Escape') { e.preventDefault(); if (session.phase === 'ask') skip(); else if (session.phase === 'recall') showStudy(cur(), '', '', 'Here it is again'); }
 });
@@ -3207,7 +3311,7 @@ const boot = d => {
   if (d?.tab) showTab(d.tab);
   if (d?.session && d.session.kind !== 'sprint' && d.session.phase !== 'done' && d.session.words?.length) { // a sprint's clock can't resume
     // Fill anything an older version's saved round lacks.
-    session = Object.assign({res:[], first:{}, helped:{}, answered:{}, added:{}, variants:{}, hints:0, score:0, requeued:{}, fb:'', startBox:{}}, d.session);
+    session = Object.assign({res:[], first:{}, helped:{}, answered:{}, added:{}, variants:{}, retried:{}, hints:0, score:0, requeued:{}, fb:'', startBox:{}}, d.session);
     if (!KINDS.includes(session.kind)) session.kind = 'round'; // a round saved by an older version
     if (!d.session.answered) session.words.slice(0, session.i).forEach(w => session.answered[w] = 1);
     if (session.phase === 'retype') session.phase = 'study';

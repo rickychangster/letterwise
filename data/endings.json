@@ -1,0 +1,17 @@
+{
+ "twelfth": {"as": "on the twelfth day", "near": ["twelve", "twelfths"]},
+ "privileged": {"as": "a privileged few", "near": ["privilege"]},
+ "assistance": {"as": "not much assistance", "near": ["assistant", "assistants"]},
+ "occurred": {"as": "it had occurred to me", "near": ["occur", "occurs"]},
+ "preferred": {"as": "she had preferred tea", "near": ["prefer", "prefers"]},
+ "referred": {"as": "he had referred to it", "near": ["refer", "refers"]},
+ "transferred": {"as": "they had transferred the money", "near": ["transfer", "transfers"]},
+ "benefited": {"as": "we have benefited greatly", "near": ["benefit", "benefits"]},
+ "committed": {"as": "they had committed a crime", "near": ["commit", "commits"]},
+ "conscience": {"as": "a guilty conscience", "near": ["consciences"]},
+ "acquaintance": {"as": "an old acquaintance", "near": ["acquaintances"]},
+ "eighth": {"near": ["eight", "eights"]},
+ "ninth": {"near": ["nine", "nines"]},
+ "fourth": {"near": ["four", "fours"]},
+ "presence": {"near": ["presents"]}
+}

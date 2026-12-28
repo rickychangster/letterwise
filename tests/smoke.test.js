@@ -2535,17 +2535,39 @@ const workWords = async page => {
       assert.match(await text(pg, '#wd-removetext'), /1 look-up, 2 answers/);
       await pg.click('#wd-rmall');
       assert.equal(await pg.$eval('#wordDlg', d => d.open), false);
-      assert.match(await text(pg, '#undo-btn'), /Undo 2 removals|Undo/);
+      await pg.waitForTimeout(80); // the dialog's close event comes a moment later and must not commit
+      assert.ok(await pg.isVisible('#undobar'), 'Undo survives the dialog closing');
+      assert.equal(await text(pg, '#undo-btn'), 'Undo', 'opening another removal committed the earlier one');
       assert.equal(await pg.evaluate(() => !!badges().first), firstBadge, 'a badge already earned stays');
       await pg.click('#gear'); await pg.click('#o-clear');
       await pg.check('input[name=c-range][value=all]');
       assert.match(await text(pg, '#c-count'), /1 look-up/);
       await pg.click('#c-go');
-      assert.deepEqual([await pg.$eval('#settings', d => d.open), await pg.evaluate(() => document.activeElement.id)], [false, 'undo-btn'], 'Clear closes Settings and lands on Undo');
+      await pg.waitForTimeout(80);
+      assert.deepEqual([await pg.$eval('#settings', d => d.open), await pg.evaluate(() => document.activeElement.id), await pg.isVisible('#undobar')], [false, 'undo-btn', true], 'Clear closes Settings and lands on Undo, which stays');
       assert.equal((await ls(pg, 'sb.lookups')).length, 0);
       await pg.click('#gear'); await pg.click('#o-wipe'); await pg.click('#o-wipeyes');
       await pg.waitForFunction(() => !localStorage.getItem('sb.removed'));
       await ctx.close();
+    });
+    await check('removals: two in a row join one Undo; a refused one shows no Undo button', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      await pg.click('#tab-lookup'); await pg.click('#l-edit');
+      await pg.click('[data-rm="gorgeous"]'); await pg.click('[data-rm="zeitgeist"]');
+      assert.equal(await text(pg, '#undo-btn'), 'Undo 2 removals');
+      await pg.click('#undo-msg'); // a tap on the bar's text doesn't commit
+      assert.ok(await pg.isVisible('#undo-btn'));
+      await pg.click('#undo-btn');
+      assert.equal((await ls(pg, 'sb.lookups')).length, 3, 'both back');
+      await ctx.close();
+      const full = rmSeed(); full['sb.removed'] = Array.from({ length: 5000 }, (_, i) => ({ id: 'filler' + String(i).padStart(6, '0'), h: (i + 1).toString(16).padStart(16, '0'), from: 0, to: 1, scope: 'lookups', at: 1 }));
+      const b = await freshPage(full);
+      await b.pg.click('#tab-lookup'); await b.pg.click('#l-edit');
+      await b.pg.click('[data-rm="gorgeous"]');
+      assert.match(await text(b.pg, '#undo-msg'), /Too many removals/);
+      assert.equal(await b.pg.isVisible('#undo-btn'), false, 'past the cap: no Undo button');
+      assert.equal((await ls(b.pg, 'sb.lookups')).length, 3, 'and nothing removed');
+      await b.ctx.close();
     });
     await check('removals: a reminder answer from before a removal stays removed', async () => {
       const { ctx, pg } = await freshPage(rmSeed());

@@ -650,7 +650,7 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
   <div class="row end"><button class="primary" id="a-close">Close</button></div>
 </div></dialog>
 
-<div id="undobar" hidden><span id="undo-msg" role="status"></span><button class="quiet" id="undo-btn" data-keepundo>Undo</button></div>
+<div id="undobar" hidden data-keepundo><span id="undo-msg" role="status"></span><button class="quiet" id="undo-btn" data-keepundo>Undo</button></div>
 <!-- save details -->
 <dialog id="saveDlg" aria-labelledby="sv-title"><div class="dlg">
   <h2 id="sv-title" tabindex="-1" autofocus>Where your results go</h2>
@@ -917,8 +917,9 @@ function removeHistory({words = null, from = 0, scope = 'lookups'}){
   afterRemoval(recs, true);
   return {p: gone.p.length, l: gone.l.length};
 }
-function showUndo(text){
+function showUndo(text, refused = false){
   $('undo-msg').textContent = text; $('undobar').hidden = false; document.documentElement.classList.add('undo');
+  $('undo-btn').hidden = refused || !pendingUndo;
   $('undo-btn').textContent = pendingUndo && pendingUndo.n > 1 ? `Undo ${pendingUndo.n} removals` : 'Undo';
 }
 function hideUndo(){ $('undobar').hidden = true; document.documentElement.classList.remove('undo'); }
@@ -941,7 +942,7 @@ function commitUndo(fromHide){
   pendingUndo = null; hideUndo();
   if (!fromHide) cloudSave(true);
 }
-let removalClosing = false; // dialogs the removal itself closes don't commit it
+
 const newRecordId = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, '0')).join(''); };
 let opts = {...DEFAULT_OPTS};
 const saveOpts = () => store.set('opts', opts);
@@ -2771,7 +2772,7 @@ function renderRecent(){
   $('l-recent').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
     const w = b.dataset.rm, chips = [...$('l-recent').querySelectorAll('[data-rm]')], i = chips.indexOf(b);
     const res = removeHistory({words: [w], scope: 'lookups'});
-    if (res.refused) return showUndo(`Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`);
+    if (res.refused) return showUndo(`Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`, true);
     showUndo(`Removed ${w}`);
     const after = [...$('l-recent').querySelectorAll('[data-rm]')];
     (after[Math.min(i, after.length - 1)] || $('l-recenthead')).focus();
@@ -3046,13 +3047,14 @@ function mergeBackup(d){
 function mergeRecords(list){
   if (!Array.isArray(list) || !list.length) return [];
   const now = Date.now(), have = new Map(removed.map(r => [r.id, r])), dropped = new Set(removedDropped), fresh = [];
+  let shrunk = false;
   for (const raw of list) {
     if (!validRecord(raw) || dropped.has(raw.id)) continue;
     const mine = have.get(raw.id);
-    if (mine) { if (raw.to < mine.to) { mine.to = raw.to; mine.from = Math.min(mine.from, mine.to); } continue; } // the smaller to wins
+    if (mine) { if (raw.to < mine.to) { mine.to = raw.to; mine.from = Math.min(mine.from, mine.to); shrunk = true; } continue; } // the smaller to wins
     fresh.push(recordOf(raw));
   }
-  if (!fresh.length) return [];
+  if (!fresh.length) { if (shrunk) store.set('removed', removed); return []; }
   snapshotBadges();
   purgeRows(fresh); // with the raw times: these rows were here before the record arrived
   for (const r of fresh) { r.to = Math.min(r.to, now); r.at = Math.min(r.at, now); r.from = Math.min(r.from, r.to); removed.push(r); }
@@ -3374,7 +3376,7 @@ $('wd-rmno').onclick = () => { $('wd-removebox').hidden = true; $('wd-remove').f
 function wordRemove(scope){
   const w = detailWord, res = removeHistory({words: [w], scope});
   if (res.refused) { $('wd-removenote').textContent = `Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`; return; }
-  removalClosing = true; $('wordDlg').close(); removalClosing = false;
+  $('wordDlg').dataset.byRemoval = '1'; $('wordDlg').close();
   showUndo(`Removed ${w}`);
   const tab = TABS.find(s => !$(s).hidden) || 'wordbook';
   ($(tab).querySelector('h2, h3') || $('undo-btn')).focus?.();
@@ -3402,7 +3404,7 @@ $('c-cancel').onclick = () => $('clearDlg').close();
 $('c-go').onclick = () => {
   const res = removeHistory({from: clearRange(), scope: $('c-practice').checked ? 'all' : 'lookups'});
   if (res.refused) { $('c-note').textContent = `Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}).`; return; }
-  removalClosing = true; $('clearDlg').close(); if ($('settings').open) $('settings').close(); removalClosing = false;
+  $('clearDlg').dataset.byRemoval = '1'; $('clearDlg').close(); if ($('settings').open) { $('settings').dataset.byRemoval = '1'; $('settings').close(); }
   showUndo(`Removed ${plural(res.l, 'look-up')}${res.p ? ` and ${plural(res.p, 'answer')}` : ''}`);
   $('undo-btn').focus();
 };
@@ -3414,7 +3416,8 @@ $('undo-btn').onclick = () => { undoRemoval(); ($('l-recenthead').offsetParent ?
 // Commit triggers: any other control, typing, a tab or dialog change (not the dialogs the removal closed), leaving.
 document.addEventListener('click', e => { if (pendingUndo && !e.target.closest?.('[data-keepundo]')) commitUndo(); }, true);
 document.addEventListener('input', () => { if (pendingUndo) commitUndo(); }, true);
-for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => { if (pendingUndo && !removalClosing) commitUndo(); });
+// The close event comes a moment after close(): a dialog the removal closed is marked, so its close doesn't commit.
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('close', () => { if (d.dataset.byRemoval) { delete d.dataset.byRemoval; return; } if (pendingUndo) commitUndo(); });
 $('wd-hear').onclick = () => sayText(detailWord);
 $('wd-spell').onclick = () => spellOut(detailWord);
 $('wd-practice').onclick = () => {

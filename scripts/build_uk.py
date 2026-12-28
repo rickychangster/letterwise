@@ -121,6 +121,8 @@ SENSES = {
     "licenses": ("licences", "licences is the British noun"),
     "curb": ("kerb", "kerb for the roadside edge"), "curbs": ("kerbs", "kerbs for roadside edges"),
     "check": ("cheque", "cheque for a bank cheque"), "checks": ("cheques", "cheques for bank cheques"),
+    "story": ("storey", "storey for a floor of a building"), "stories": ("storeys", "storeys for floors of a building"),
+    "draft": ("draught", "draught for air or beer from the tap"), "drafts": ("draughts", "draughts for air, or the game"),
 }
 
 # Normal in American English too: accepted with a neutral note, never called British.
@@ -132,6 +134,7 @@ BOTH = {
     "canceled": ["cancelled"], "canceling": ["cancelling"],
     "aging": ["ageing"], "ax": ["axe"], "omelet": ["omelette"], "omelets": ["omelettes"],
     "worshiped": ["worshipped"], "worshiping": ["worshipping"],
+    "dialog": ["dialogue"], "dialogs": ["dialogues"],
 }
 
 

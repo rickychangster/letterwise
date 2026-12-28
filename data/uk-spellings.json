@@ -27,6 +27,9 @@
   "catalogs": [
    "catalogues"
   ],
+  "dialog": [
+   "dialogue"
+  ],
   "judgment": [
    "judgement"
   ],
@@ -1768,6 +1771,14 @@
    "f": "kerb",
    "note": "kerb for the roadside edge"
   },
+  "draft": {
+   "f": "draught",
+   "note": "draught for air or beer from the tap"
+  },
+  "drafts": {
+   "f": "draughts",
+   "note": "draughts for air, or the game"
+  },
   "license": {
    "f": "licence",
    "note": "licence is the British noun"
@@ -1807,6 +1818,14 @@
   "programs": {
    "f": "programmes",
    "note": "programmes for TV or events"
+  },
+  "stories": {
+   "f": "storeys",
+   "note": "storeys for floors of a building"
+  },
+  "story": {
+   "f": "storey",
+   "note": "storey for a floor of a building"
   },
   "tire": {
    "f": "tyre",

@@ -864,7 +864,13 @@ const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${d.getM
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const norm = s => String(s).trim().toLowerCase();
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const fmtDay = t => { const d = new Date(t); return `${MON[d.getMonth()]} ${d.getDate()}`; };
+// Dates and weeks follow the phone's or browser's English locale: "14 Jan" and Monday weeks in the UK, "Jan 14" and
+// Sunday weeks in the US. Other languages keep US English, the app's language.
+const LOCALE = /^en\b/i.test(navigator.language || '') ? navigator.language : 'en-US';
+const DAY_FIRST = (() => { try { return new Intl.DateTimeFormat(LOCALE, {month: 'short', day: 'numeric'}).formatToParts(new Date(2027, 0, 14))[0].type === 'day'; } catch { return false; } })();
+const WEEK0 = (() => { try { const l = new Intl.Locale(LOCALE), w = l.getWeekInfo?.() || l.weekInfo; if (w?.firstDay) return w.firstDay % 7; } catch {} return /-(US|CA|PH|IN|JP|IL|BR|MX)$/i.test(LOCALE) || !/-/.test(LOCALE) ? 0 : 1; })();
+function weekDay(d){ return (d.getDay() - WEEK0 + 7) % 7; } // days since the week began
+function fmtDay(t){ const d = new Date(t); return DAY_FIRST ? `${d.getDate()} ${MON[d.getMonth()]}` : `${MON[d.getMonth()]} ${d.getDate()}`; }
 const ago = t => { const s = (Date.now() - t) / 1000; if (s < 60) return 'just now'; if (s < 3600) return `${Math.floor(s/60)} min ago`; if (s < 86400) return `${Math.floor(s/3600)} h ago`; return `on ${fmtDay(t)}`; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const ICON = {
@@ -1290,6 +1296,11 @@ function UK_CA_HAS(f){ return UK_CA.has(f); }
 const ukGet = (sec, w) => Object.hasOwn(UK[sec] || {}, w) ? UK[sec][w] : undefined; // never Object.prototype members ("constructor")
 for (const sec of ['pairs', 'both', 'canadian']) for (const [us, fs] of Object.entries(UK[sec] || {})) for (const f of fs) if (!UK_ONEWAY.has(f)) UK_US.set(f, us);
 for (const [us, s] of Object.entries(UK.senses)) UK_US.set(s.f, us);
+// An American word's British form, for the line under it in Look up: {f, note} (note: which sense), or null.
+function britishOf(w){
+  const k = String(w).toLowerCase(), pf = ukGet('pairs', k)?.find(f => !UK_ONEWAY.has(f)), sn = ukGet('senses', k), bf = ukGet('both', k)?.find(f => !UK_ONEWAY.has(f));
+  return pf ? {f: pf} : sn ? {f: sn.f, note: sn.note} : bf ? {f: bf, both: true} : null;
+}
 const apos = s => norm(s).replace(/\u2019/g, "'");
 // One word: how typed (a) relates to the asked word (b), both lowercase.
 function variantOf(a, b){
@@ -1415,7 +1426,7 @@ function comesBack(o, now = Date.now()){
   if (t <= now) return 'Ready for review.'; // not every due word fits in the next round (the review caps)
   const d = new Date(t), today = new Date(now); today.setHours(0, 0, 0, 0);
   const days = Math.round((new Date(d).setHours(0, 0, 0, 0) - today) / DAY); // round: a day can be 23 or 25 hours long
-  const when = days <= 0 ? 'later today' : days === 1 ? 'tomorrow' : days < 7 ? d.toLocaleDateString('en-US', {weekday: 'long'}) : `on ${fmtDay(t)}`;
+  const when = days <= 0 ? 'later today' : days === 1 ? 'tomorrow' : days < 7 ? d.toLocaleDateString(LOCALE, {weekday: 'long'}) : `on ${fmtDay(t)}`;
   return `Comes back ${when}.`;
 }
 // A round of n words. Reviews come first, up to 40% of the round: missed words that are due (fewest rings,
@@ -1576,10 +1587,21 @@ let networkVoicesDown = false;
 const NOVELTY_VOICE = /^(Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley|Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Junior|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Deranged|Hysterical|Pipe Organ|Fred|Ralph|Kathy)\b/i;
 // Lower is better; 99 never. Local Premium, then local Enhanced/Natural, then (online only) network natural voices
 // (Edge's Online voices, Google US English), then Samantha/Alex, then other local US voices, then other local English.
+// The phone's or browser's English region other than the US (GB, AU, IE, …), '' for the US or none: its voices come
+// first, so a British phone speaks with a British voice. The words keep their American spelling.
+function homeRegion(){
+  for (const l of (navigator.languages?.length ? navigator.languages : [navigator.language])) {
+    const m = /^en[-_]([a-z]{2})\b/i.exec(String(l || ''));
+    if (m) return m[1].toUpperCase() === 'US' ? '' : m[1].toUpperCase();
+  }
+  return '';
+}
 function voiceRank(v, online = navigator.onLine && !networkVoicesDown){
   const lang = String(v.lang || ''), tag = `${v.name} ${v.voiceURI}`, local = v.localService !== false;
   if (!/^en([-_]|$)/i.test(lang) || NOVELTY_VOICE.test(String(v.name))) return 99;
   if (!local && !online) return 99;
+  const home = homeRegion(), region = (/^en[-_]([a-z]{2})/i.exec(lang)?.[1] || '').toUpperCase();
+  if (home && region === home) return local ? (/premium/i.test(tag) ? 0 : /enhanced|natural|neural/i.test(tag) ? 0.5 : 1) : 1.5; // the home region first
   if (!/^en[-_]US$/i.test(lang)) return local ? 7 : 99;
   if (local && /premium/i.test(tag)) return 2;
   if (local && /enhanced|natural|neural/i.test(tag)) return 3;
@@ -2111,6 +2133,7 @@ function applyLookMode(){
   const learn = opts.lookMode === 'learn';
   $('l-form').hidden = !learn; $('l-justcopy').hidden = !learn;
   $('l-copy').disabled = learn && !current?.ok;
+  if ($('l-copyuk')) $('l-copyuk').disabled = learn && !current?.ok;
 }
 // Shown instead of a hidden word: what happened and where to change it. Nothing is logged.
 function showHidden(){
@@ -2133,10 +2156,12 @@ function showLookup(words, refine){
   $('l-alts').querySelectorAll('[data-alt]').forEach(b => b.onclick = () => showLookup([words[+b.dataset.alt]], true));
   const hs = HOMO[w.toLowerCase()];
   $('l-homo').innerHTML = hs ? `<p class="msg" style="width:100%;margin:0;text-align:center">Sounds like other words. Make sure this is the one you mean:</p>` + hs.map(([x, g]) => `<button class="quiet${x === w.toLowerCase() ? ' sel' : ''}" data-h="${esc(x)}"><b>${esc(x)}</b>: ${esc(g)}</button>`).join('') : '';
-  const us = UK_US.get(w.toLowerCase()), uv = us && variantOf(w.toLowerCase(), us);
+  const us = UK_US.get(w.toLowerCase()), uv = us && variantOf(w.toLowerCase(), us), gb = !uv && words.length === 1 ? britishOf(w) : null;
+  current.gb = gb?.f || null;
+  if (gb) $('l-homo').insertAdjacentHTML('beforeend', `<p class="msg" style="width:100%;margin:0;text-align:center">${gb.both ? `Also spelled <b>${esc(gb.f)}</b>.` : gb.note ? `In British spelling: <b>${esc(gb.f)}</b> (${esc(gb.note)}).` : `In British spelling: <b>${esc(gb.f)}</b>.`}</p><button class="quiet" id="l-copyuk">Copy ${esc(gb.f)}</button>`);
   if (uv) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(variantNote(uv, w, us))}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   $('l-homo').querySelectorAll('[data-h]').forEach(b => b.onclick = () => showLookup([b.dataset.h], true));
-  lookSay((uv ? variantNote(uv, w, us) + ' ' : '') + (hs ? `${w} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(w); return `${w}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
+  lookSay((uv ? variantNote(uv, w, us) + ' ' : '') + (gb ? `In British spelling: ${gb.f}. ` : '') + (hs ? `${w} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(w); return `${w}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
   setWord($('l-word'), w);
   $('l-parts').textContent = partsText(w);
   const prev = learningLog().filter(r => r.w.toLowerCase() === w.toLowerCase() && !r.ok && r.typed).map(r => r.typed);
@@ -2164,14 +2189,15 @@ function logLookup(result){
   markSaved();
   renderRecent(); renderHome();
 }
-async function copyWord(){
+async function copyWord(gb = false){
   if (!current) return;
-  const b = $('l-copy'), w = current.w; // a new search may clear current while the copy is in progress
+  const b = gb ? $('l-copyuk') : $('l-copy'), w = gb ? current.gb : current.w, base = current.w; // a new search may clear current meanwhile
+  if (!w || !b) return;
   try {
     if (can('copy')) { if (await safe(() => PLATFORM.copy(w), false) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(w);
-    if (current?.w !== w) return; // another word is on screen now: its button and announcements stay as they are
+    if (current?.w !== base) return; // another word is on screen now: its button and announcements stay as they are
     b.textContent = 'Copied'; b.classList.add('done'); b.disabled = false; lookSay(`Copied ${w}`);
-    setTimeout(() => { if (current) { b.textContent = `Copy ${current.w}`; b.classList.remove('done'); } }, 2000);
+    setTimeout(() => { if (current?.w === base) { b.textContent = `Copy ${w}`; b.classList.remove('done'); } }, 2000);
   } catch { $('l-verdict').textContent = 'Copy was blocked here. Select the word above and copy it.'; $('l-verdict').className = 'verdict'; }
 }
 function micState(on, text){ listening = on; if (on) $('l-micsettings').hidden = true; $('l-mic').classList.toggle('on', on); $('l-mic').setAttribute('aria-label', on ? 'Stop listening' : 'Start speaking'); if (text) $('l-state').textContent = text; }
@@ -2439,7 +2465,7 @@ function badgeSVG(b, locked){
     + (m.f ? `<path d="${m.f}" fill="#FFFFFF"/>` : '') + (m.t ? `<text x="${m.tx}" y="${m.ty}" text-anchor="middle" font-size="${m.ts}" font-weight="800" fill="#FFFFFF" font-family="var(--head)">${m.t}</text>` : '') + '</g></svg>';
 }
 let badgeIntro = 0; // the "You've already earned N badges" line: the count when first shown, for this visit only
-const badgeDay = (t, month = 'short') => { const d = new Date(t); return d.toLocaleDateString('en-US', {day: 'numeric', month, ...(d.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})}); };
+const badgeDay = (t, month = 'short') => { const d = new Date(t); return d.toLocaleDateString(LOCALE, {day: 'numeric', month, ...(d.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})}); };
 function renderBadges(){
   const got = {...badges()}, un = sprintOn() && sprintEarned();
   if (un) got.sprinter = {t: un.t, why: 'You unlocked Sprint by mastering more than 20 words.'}; // the secret one, shown once revealed
@@ -2656,7 +2682,7 @@ function renderStreak(){
   const k = streak(), el = $('g-streak');
   el.hidden = !k.best;
   if (!k.best) return;
-  const wd = n => numDate(n).toLocaleDateString('en-US', {weekday: 'long'});
+  const wd = n => numDate(n).toLocaleDateString(LOCALE, {weekday: 'long'});
   el.innerHTML = k.n ? `<span><b>${k.n}</b>-day streak${k.rest != null ? ` · rested ${esc(wd(k.rest))}` : ''}</span>${k.best > k.n ? `<small>Best streak: ${plural(k.best, 'day')}</small>` : ''}`
     : `<span>Best streak: ${plural(k.best, 'day')}</span>`;
 }
@@ -2667,7 +2693,7 @@ function renderCal(){
   const weeks = Math.max(8, Math.min(53, Math.floor((width + 2) / 14)));
   const counts = {}; for (const r of learningLog()) counts[dayKey(r.t)] = (counts[dayKey(r.t)] || 0) + 1;
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const start = new Date(today); start.setDate(start.getDate() - today.getDay() - (weeks - 1) * 7);
+  const start = new Date(today); start.setDate(start.getDate() - weekDay(today) - (weeks - 1) * 7);
   const lvl = n => !n ? 0 : n <= 5 ? 1 : n <= 15 ? 2 : n <= 30 ? 3 : 4;
   const k = streak(), rests = new Set([...streakMemo().streaks.flatMap(x => x.rests), ...k.rests]);
   calWeeks = weeks;
@@ -2691,7 +2717,7 @@ $('g-cal').addEventListener('pointermove', calTip);
 $('g-cal').addEventListener('pointerdown', calTip);
 $('g-cal').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
 function weekly(n = 12){
-  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - d.getDay() - (n - 1) * 7);
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - weekDay(d) - (n - 1) * 7);
   const out = [];
   for (let i = 0; i < n; i++) {
     const s = new Date(d); s.setDate(d.getDate() + i * 7); const e = new Date(s); e.setDate(s.getDate() + 7);
@@ -3684,6 +3710,7 @@ for (const [id, box] of [['p-check', 'p-in'], ['l-check', 'l-in'], ['sp-check', 
   $(id).addEventListener('click', () => { if (!fromKey && !$(box).value.trim() && document.activeElement === $(box)) $(box).blur(); fromKey = false; });
 }
 $('l-copy').onclick = () => { if (opts.lookMode === 'quick') logLookup('Quick'); copyWord(); };
+$('l-homo').addEventListener('click', e => { if (!e.target.closest('#l-copyuk')) return; if (opts.lookMode === 'quick') logLookup('Quick'); copyWord(true); });
 $('l-justcopy').onclick = () => { logLookup('No'); copyWord(); };
 $('l-hear').onclick = () => current && sayText(current.w);
 $('l-spell').onclick = () => current && spellOut(current.w);

@@ -2719,6 +2719,34 @@ const workWords = async page => {
         await ctx.close();
       }
     });
+    await check('British users: British spelling under American words, a British voice first, Monday weeks and "14 Jan"', async () => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block', locale: 'en-GB' });
+      const pg = await ctx.newPage();
+      await pg.addInitScript(() => { localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })); localStorage.setItem('sb.lookups', JSON.stringify([{ t: Date.now() - 864e5, w: 'color', ok: false, mode: 'quick' }])); window.__copied = []; navigator.clipboard.writeText = async t => { window.__copied.push(t); }; });
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { setLookMode('quick'); heardFinal('color'); });
+      assert.equal(await text(pg, '#l-homo'), 'In British spelling: colour.Copy colour');
+      await pg.waitForFunction(() => /In British spelling: colour\./.test(document.getElementById('l-say').textContent));
+      await pg.click('#l-copyuk');
+      await pg.waitForFunction(() => window.__copied.includes('colour'));
+      await pg.evaluate(() => runAction({ type: 'lookup', word: 'tire' }));
+      assert.match(await text(pg, '#l-homo'), /In British spelling: tyre \(tyre for a wheel\)\./, 'a sense pair names its sense');
+      await pg.evaluate(() => runAction({ type: 'lookup', word: 'dialog' }));
+      assert.match(await text(pg, '#l-homo'), /^Also spelled dialogue\./);
+      await pg.evaluate(() => runAction({ type: 'lookup', word: 'rhythm' }));
+      assert.equal(await pg.$('#l-copyuk'), null, 'no British line for words spelled the same');
+      const r = await pg.evaluate(() => {
+        const v = (lang, name, local = true) => ({ voiceURI: name, name, lang, localService: local });
+        return [homeRegion(), fmtDay(new Date(2027, 0, 14).getTime()), weekDay(new Date(2027, 0, 18)),
+          pickVoiceFrom([v('en-US', 'Samantha'), v('en-US', 'Zoe (Premium)'), v('en-GB', 'Daniel')], '').name];
+      });
+      assert.deepEqual(r, ['GB', '14 Jan', 0, 'Daniel'], 'region, date order, Monday starts the week, the British voice');
+      await ctx.close();
+      const us = await freshPage();
+      assert.deepEqual(await us.pg.evaluate(() => [homeRegion(), fmtDay(new Date(2027, 0, 14).getTime()), weekDay(new Date(2027, 0, 17))]), ['', 'Jan 14', 0], 'a US browser: Jan 14, Sunday weeks');
+      await us.ctx.close();
+    });
     await check('removals: the word key and hash are fixed', async () => {
       const { ctx, pg } = await freshPage();
       assert.deepEqual(await pg.evaluate(() => [fnv64(''), fnv64('a'), removalKey('  Don\u2019t   Go '), validRecord({ id: 'abcdefgh', h: null, from: 0, to: 5, scope: 'all', at: 4 })]), ['cbf29ce484222325', 'af63dc4c8601ec8c', "don't go", false]);

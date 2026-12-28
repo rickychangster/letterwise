@@ -440,16 +440,17 @@ html.kb #l-result:has(#l-in:focus) :is(#l-alts,#l-homo,.row.center:has(#l-hear),
         <h2 id="p-dtitle">Round done</h2>
         <p class="msg" id="p-dline"></p>
         <p class="msg" id="p-up" hidden></p>
-        <div id="p-badge"></div>
-        <div class="chips" id="p-rightchips" style="margin:12px 0 0"></div>
         <p class="sub" id="p-dsub"></p>
-        <div class="wotd" id="p-wotd" hidden></div>
-        <table class="review stack" id="p-review"><thead><tr><th>Word</th><th>You typed</th><th>Tip</th></tr></thead><tbody id="p-rbody"></tbody></table>
-        <div class="row" style="margin-top:22px">
+        <!-- The next step comes first, so it's in reach on a phone without scrolling past the badges and the review. -->
+        <div class="row" id="p-doneacts" style="margin-top:14px">
           <button class="primary" id="p-retry">Practice these again now</button>
           <button class="quiet" id="p-again">New round</button>
-          <button class="quiet" id="p-toanki" aria-haspopup="dialog">Make Anki cards from misses</button>
         </div>
+        <div id="p-badge"></div>
+        <div class="chips" id="p-rightchips" style="margin:12px 0 0"></div>
+        <div class="wotd" id="p-wotd" hidden></div>
+        <table class="review stack" id="p-review"><thead><tr><th>Word</th><th>You typed</th><th>Tip</th></tr></thead><tbody id="p-rbody"></tbody></table>
+        <div class="row" style="margin-top:18px"><button class="quiet" id="p-toanki" aria-haspopup="dialog">Make Anki cards from misses</button></div>
       </div>
     </div>
 
@@ -2010,7 +2011,8 @@ function finish(){
   $('p-retry').hidden = !session.retry.length;
   $('p-retry').textContent = `Practice ${session.retry.length === 1 ? 'this word' : `these ${session.retry.length}`} again now`;
   renderAll();
-  $(session.retry.length ? 'p-retry' : 'p-again').focus();
+  $(session.retry.length ? 'p-retry' : 'p-again').focus({preventScroll: true});
+  scrollTo({top: Math.max(0, $('p-done').getBoundingClientRect().top + scrollY - 16)}); // the summary from its title
 }
 
 /* ---------- look up ---------- */
@@ -2485,7 +2487,7 @@ function endSprint(completed, moveFocus = true){
   $('p-retry').hidden = !sp.misses.length;
   $('p-retry').textContent = `Practice ${sp.misses.length === 1 ? 'the word' : `the ${sp.misses.length}`} you missed`;
   renderAll();
-  if (moveFocus) $(sp.misses.length ? 'p-retry' : 'p-again').focus();
+  if (moveFocus) { $(sp.misses.length ? 'p-retry' : 'p-again').focus({preventScroll: true}); scrollTo({top: Math.max(0, $('p-done').getBoundingClientRect().top + scrollY - 16)}); }
 }
 $('sp-form').onsubmit = e => { e.preventDefault(); spCheck(); };
 $('sp-say').onclick = () => session?.kind === 'sprint' && session.cur && sayText(session.cur);

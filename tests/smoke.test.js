@@ -2527,6 +2527,16 @@ const workWords = async page => {
       await pg.evaluate(() => { hint(); hint(); }); // the hint grows the card while the keyboard is up (no focus or resize event)
       await pg.waitForTimeout(300);
       for (const id of ['p-in', 'p-check']) assert.ok(await inView(id), `${id} stays above the keyboard with a hint open`);
+      // A small Android phone: the page ends at the keyboard and becomes wider than tall, and is still portrait.
+      await pg.$eval('#p-in', e => e.blur());
+      await pg.setViewportSize({ width: 360, height: 640 });
+      await pg.waitForFunction(() => !document.documentElement.classList.contains('kb'));
+      // (A real phone stays portrait; Chromium's emulation would call a wider-than-tall page landscape.)
+      await pg.evaluate(() => Object.defineProperty(screen.orientation, 'type', { get: () => 'portrait-primary', configurable: true }));
+      await pg.focus('#p-in');
+      await pg.setViewportSize({ width: 360, height: 330 });
+      await pg.waitForFunction(() => document.documentElement.classList.contains('kb'), null, { timeout: 3000 });
+      for (const id of ['p-in', 'p-check']) assert.ok(await inView(id), `${id} is above the keyboard on a small phone`);
       // Look up's Learn box.
       await pg.$eval('#p-in', e => e.blur());
       await pg.setViewportSize({ width: 393, height: 852 });

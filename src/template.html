@@ -2398,7 +2398,8 @@ function startSprint(sl){
   setTimeout(sprintInView, 350); // after the keyboard has opened
 }
 // The phone keyboard scrolls the focused box into view, which can push the timer and End off the top: keep the card's top in view.
-function sprintInView(){ const vv = window.visualViewport, vt = vv ? vv.offsetTop : 0, vh = vv ? vv.height : innerHeight, top = $('p-sprint').getBoundingClientRect().top - vt; if (top < 0 || top > vh / 3) window.scrollTo({top: Math.max(0, top + scrollY - 12)}); }
+function sprintInView(){ if (document.documentElement.classList.contains('kb')) return keepInView($('sp-in')); // keyboard up: the same rule as every card
+  const vv = window.visualViewport, vt = vv ? vv.offsetTop : 0, vh = vv ? vv.height : innerHeight, top = $('p-sprint').getBoundingClientRect().top - vt; if (top < 0 || top > vh / 3) window.scrollTo({top: Math.max(0, top + scrollY - 12)}); }
 function spWord(keep = ''){
   if (!session.bag.length) session.bag = shuffle(session.pool.filter(w => w !== session.cur)); // reshuffled once the pool runs out
   session.cur = session.bag.pop(); session.phase = 'ask';
@@ -3336,20 +3337,25 @@ if (window.visualViewport) {
 const touchScreen = matchMedia('(any-pointer:coarse)'); // an iPad with a trackpad still has the on-screen keyboard
 const fullHeights = new Map(); // orientation -> the tallest visible height seen without a keyboard (survives rotating)
 let kbTimer = 0, lastH = 0;
-const orient = () => innerWidth > innerHeight || (screen.orientation?.type || '').startsWith('landscape') ? 'landscape' : 'portrait';
+// The device's orientation, not the page's shape: a small portrait phone's page is wider than tall once it ends at the keyboard.
+const orient = () => { const t = screen.orientation?.type; if (t) return t.startsWith('landscape') ? 'landscape' : 'portrait';
+  if (typeof window.orientation === 'number') return Math.abs(window.orientation) === 90 ? 'landscape' : 'portrait'; // older iOS
+  return innerWidth > innerHeight ? 'landscape' : 'portrait'; };
 function keyboardCheck(e){
   const vv = window.visualViewport, h = vv ? vv.height * vv.scale : innerHeight, k = orient(), el = document.activeElement;
   const field = !!el?.matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea,select');
   const typing = field && touchScreen.matches && !el.closest('dialog') && !el.readOnly;
   // A first look at this orientation while typing: guess from the screen (minus browser bars), not the keyboard-up height.
-  if (!fullHeights.has(k)) fullHeights.set(k, field ? Math.max(h, (k === 'landscape' ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height)) - 140) : h);
+  // (Landscape's browser bars are slimmer, and its keyboard leaves only about a third of the height.)
+  if (!fullHeights.has(k)) fullHeights.set(k, field ? Math.max(h, k === 'landscape' ? Math.min(screen.width, screen.height) - 60 : Math.max(screen.width, screen.height) - 140) : h);
   if (!field || h > fullHeights.get(k)) fullHeights.set(k, h);
   const up = typing && h < fullHeights.get(k) - 120;
   const changed = up !== document.documentElement.classList.contains('kb');
   if (changed) document.documentElement.classList.toggle('kb', up);
   // Only when the keyboard comes up, a field gets focus, or the space changes while it's up: never when the user
   // scrolls with the keyboard down (Android's address bar resizing the page would snap it back).
-  if (typing && (changed || e?.type === 'focusin' || (up && Math.abs(h - lastH) > 1))) settle();
+  // (A touch laptop clicked with a mouse has no keyboard coming: no scroll on focus there.)
+  if (typing && (changed || (e?.type === 'focusin' && (up || matchMedia('(pointer:coarse)').matches)) || (up && Math.abs(h - lastH) > 1))) settle();
   lastH = h;
 }
 const settle = () => { keepInView(document.activeElement); clearTimeout(kbTimer); kbTimer = setTimeout(() => keepInView(document.activeElement), 150); }; // again once the browser's own scroll settles

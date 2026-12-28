@@ -2319,14 +2319,14 @@ let badgeGen = 0; // bumped when stored badges change, so the memo recomputes
 function snapshotBadges(){
   const got = badgesNow(), keep = {};
   for (const [id, g] of Object.entries(got)) keep[id] = {t: g.t, ...(Number.isFinite(g.r) ? {r: g.r} : {})};
+  const sp = sprintEarned(); if (sp) keep.sprinter = {t: sp.t}; // Sprint stays unlocked, here and in backups
   store.set('badges', keep); badgeGen++;
-  if (sprintUnlocked() && !opts.sprintKept) { opts.sprintKept = 1; saveOpts(); }
 }
 function mergeBadges(b){
   if (!b || typeof b !== 'object') return;
   const mine = store.get('badges', null) || {}; let changed = false;
   for (const [id, s] of Object.entries(b)) {
-    if (!BADGES.some(x => x.id === id) || !s || !Number.isFinite(s.t) || s.t < 0 || s.t > Date.now() + DAY) continue;
+    if (!(id === 'sprinter' || BADGES.some(x => x.id === id)) || !s || !Number.isFinite(s.t) || s.t < 0 || s.t > Date.now() + DAY) continue;
     if (!mine[id] || s.t < mine[id].t) { mine[id] = {t: s.t, ...(Number.isFinite(s.r) ? {r: s.r} : {})}; changed = true; }
   }
   if (changed) { store.set('badges', mine); badgeGen++; }
@@ -2367,7 +2367,7 @@ function badgeSVG(b, locked){
 let badgeIntro = 0; // the "You've already earned N badges" line: the count when first shown, for this visit only
 const badgeDay = (t, month = 'short') => { const d = new Date(t); return d.toLocaleDateString('en-US', {day: 'numeric', month, ...(d.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})}); };
 function renderBadges(){
-  const got = {...badges()}, un = sprintOn() && sprintUnlocked();
+  const got = {...badges()}, un = sprintOn() && sprintEarned();
   if (un) got.sprinter = {t: un.t, why: 'You unlocked Sprint by mastering more than 20 words.'}; // the secret one, shown once revealed
   const earned = [...BADGES, ...(un ? [SPRINTER] : [])].filter(b => got[b.id]), next = BADGES.filter(b => !got[b.id]).slice(0, 3);
   const fmt = t => badgeDay(t), key = [...earned.map(b => `${b.id}@${got[b.id].t}`), '|', ...next.map(b => b.id)].join();
@@ -2380,7 +2380,7 @@ function renderBadges(){
 }
 $('g-badges').addEventListener('click', e => {
   const b = e.target.closest('[data-badge]'); if (!b) return;
-  const def = [...BADGES, SPRINTER].find(x => x.id === b.dataset.badge), un = def.id === 'sprinter' && sprintUnlocked();
+  const def = [...BADGES, SPRINTER].find(x => x.id === b.dataset.badge), un = def.id === 'sprinter' && sprintEarned();
   const g = un ? {t: un.t, why: 'You unlocked Sprint by mastering more than 20 words.'} : badges()[def.id];
   $('g-badges').querySelectorAll('[aria-pressed]').forEach(x => x.setAttribute('aria-pressed', x === b));
   $('g-badgemsg').textContent = g ? `${def.name}: ${g.why} Earned ${badgeDay(g.t, 'long')}.` : `${def.name}: ${def.how}`;
@@ -2397,7 +2397,9 @@ function celebrateBadges(){
 // been shown in a round summary (opts.sprintRevealed). Sprint answers count for nothing towards learning.
 const SPRINT_AT = 21, SPRINT_WORDS = 20;
 function sprintUnlocked(){ return replay().highs.find(h => h.n >= SPRINT_AT) || null; }
-function sprintOn(){ return !!opts.sprintRevealed && (!!sprintUnlocked() || !!opts.sprintKept); } // kept unlocked once a removal could take its words away
+// Unlocked by its mastered words, or kept from before a removal took some away (stored with the badges, so it travels).
+function sprintEarned(){ const u = sprintUnlocked(), s = (store.get('badges', null) || {}).sprinter; return u && (!s || u.t <= s.t) ? u : s && Number.isFinite(s.t) ? s : u; }
+function sprintOn(){ return !!opts.sprintRevealed && !!sprintEarned(); }
 const SPRINTER = {id: 'sprinter', name: 'Sprinter', fam: 'm'};
 // Mastered words, topped up with 1–2 ring words, then seen words; never sound-alikes (Sprint has no context line).
 function sprintPool(){
@@ -2542,7 +2544,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && spr
 new MutationObserver(ms => { if (sprintRunning() && ms.some(m => m.target.tagName === 'DIALOG' && m.target.open)) endSprint(false, false); }).observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open']});
 // The reveal, in the first round summary after the unlock.
 function revealSprint(){
-  if (opts.sprintRevealed || !sprintUnlocked()) return '';
+  if (opts.sprintRevealed || !sprintEarned()) return '';
   opts.sprintRevealed = 1; saveOpts();
   return `<div class="newbadge pop">${badgeSVG(SPRINTER)}<p style="margin:0">You've mastered more than 20 words, so here's something new: <b>Sprint.</b> Spell as many as you can in a minute, or choose No timer. It's just for fun and never changes your progress.</p></div>`;
 }

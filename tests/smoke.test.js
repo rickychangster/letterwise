@@ -2584,6 +2584,14 @@ const workWords = async page => {
       assert.deepEqual(said, [], 'and the next word isn\'t spoken over the Wordbook');
       await ctx.close();
     });
+    await check('removals: Sprint\'s unlock is kept with the badges and travels in a backup', async () => {
+      const { ctx, pg } = await freshPage(rmSeed());
+      assert.equal(await pg.evaluate(() => !!sprintEarned()), false);
+      await pg.evaluate(t => mergeBackup({ app: 'letterwise', version: 1, log: [], lookups: [], badges: { sprinter: { t }, nonsense: { t } } }), Date.now() - 864e5);
+      assert.equal(await pg.evaluate(() => !!sprintEarned()), true, 'a backup carries Sprint unlocked');
+      assert.equal(await pg.evaluate(() => 'nonsense' in JSON.parse(localStorage.getItem('sb.badges'))), false, 'unknown badges are ignored');
+      await ctx.close();
+    });
     await check('removals: a reminder answer from before a removal stays removed', async () => {
       const { ctx, pg } = await freshPage(rmSeed());
       await pg.evaluate(() => { removeHistory({ words: ['rhythm'], scope: 'all' }); commitUndo(); });

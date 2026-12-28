@@ -2033,7 +2033,7 @@ const workWords = async page => {
       ];
       const { ctx, pg } = await freshPage({ 'sb.log': rows });
       assert.equal(await pg.evaluate(() => [explain('nife', 'knife', 'Silent / missing letter'), explain('necesary', 'necessary', 'Missing letter'), explain('xqzt', 'rhythm', 'Other')].join(' | ')),
-        'knife has a silent k. Silent letters are easy to miss. | necessary needs a second s too. | This one has a few tricky spots. Compare the tiles below.');
+        "knife has a silent k. Silent letters are easy to miss. | necessary needs a second s too. | That's a long way from it. Look at the word, then try again.", 'a far guess is not "tricky spots"');
       assert.equal(await pg.evaluate(() => [explain('knowlege', 'knowledge', 'Missing letter'), explain('wensday', 'Wednesday', 'Missing letter'), explain('accoodate', 'accommodate', 'Missing letter')].join(' | ')), 'knowledge also has "d". | Wednesday also has "d" and "e". | accommodate also has double m.');
       assert.equal(await pg.evaluate(() => ['alloed', 'beginng', 'rythm', 'thum', 'probaly'].map(t => { const w = { alloed: 'allotted', beginng: 'beginning', rythm: 'rhythm', thum: 'thumb', probaly: 'probably' }[t]; return explain(t, w, mistakeType(t, w)); }).join(' | ')),
         'allotted also has double t. | beginning also has "i" and "n". | rhythm has a silent h. Silent letters are easy to miss. | thumb has a silent b. Silent letters are easy to miss. | probably also has "b".');
@@ -2607,6 +2607,35 @@ const workWords = async page => {
       await b.pg.waitForFunction(() => /isn't shown/.test(document.getElementById('l-say').textContent));
       await b.ctx.close();
     });
+    await check('1.3.2 UX review round 2: a batch keeps naming what stays; voice replaces a typed search; nothing to clear can\'t be pressed', async () => {
+      const now = Date.now(), d = 864e5;
+      const { ctx, pg } = await freshPage({ 'sb.log': [{ t: now - 3 * d, w: 'rhythm', typed: 'rythm', ok: false, type: 'Missing letter', hints: 0 }, { t: now - 2 * d, w: 'liaison', typed: 'liason', ok: false, type: 'Vowel sounds', hints: 0 }],
+        'sb.lookups': [{ t: now - 2 * d, w: 'rhythm', ok: false, mode: 'learn' }, { t: now - 6e6, w: 'liaison', ok: false, mode: 'learn' }, { t: now - 5e6, w: 'gorgeous', ok: true, mode: 'learn' }] });
+      await pg.click('#tab-lookup'); await pg.click('#l-edit');
+      await pg.click('[data-rm="liaison"]'); await pg.click('[data-rm="rhythm"]'); await pg.click('[data-rm="gorgeous"]');
+      assert.equal(await text(pg, '#undo-msg'), '3 words removed. liaison and rhythm are still in your Wordbook.');
+      assert.equal(await text(pg, '#undo-more'), 'Remove their answers too');
+      assert.equal(await text(pg, '#undo-btn'), 'Undo all 3');
+      await pg.click('#undo-more');
+      assert.equal(await text(pg, '#undo-msg'), '3 words removed.', 'nothing left in the Wordbook to mention');
+      assert.equal((await ls(pg, 'sb.log')).length, 0);
+      await pg.click('#undo-btn');
+      assert.deepEqual([(await ls(pg, 'sb.log')).length, (await ls(pg, 'sb.lookups')).length], [2, 3], 'Undo all puts everything back');
+      await pg.click('#l-edit');
+      await pg.fill('#l-guess', 'seperate'); await pg.press('#l-guess', 'Enter');
+      await pg.evaluate(() => heardFinal('rhythm'));
+      assert.deepEqual([await pg.inputValue('#l-guess'), await text(pg, '#l-sugg'), await text(pg, '#l-word')], ['', '', 'rhythm'], 'the spoken word replaces the typed search');
+      await pg.waitForFunction(() => /^rhythm\. Tricky parts: rh\.$/.test(document.getElementById('l-say').textContent));
+      assert.equal(await text(pg, '#l-inlbl'), 'Type rhythm yourself to unlock Copy', 'the word is named next to the box');
+      await ctx.close();
+      const c = await freshPage({ 'sb.lookups': [{ t: Date.now() - 2 * 864e5, w: 'rhythm', ok: false, mode: 'learn' }] });
+      await c.pg.click('#gear'); await c.pg.click('#o-clear');
+      assert.equal(await text(c.pg, '#c-count'), "That's 0 look-ups.");
+      assert.equal(await c.pg.isDisabled('#c-go'), true, 'nothing in the last hour: Remove is off');
+      await c.pg.check('input[name=c-range][value=all]');
+      assert.equal(await c.pg.isDisabled('#c-go'), false);
+      await c.ctx.close();
+    });
     await check('1.3.2 review fixes: tricky parts in words, the reading font on the spelled word (#13, #14)', async () => {
       const { ctx, pg } = await freshPage();
       await pg.click('#tab-lookup');
@@ -2752,7 +2781,7 @@ const workWords = async page => {
       const { ctx, pg } = await freshPage(rmSeed());
       await pg.click('#tab-lookup'); await pg.click('#l-edit');
       await pg.click('[data-rm="gorgeous"]'); await pg.click('[data-rm="zeitgeist"]');
-      assert.equal(await text(pg, '#undo-btn'), 'Undo 2 removals');
+      assert.equal(await text(pg, '#undo-btn'), 'Undo all 2');
       await pg.click('#undo-msg'); // a tap on the bar's text doesn't commit
       assert.ok(await pg.isVisible('#undo-btn'));
       await pg.waitForTimeout(80);

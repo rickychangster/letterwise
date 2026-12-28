@@ -138,7 +138,7 @@ dialog{--fit:min(calc(100vw - 84px),540px)}
 .dbars{display:flex;gap:6px}
 .dbars i{flex:1;height:10px;border-radius:4px;background:var(--soft)}
 .dbars i.ok{background:var(--ok)}.dbars i.help{background:var(--h1)}.dbars i.bad{background:var(--line)}
-.daily textarea{width:100%;font:inherit;font-size:.9rem;border:1.5px solid var(--field);border-radius:12px;padding:8px;background:var(--surface);color:var(--ink);resize:none}
+.daily textarea{width:100%;font:inherit;font-size:max(16px,.9rem);border:1.5px solid var(--field);border-radius:12px;padding:8px;background:var(--surface);color:var(--ink);resize:none}
 .wotd{margin-top:14px;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:var(--surface);max-width:760px}
 .wotd .word{font-size:min(2.4rem,calc(var(--fit,680px) / (var(--len,8) * .8)));margin:4px 0}
 .sprintrow{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:center}
@@ -1541,6 +1541,8 @@ function browserSay(text, rate, seq = speechSeq, retried = false){
         speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
         const used = voice; // the voice this utterance uses (pickVoice may change the global meanwhile)
+        // A chosen device voice with no device voice left to use: stay quiet rather than let the browser pick (an online one).
+        if (!used && opts.voiceId && speechSynthesis.getVoices().find(v => v.voiceURI === opts.voiceId)?.localService !== false && speechSynthesis.getVoices().length) { off(); return res(); }
         if (used) u.voice = used; u.lang = used?.lang || 'en-US'; u.rate = rate;
         const done = () => { clearTimeout(guard); off(); res(); };
         const guard = setTimeout(done, 4000 + text.length * 150);
@@ -1549,7 +1551,7 @@ function browserSay(text, rate, seq = speechSeq, retried = false){
         // audio device or a missing tap ("audio-busy", "not-allowed").
         u.onerror = e => {
           const real = ['network', 'synthesis-failed', 'synthesis-unavailable', 'voice-unavailable', 'audio-hardware'].includes(e?.error);
-          if (real && used) { failedVoices.add(used.voiceURI); if (used.localService === false) networkVoicesDown = true; pickVoice(); }
+          if (real && used) { failedVoices.add(used.voiceURI); if (used.localService === false && ['network', 'synthesis-unavailable'].includes(e.error)) networkVoicesDown = true; pickVoice(); }
           if (real && !retried && seq === speechSeq && used) { clearTimeout(guard); off(); res(browserSay(text, rate, seq, true)); }
           else done();
         };
@@ -2396,7 +2398,7 @@ function startSprint(sl){
   setTimeout(sprintInView, 350); // after the keyboard has opened
 }
 // The phone keyboard scrolls the focused box into view, which can push the timer and End off the top: keep the card's top in view.
-function sprintInView(){ const top = $('p-sprint').getBoundingClientRect().top; if (top < 0 || top > innerHeight / 3) window.scrollTo({top: Math.max(0, top + scrollY - 12)}); }
+function sprintInView(){ const vv = window.visualViewport, vt = vv ? vv.offsetTop : 0, vh = vv ? vv.height : innerHeight, top = $('p-sprint').getBoundingClientRect().top - vt; if (top < 0 || top > vh / 3) window.scrollTo({top: Math.max(0, top + scrollY - 12)}); }
 function spWord(keep = ''){
   if (!session.bag.length) session.bag = shuffle(session.pool.filter(w => w !== session.cur)); // reshuffled once the pool runs out
   session.cur = session.bag.pop(); session.phase = 'ask';
@@ -3328,24 +3330,43 @@ if (window.visualViewport) {
 }
 
 /* ---------- keyboard up: the compact layout (html.kb) ---------- */
-// An answer box is focused and the visible height is well below the height seen with nothing being typed. That works
-// whether the page shrinks for the keyboard (Android, the iPhone app) or the keyboard covers it (mobile Safari).
-let fullHeight = 0;
+// On a touch screen, an answer box is focused and the visible height (in screen pixels, so pinch-zoom doesn't count) is
+// well below the height seen at this width with nothing being typed. That works whether the page shrinks for the keyboard
+// (Android, the iPhone app) or the keyboard covers it (mobile Safari). Not for fields in dialogs (Settings, Anki).
+const touchScreen = matchMedia('(hover:none) and (pointer:coarse)');
+const fullHeights = new Map(); // width -> the tallest visible height seen there without a keyboard (survives rotating)
+let kbTimer = 0;
 function keyboardCheck(){
-  const h = window.visualViewport ? visualViewport.height : innerHeight, el = document.activeElement;
-  const typing = !!el?.matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea,select');
-  if (!typing || h > fullHeight) fullHeight = h;
-  const up = typing && h < fullHeight - 120;
-  if (up === document.documentElement.classList.contains('kb')) return;
-  document.documentElement.classList.toggle('kb', up);
-  // The card you're typing in starts at the top of what's visible, not pushed above it.
-  if (up) { const card = el.closest('.card, dialog'); if (card && !card.matches('dialog')) scrollTo({top: Math.max(0, card.getBoundingClientRect().top + scrollY - 8 - (visualViewport?.offsetTop || 0))}); }
+  const vv = window.visualViewport, h = vv ? vv.height * vv.scale : innerHeight, w = Math.round(innerWidth), el = document.activeElement;
+  const field = !!el?.matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea,select');
+  const typing = field && touchScreen.matches && !el.closest('dialog');
+  if (!field || h > (fullHeights.get(w) || 0)) fullHeights.set(w, Math.max(h, field ? 0 : h));
+  const up = typing && h < (fullHeights.get(w) || h) - 120;
+  if (up !== document.documentElement.classList.contains('kb')) document.documentElement.classList.toggle('kb', up);
+  if (field && touchScreen.matches) { keepInView(el); clearTimeout(kbTimer); kbTimer = setTimeout(() => keepInView(document.activeElement), 150); } // again once the browser's own scroll settles
+}
+// The focused field and what you need with it stay in what's visible: a practice or Look up card starts at the top
+// of the visible area, but never so far that its answer box or Check button goes under the keyboard. (The iPhone app's
+// keyboard plugin stops WebKit doing this for any field, so other fields are scrolled into view here too.)
+function keepInView(el){
+  if (!el?.matches?.('input,textarea,select')) return;
+  if (el.closest('dialog') || el.closest('#p-sprint')) return el.closest('dialog') ? el.scrollIntoView({block: 'nearest'}) : sprintInView(); // dialogs scroll themselves; Sprint keeps its timer in view
+  const vv = window.visualViewport, visTop = vv ? vv.offsetTop : 0, visBottom = visTop + (vv ? vv.height : innerHeight);
+  const form = el.closest('form') || el, anchor = el.closest('.card') || el;
+  const ideal = anchor.getBoundingClientRect().top - 8 - visTop;        // scrolling this far puts the card's top at the top
+  const need = form.getBoundingClientRect().bottom + 8 - visBottom;     // at least this far keeps the form above the keyboard
+  const s = Math.max(ideal, need);
+  if (Math.abs(s) > 1) scrollTo({top: Math.max(0, scrollY + s)});
 }
 if (window.visualViewport) visualViewport.addEventListener('resize', keyboardCheck);
 addEventListener('resize', keyboardCheck);
 addEventListener('focusin', () => setTimeout(keyboardCheck, 50));
 addEventListener('focusout', () => setTimeout(keyboardCheck, 50));
-addEventListener('orientationchange', () => { fullHeight = 0; setTimeout(keyboardCheck, 300); });
+// Tapping blank space puts the keyboard away (the iPhone app has no ✓ bar, and the header and tabs are hidden while typing).
+document.addEventListener('pointerdown', e => {
+  if (!document.documentElement.classList.contains('kb') || e.target.closest('input,textarea,select,button,a,label,[role=button],[tabindex],.tile,.tiles')) return;
+  document.activeElement?.blur?.();
+});
 
 ['p-sword', 'l-word', 'wd-word'].forEach(id => wordRO.observe($(id)));
 

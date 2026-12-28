@@ -358,6 +358,7 @@ html.kb #p-ctx:empty,html.kb #p-hintview:empty{display:none}
 html.kb #lookup:has(#l-in:focus) :is(h2,.seg,#l-modehelp,.hero,#l-gform,#l-sugg),
 html.kb #l-result:has(#l-in:focus) :is(#l-alts:empty,#l-homo:empty,.row.center:has(#l-hear),#l-form .lbl,#l-homo .msg){display:none}
 html.kb #l-result:has(#l-in:focus):has(#l-homo:not(:empty)) #l-tricky{display:none}
+html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* A word is showing: on a phone the search area above it shrinks, so the result starts higher. */
 @media(max-width:700px){
   #lookup:has(#l-result:not([hidden])) :is(#l-modehelp,.hero .keys){display:none}
@@ -1940,7 +1941,7 @@ function revealAction(card, btn){
   placeAction(card, btn);
 }
 // The user's own scroll wins: a touch, wheel or key ends the re-placing.
-for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, () => { revealTarget = null; }, {passive: true});
+for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, e => { if (ev !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) revealTarget = null; }, {passive: true}); // scroll keys only: some phone keyboards send Enter twice
 function placeAction(card, btn){
   const tabs = $('tabs'), ts = getComputedStyle(tabs), vv = window.visualViewport;
   const visTop = vv ? vv.offsetTop : 0, limit = ts.position === 'fixed' && ts.display !== 'none' ? tabs.getBoundingClientRect().top : visTop + (vv ? vv.height : innerHeight);

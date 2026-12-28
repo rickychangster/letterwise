@@ -132,9 +132,9 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 @media(max-width:700px){#undobar{bottom:calc(76px + env(safe-area-inset-bottom,0px))}html.kb #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
 @media(max-width:700px) and (hover:none){body:has(input:not([type=checkbox],[type=radio],[type=range]):focus) #undobar{bottom:calc(8px + env(safe-area-inset-bottom,0px))}}
 html.undo main.wrap{padding-bottom:calc(6.5rem + 36px + 64px)}
-html.undo{scroll-padding-bottom:calc(6.5rem + 64px)} /* focus after a removal stays clear of the bar */
+html.undo{scroll-padding-bottom:calc(max(6.5rem, var(--undoh, 0px) + 3rem) + 64px)} /* focus after a removal stays clear of the bar */
 html.kb.undo main.wrap{padding-bottom:72px}
-#undobar{max-width:calc(100vw - 24px)}#undo-msg{min-width:0}#undo-btn,#undo-more{flex-shrink:0}
+#undobar{max-width:calc(100vw - 24px);flex-wrap:wrap;justify-content:flex-end}#undo-msg{flex:1 1 12em;min-width:0}#undobar.two #undo-msg{flex-basis:100%}#undo-btn,#undo-more{flex-shrink:0}
 #l-edittools{gap:8px}#l-edittools button{padding:0 14px}
 .chipx{display:inline-flex;align-items:center;gap:2px}.chipx .rm{min-width:44px;min-height:44px;padding:0 10px}
 .row:has(> #p-toanki[hidden]){display:none}
@@ -693,8 +693,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
     <h3>Words</h3>
     <label class="check"><input type="checkbox" id="o-family" aria-describedby="o-familyhelp"> Family-friendly words</label>
     <p class="msg" id="o-familyhelp" style="margin-top:-6px">Hides strong swear words, explicit sexual words and slurs everywhere in Letterwise: in look-ups, suggestions, practice, reminders and Anki files.</p>
-    <div id="o-familyconfirm" class="note" hidden>
-      <p>Show strong swear words, explicit sexual words and slurs in look-ups, suggestions, practice and reminders?</p>
+    <div id="o-familyconfirm" class="note" role="group" aria-labelledby="o-familyq" hidden>
+      <p id="o-familyq">Show strong swear words, explicit sexual words and slurs in look-ups, suggestions, practice and reminders?</p>
       <div class="row"><button class="quiet" id="o-familyoff">Show them</button><button class="primary" id="o-familykeep">Keep them hidden</button></div>
     </div>
     <h3>Sounds</h3>
@@ -932,10 +932,11 @@ function removeHistory({words = null, from = 0, scope = 'lookups', extend = fals
 }
 let undoMore = null; // the word "Remove answers too" acts on (a look-up just removed, with practice answers left)
 function showUndo(text, refused = false, more = null){
-  undoMore = more; $('undo-more').hidden = !more;
+  undoMore = more; $('undo-more').hidden = !more; $('undobar').classList.toggle('two', !!more);
   $('undo-msg').textContent = text; $('undo-say').textContent = ''; setTimeout(() => { $('undo-say').textContent = text; }, 50); $('undobar').hidden = false; document.documentElement.classList.add('undo');
   $('undo-btn').hidden = !pendingUndo; // a refusal keeps an earlier batch's Undo
   $('undo-btn').textContent = pendingUndo && pendingUndo.n > 1 ? `Undo ${pendingUndo.n} removals` : 'Undo';
+  document.documentElement.style.setProperty('--undoh', `${$('undobar').offsetHeight}px`); // focus scrolls clear of a tall bar
 }
 // "Remove answers too": the word's practice answers join the same Undo (not while it's in a running Daily five).
 function undoMoreClick(){
@@ -1048,13 +1049,13 @@ function renderSave(){
   $('save').classList.toggle('bad', bad);
   $('save-ico').innerHTML = icon; $('save-text').textContent = text;
   $('save').setAttribute('aria-label', `${text}. Show saving details`);
-  const cloudOn = can('cloud') && opts.cloud;
+  const cloudOn = can('cloud') && cloudOK && opts.cloud;
   $('sv-where').textContent = (PLATFORM ? 'This device' : 'This browser') + (cloudOn ? ` and ${cloudName()}` : '');
   // History from before this was recorded (or restored) still counts as saved: its newest entry.
   const last = save.last || Math.max(0, ...[log.at(-1)?.t, lookups.at(-1)?.t].filter(Number.isFinite));
   $('sv-last').textContent = last ? ago(last) : 'Not yet';
   $('sv-cloud').hidden = !cloudOn;
-  $('sv-cloud').textContent = cloudOn ? (opts.cloudAt ? `The copy in ${cloudName()} was last saved ${ago(opts.cloudAt)}.` : `The copy in ${cloudName()} hasn't been saved yet.`) : '';
+  $('sv-cloud').textContent = cloudOn ? cloudErr || (opts.cloudAt ? `The copy in ${cloudName()} was last saved ${ago(opts.cloudAt)}.` : `The copy in ${cloudName()} hasn't been saved yet.`) : '';
   $('in-save').textContent = `Your results are saved ${where()}.`;
 }
 function markSaved(){ save.last = Date.now(); store.set('lastSave', save.last); renderSave(); }
@@ -1178,7 +1179,7 @@ function trickyHTML(word){
   return out + esc(word.slice(last));
 }
 // The tricky parts in words, for the line under the word (and so screen readers hear which parts): "ss and ary".
-function trickyParts(word){ const re = new RegExp(TRICKY.source, 'gi'), out = []; let m; while ((m = re.exec(word))) out.push(m[0].toLowerCase()); return out; }
+function trickyParts(word){ const re = new RegExp(TRICKY.source, 'gi'), out = []; let m; while ((m = re.exec(word))) out.push(m[0].toLowerCase()); return [...new Set(out)]; }
 function setWord(el, w){
   el.innerHTML = trickyHTML(w);
   el.style.setProperty('--len', String(Math.max(4, w.length)));
@@ -1849,7 +1850,7 @@ function hint(){
 }
 // After 3 misses in a row: one calm line (once a round), and a mastered word comes next for a quick win (order only).
 // Move on, after the second wrong retype. On the last word (nothing else left in the round) it finishes the round.
-const canMoveOn = () => session.retypes >= 2;
+const canMoveOn = () => session.retypes >= 2; // any word, the last one included
 const lastLeft = w => !session.words.slice(session.i + 1).some(x => x !== w);
 // "Close." only for a retype near the word; anything else is "Not yet."
 const nearWord = (typed, w) => lev(norm(typed), norm(w)) <= Math.max(1, Math.round(w.length / 4));
@@ -2132,10 +2133,10 @@ function logLookup(result){
 }
 async function copyWord(){
   if (!current) return;
-  const b = $('l-copy');
+  const b = $('l-copy'), w = current.w; // a new search may clear current while the copy is in progress
   try {
     if (can('copy')) { if (await safe(() => PLATFORM.copy(current.w), false) === false) throw new Error('copy failed'); } else await navigator.clipboard.writeText(current.w);
-    b.textContent = 'Copied'; b.classList.add('done'); b.disabled = false; lookSay(`Copied ${current.w}`);
+    b.textContent = 'Copied'; b.classList.add('done'); b.disabled = false; lookSay(`Copied ${w}`);
     setTimeout(() => { if (current) { b.textContent = `Copy ${current.w}`; b.classList.remove('done'); } }, 2000);
   } catch { $('l-verdict').textContent = 'Copy was blocked here. Select the word above and copy it.'; $('l-verdict').className = 'verdict'; }
 }
@@ -2559,6 +2560,7 @@ function endSprint(completed, moveFocus = true){
   sp.phase = 'done'; syncRunning();
   $('p-sprint').hidden = true; $('p-done').hidden = false;
   for (const id of ['p-review', 'p-up', 'p-wotd', 'p-toanki']) $(id).hidden = true;
+  $('p-rbody').innerHTML = ''; // a removal later mustn't bring back the last round's table
   $('p-badge').innerHTML = ''; $('p-dline').textContent = ''; $('p-rightchips').innerHTML = '';
   const started = !!sp.r;
   $('p-dtitle').textContent = !started || !sp.right ? (completed && sp.sl ? 'Time\'s up' : 'Sprint ended') : run && !sp.sl && completed ? runText(run) : `${plural(sp.right, 'word')} right`;
@@ -2814,14 +2816,14 @@ function renderRecent(){
     : `<button class="quiet" data-recent="${esc(w)}">${esc(w)}</button>`).join('') : '<span class="msg">None yet.</span>';
   // In Edit, a word opens its page (with Remove from history), instead of looking it up again.
   $('l-recent').querySelectorAll('[data-recent]').forEach(b => b.onclick = () => recentEdit ? openWord(b.dataset.recent) : showLookup([b.dataset.recent]));
-  $('l-recentnote').textContent = recentEdit ? '✕ removes a word\'s look-ups. A word you\'ve practiced stays in your Wordbook: tap the word to remove its answers too.' : 'Every word you look up is added to your practice rounds.';
+  $('l-recentnote').textContent = recentEdit ? '✕ removes a word\'s look-ups. A word you\'ve practiced stays in your Wordbook: choose the word to remove its answers too.' : 'Every word you look up is added to your practice rounds.';
   $('l-recent').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
     const w = b.dataset.rm, chips = [...$('l-recent').querySelectorAll('[data-rm]')], i = chips.indexOf(b);
     const res = removeHistory({words: [w], scope: 'lookups'});
     if (res.refused) return showUndo(`Too many removals saved here (${REMOVE_LOCAL_CAP.toLocaleString()}). Use Clear look-ups instead.`, true);
     // The ✕ removes look-ups only: say so when the word stays in the Wordbook and practice, and offer the rest.
-    const still = log.some(r => wordHash(r.w) === wordHash(w)), n = pendingUndo?.n || 1;
-    showUndo(n > 1 ? `${n} words removed.${still ? ` ${w} is still in your Wordbook.` : ''}` : still ? `Removed ${w} from look-ups. It's still in your Wordbook.` : `Removed ${w}`, false, still ? w : null);
+    const still = log.some(r => wordHash(r.w) === wordHash(w)), n = pendingUndo?.n || 1, ranged = pendingUndo?.records.some(r => r.h === null);
+    showUndo(n > 1 ? `${ranged ? `${n} removals` : `${n} words removed`}.${still ? ` ${w} is still in your Wordbook.` : ''}` : still ? `Removed ${w}'s look-ups. Still in your Wordbook.` : `Removed ${w}`, false, still ? w : null);
     const after = [...$('l-recent').querySelectorAll('[data-rm]')];
     (after[Math.min(i, after.length - 1)] || $('l-recenthead')).focus();
   });
@@ -2924,14 +2926,16 @@ let reminderNow = null; // the latest reminder setting from Settings, and what w
 // After a removal (or an Undo, or a removal from another device): the reminder's questions are rebuilt from what's
 // left. Never from the Settings fields (they may not be filled in this session), and never when the reminder is off
 // or notifications are blocked (setting it then would switch it off or ask for permission).
-async function rescheduleReminder(){
+// clearDelivered (after a removal): reminders already showing may ask a removed word, so the app takes them off the
+// lock screen, even when the questions ahead didn't change.
+async function rescheduleReminder({clearDelivered = false} = {}){
   if (!can('reminders', 'get') || !can('reminders', 'set')) return;
   const g = await safe(() => PLATFORM.reminders.get(), null);
   if (!g?.enabled || g.blocked) return;
   const hour = reminderNow?.hour ?? g.hour, minute = reminderNow?.minute ?? g.minute, quiz = reminderQuiz(), sent = JSON.stringify([hour, minute, quiz]);
-  if (reminderNow?.sent === sent) return;
+  if (reminderNow?.sent === sent && !clearDelivered) return;
   reminderNow = {enabled: true, hour, minute, sent};
-  await safe(() => PLATFORM.reminders.set({enabled: true, hour, minute, quiz}));
+  await safe(() => PLATFORM.reminders.set({enabled: true, hour, minute, quiz, ...(clearDelivered ? {clearDelivered: true} : {})}));
 }
 // What a removal changes on screen, for removals made here and those arriving from another device.
 function afterRemoval(records, local){
@@ -2953,15 +2957,17 @@ function afterRemoval(records, local){
     const gone = w => wordAll.some(r => r.h === wordHash(w));
     session.retry = session.retry.filter(w => !gone(w));
     if (Array.isArray(session.misses)) session.misses = session.misses.filter(w => !gone(w));
-    for (const b of document.querySelectorAll('#p-rightchips [data-word], #p-rbody [data-word]')) if (gone(b.dataset.word)) (b.closest('tr') || b).remove();
-    if (!$('p-rightchips').querySelector('[data-word]')) $('p-rightchips').innerHTML = '';
-    $('p-review').hidden = !$('p-rbody').rows.length;
+    if (session.kind !== 'sprint') { // a Sprint's summary has no review table or chips
+      for (const b of document.querySelectorAll('#p-rightchips [data-word], #p-rbody [data-word]')) if (gone(b.dataset.word)) (b.closest('tr') || b).remove();
+      if (!$('p-rightchips').querySelector('[data-word]')) $('p-rightchips').innerHTML = '';
+      $('p-review').hidden = !$('p-rbody').rows.length;
+    }
     const n = session.retry.length, wasFocused = document.activeElement === $('p-retry');
     $('p-retry').hidden = !n;
     $('p-retry').textContent = session.kind === 'sprint' ? `Practice ${n === 1 ? 'the word' : `the ${n}`} you missed` : `Practice ${n === 1 ? 'this word' : `these ${n}`} again now`;
     if (wasFocused && !n) $('p-again').focus({preventScroll: true});
   }
-  rescheduleReminder();
+  rescheduleReminder({clearDelivered: true});
   renderAll();
 }
 async function saveReminder(){
@@ -3425,7 +3431,8 @@ function introGo(s){
   $('in-next').textContent = s === 2 ? 'Start' : 'Next';
   $('intro').setAttribute('aria-labelledby', `in-t${s}`);
 }
-function openIntro(){ renderSave(); introGo(0); $('intro').showModal(); }
+let introFirst = false; // the introduction at first launch (not a replay from Settings)
+function openIntro(first = false){ introFirst = first; renderSave(); introGo(0); $('intro').showModal(); }
 function closeIntro(){ opts.intro = 1; saveOpts(); $('intro').close(); }
 $('in-next').onclick = () => introStep < 2 ? introGo(introStep + 1) : closeIntro();
 $('in-back').onclick = () => introGo(Math.max(0, introStep - 1));
@@ -3433,7 +3440,11 @@ $('in-skip').onclick = closeIntro;
 $('in-play').onclick = () => sayText('necessary');
 $('intro').addEventListener('cancel', () => { opts.intro = 1; saveOpts(); });
 // After the introduction: a brand-new user starts on Look up (say a word, see it spelled); focus goes to the tab's heading.
-$('intro').addEventListener('close', () => { if (!log.length && !lookups.length && !session) showTab('lookup'); focusTabHeading(); });
+$('intro').addEventListener('close', () => {
+  if (introFirst && !log.length && !lookups.length && !session) { showTab('lookup'); const h = $('lookup').querySelector('h2'); h.setAttribute('tabindex', '-1'); h.focus(); }
+  else focusTabHeading();
+  introFirst = false;
+});
 $('wd-close').onclick = () => $('wordDlg').close();
 // Remove from history: look-ups only, or practice answers too (not while the word is in a Daily five that's running).
 let wdFrom = null;
@@ -3466,7 +3477,7 @@ function renderClear(){
   const inDaily = session && session.kind === 'daily' && session.phase !== 'done';
   $('c-practice').disabled = inDaily; if (inDaily) $('c-practice').checked = false;
   $('c-count').textContent = `That's ${plural(L.length, 'look-up')}${withP ? ` and ${plural(P.length, 'answer')}` : ''}${hidden ? ` (including ${plural(hidden, 'hidden word')})` : ''}.`;
-  $('c-note').textContent = (inDaily ? "Finish today's Daily five first to remove answers. " : '') + (withP ? "Streaks, Daily five results and Sprint bests are recounted from what's left. " : '') + REACH_NOTE + (can('cloud') && opts.cloud ? ` They're also removed from the copy in ${cloudName()}, so your other devices lose them too.` : '');
+  $('c-note').textContent = (inDaily ? "Finish today's Daily five first to remove answers. " : '') + (withP ? "Streaks, Daily five results and Sprint bests are recounted from what's left. " : '') + REACH_NOTE + (can('cloud') && cloudOK && opts.cloud ? ` They're also removed from the copy in ${cloudName()}, so your other devices lose them too.` : '');
 }
 let clearFrom = null;
 function openClear(from){ clearFrom = from; document.querySelector('input[name=c-range][value="3600000"]').checked = true; $('c-practice').checked = false; renderClear(); $('clearDlg').showModal(); }
@@ -3563,7 +3574,8 @@ $('l-quick').onchange = () => setLookMode('quick');
 $('l-learn').onchange = () => setLookMode('learn');
 $('l-mic').onclick = micClick;
 // Screen readers: what a search or a copy did (the same text twice is still read).
-function lookSay(t){ $('l-say').textContent = ''; if (t) setTimeout(() => { $('l-say').textContent = t; }, 50); }
+let lookSayTimer = 0;
+function lookSay(t){ clearTimeout(lookSayTimer); $('l-say').textContent = ''; if (t) lookSayTimer = setTimeout(() => { $('l-say').textContent = t; }, 50); }
 // A typed word that is already a real word (one word, not a British form): its own spelling, with Letterwise's casing.
 function exactWord(qs){
   const nq = norm(qs); if (!nq || /\s/.test(nq)) return null;
@@ -3577,7 +3589,15 @@ function findSpelling(qs, note){
   settleLookup(); current = null; $('l-result').hidden = true;
   const us = UK_US.get(norm(qs)), uv = us && variantOf(norm(qs), us);
   const exact = !us && !note && exactWord(qs);
-  if (exact) { $('l-sugg').innerHTML = ''; lookSay(''); return showLookup([exact]); }
+  if (exact) {
+    // Near real words are still offered (wether: weather, whether), unless the sound-alike list covers them.
+    const nq = norm(qs), near = HOMO[nq] ? [] : suggest(qs).filter(x => x.toLowerCase() !== nq && lev(x.toLowerCase(), nq) <= 2).slice(0, 4);
+    $('l-sugg').innerHTML = near.length ? `<span class="msg" style="width:100%;text-align:center">Also close:</span>` + near.map(w => `<button class="quiet" data-sugg="${esc(w)}">${esc(w)}</button>`).join('') : '';
+    $('l-sugg').querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => showLookup([b.dataset.sugg]));
+    showLookup([exact]);
+    if (near.length) lookSay(`${exact}. Also close: ${near.join(', ')}.`);
+    return;
+  }
   if (uv && !note) note = variantNote(uv, qs.trim(), us);
   const s = suggest(qs);
   if (us && !s.includes(us)) s.unshift(us); else if (us) s.splice(0, s.length, us, ...s.filter(x => x !== us));
@@ -3724,7 +3744,7 @@ const boot = d => {
   if (!opts.badgesIntro && !Object.keys(badges()).length) { opts.badgesIntro = 1; saveOpts(); } // a new user never sees "already earned"
   if (!opts.intro) {
     if (log.length || lookups.length) { opts.intro = 1; saveOpts(); } // upgraded from a version without the introduction
-    else openIntro();
+    else openIntro(true);
   }
 };
 

@@ -669,6 +669,12 @@ const workWords = async page => {
       assert.match(await text(pg, '#sv-cloud'), /^The copy in iCloud was last saved /);
       assert.notEqual(await text(pg, '#sv-last'), 'Not yet', 'history already here counts as saved');
       await pg.click('#sv-close');
+      await pg.evaluate(() => { window.__cloudOn = false; document.dispatchEvent(new Event('visibilitychange')); }); await pg.waitForTimeout(300); // back to the front: iCloud is checked again
+      await pg.click('#save');
+      assert.equal(await text(pg, '#sv-where'), 'This device', 'iCloud off: no claim about a copy there');
+      assert.equal(await pg.isVisible('#sv-cloud'), false);
+      await pg.click('#sv-close');
+      await pg.evaluate(() => { window.__cloudOn = true; document.dispatchEvent(new Event('visibilitychange')); }); await pg.waitForTimeout(300);
       // a failed read never leads to a write
       const w0 = await pg.evaluate(() => window.__writes);
       await pg.evaluate(() => { window.__readFails = true; window.__cloud = 'untouched'; });
@@ -857,6 +863,12 @@ const workWords = async page => {
       const rec = (await pg.evaluate(() => JSON.parse(window.__s['sb.log']))).filter(r => r.from === 'reminder').map(r => [r.w, r.typed, r.ok, r.type]);
       assert.deepEqual(rec, [['necessary', 'Necessary', true, ''], ['rhythm', 'rythm', false, 'Silent / missing letter'], ["o'clock", 'o\u2019clock', true, '']], 'right and wrong answers recorded (curly apostrophes match); empty answers and junk ignored');
       assert.equal(await pg.evaluate(() => stats().necessary.box), 0, 'a right answer from a reminder (maybe autocorrected) does not move the word on');
+      assert.equal(set.clearDelivered, undefined, 'an ordinary refresh leaves reminders already showing');
+      // a removal: reminders already showing are cleared, even when the questions ahead don't change (#7 follow-up)
+      const n0 = await pg.evaluate(() => window.__sets.length);
+      await pg.evaluate(() => removeHistory({ words: ['zeitgeist'], scope: 'lookups' }));
+      await pg.waitForFunction(n => window.__sets.length > n, n0);
+      assert.equal(await pg.evaluate(() => window.__sets.at(-1).clearDelivered), true);
       await ctx.close();
     });
 
@@ -1941,6 +1953,26 @@ const workWords = async page => {
       await ctx.close();
     });
 
+    await check('Sprint: a removal after a Sprint never brings back the last round\'s review table (review round 1)', async () => {
+      const { ctx, pg } = await sprintPage();
+      await pg.evaluate(() => startRound(['accommodate'], 'list'));
+      await pg.fill('#p-in', 'zz'); await pg.press('#p-in', 'Enter'); await pg.click('#p-hide');
+      await pg.fill('#p-in', 'accommodate'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      if (await pg.isVisible('#p-end')) await pg.click('#p-end');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await pg.isVisible('#p-review'), true, 'the list round had a review table');
+      await pg.click('#tab-practice');
+      await startSprintUI(pg, 0);
+      for (let i = 0; i < 20; i++) { await pg.fill('#sp-in', 'zz'); await pg.press('#sp-in', 'Enter'); }
+      await pg.waitForSelector('#p-done:not([hidden])');
+      const missed = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).filter(r => r.from === 'sprint')[0].w);
+      await pg.evaluate(w => removeHistory({ words: [w], scope: 'all' }), missed);
+      assert.equal(await pg.isVisible('#p-review'), false, 'no review table on a Sprint summary');
+      assert.equal(await pg.$$eval('#p-rbody tr', r => r.length), 0);
+      assert.doesNotMatch(await text(pg, '#p-retry'), new RegExp(missed));
+      await ctx.close();
+    });
+
     await check('Sprint: a sprint left early is never a best; No timer ranks right answers before time', async () => {
       const r1 = Date.now() - 5 * 864e5, r2 = r1 + 3600e3, W = ['necessary', 'rhythm', 'separate', 'accommodate', 'definitely'];
       const run = (r, right, time) => Array.from({ length: 20 }, (_, i) => ({ t: r + i * 1000, w: W[i % 5], typed: i < right ? W[i % 5] : 'x', ok: i < right, type: i < right ? '' : 'Other', hints: 0, from: 'sprint', r, sl: 0, sc: Math.round(time * (i + 1) / 20) }));
@@ -2046,7 +2078,11 @@ const workWords = async page => {
       assert.equal(await text(pg, '#p-moveon'), 'Finish round');
       await pg.click('#p-hide'); await pg.fill('#p-in', 'qqq'); await pg.press('#p-in', 'Enter');
       assert.equal(await text(pg, '#p-fb .verdict'), 'Not yet. Look once more, or finish the round. It comes back on a later day.', 'a far guess is never "Close."');
-      await pg.click('#p-hide'); await pg.fill('#p-in', 'embarrass'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      await pg.click('#p-moveon');
+      await pg.waitForSelector('#p-done:not([hidden])');
+      assert.equal(await text(pg, '#p-retry'), 'Practice this word again now', 'Finish round ends the round; the word is offered again');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'p-retry');
+      await pg.click('#p-retry');
       await pg.fill('#p-in', 'embarrass'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
       await pg.waitForSelector('#p-done:not([hidden])');
       // Right last time (today): no Fixed it, even though it was missed on an earlier day.
@@ -2512,11 +2548,27 @@ const workWords = async page => {
       assert.equal(await pg.isVisible('#l-result'), true, 'a real word typed exactly opens its card');
       assert.equal(await text(pg, '#l-word'), 'accommodate');
       assert.equal(await text(pg, '#l-sugg'), '', 'no Did you mean for it');
+      await pg.fill('#l-guess', 'quite'); await pg.press('#l-guess', 'Enter');
+      assert.equal(await text(pg, '#l-word'), 'quite');
+      assert.match(await text(pg, '#l-sugg'), /^Also close:.*quiet/, 'near real words are still offered');
       await pg.fill('#l-guess', 'colour'); await pg.press('#l-guess', 'Enter');
       assert.equal(await pg.isVisible('#l-result'), false, 'a British form still gets its note and the choices');
       assert.match(await text(pg, '#l-sugg'), /British/);
       await pg.evaluate(() => showLookup(['their']));
       await pg.waitForFunction(() => /^their sounds like there and they're\./.test(document.getElementById('l-say').textContent), null, { timeout: 2000 });
+      await ctx.close();
+    });
+    await check('1.3.2 review fixes: a misspelling saved as a look-up never opens as exact; the Undo bar fits a small phone', async () => {
+      const { ctx, pg } = await freshPage({ 'sb.lookups': [{ t: Date.now() - 6e5, w: 'seperate', ok: false, mode: 'quick' }, { t: Date.now() - 5e5, w: 'rhythm', ok: false, mode: 'quick' }], 'sb.log': [{ t: Date.now() - 864e5, w: 'rhythm', typed: 'rythm', ok: false, type: 'Missing letter', hints: 0 }] });
+      await pg.setViewportSize({ width: 320, height: 640 });
+      await pg.click('#tab-lookup');
+      await pg.fill('#l-guess', 'seperate'); await pg.press('#l-guess', 'Enter');
+      assert.equal(await pg.isVisible('#l-result'), false, 'not shown as a spelling');
+      assert.match(await text(pg, '#l-sugg'), /Did you mean:.*separate/);
+      await pg.click('#l-edit'); await pg.click('[data-rm="rhythm"]');
+      const box = await pg.evaluate(() => { const b = document.getElementById('undobar').getBoundingClientRect(), m = document.getElementById('undo-msg').getBoundingClientRect(), u = document.getElementById('undo-btn').getBoundingClientRect(); return { left: b.left, right: b.right, h: b.height, msg: m.width, btn: u.right }; });
+      assert.ok(box.left >= 0 && box.right <= 320 && box.btn <= 320, `inside the screen: ${JSON.stringify(box)}`);
+      assert.ok(box.msg > 200 && box.h < 200, `the message gets its own row: ${JSON.stringify(box)}`);
       await ctx.close();
     });
     await check('1.3.2 review fixes: tricky parts in words, the reading font on the spelled word (#13, #14)', async () => {
@@ -2537,7 +2589,7 @@ const workWords = async page => {
       await pg.click('#tab-lookup'); await pg.click('#l-edit');
       assert.match(await text(pg, '#l-recentnote'), /stays in your Wordbook/);
       await pg.click('[data-rm="rhythm"]');
-      assert.equal(await text(pg, '#undo-msg'), "Removed rhythm from look-ups. It's still in your Wordbook.");
+      assert.equal(await text(pg, '#undo-msg'), "Removed rhythm's look-ups. Still in your Wordbook.");
       assert.equal(await pg.isVisible('#undo-more'), true);
       await pg.click('#undo-more');
       assert.equal(await text(pg, '#undo-msg'), 'Removed rhythm and its 2 practice answers.');

@@ -112,6 +112,11 @@ aside{border-top:1px solid var(--line);padding-top:16px}
 .tile.sm{display:inline-grid;font-size:.9rem;height:1.6em;min-width:1.4em;vertical-align:middle}
 .legend{text-align:center;font-size:.85rem;color:var(--grey);margin:0}
 .study{text-align:center;padding-top:6px}
+.studyacts{gap:10px;flex-wrap:wrap}
+/* Studying a miss: what you need is the explanation, the tiles, the word and Hide. The big Hear button, the voice tip
+   and the sound-alike line make way (Spell it out stays), so it fits without scrolling on a phone. */
+#p-run.studying .row.center:has(#p-say),#p-run.studying #p-hard,#p-run.studying #p-ctx{display:none}
+@media(max-width:700px){#p-studymsg{display:none}#p-run.studying .dotsrow{margin-bottom:4px}}
 .card{--fit:min(calc(100vw - 48px),680px)}
 dialog{--fit:min(calc(100vw - 84px),540px)}
 .word{font-family:var(--head);font-weight:800;font-size:min(5rem,max(1.5rem,calc(var(--fit,680px) / (var(--len,8) * (.72 + var(--lsn,.04))))));line-height:1.1;letter-spacing:var(--ls);margin:8px 0;overflow-wrap:anywhere}
@@ -337,6 +342,17 @@ html.kb .speak svg{width:26px;height:26px}
 html.kb #p-tools{margin-top:6px!important}
 html.kb #p-hard{display:none}
 html.kb #p-ctx:empty,html.kb #p-hintview:empty{display:none}
+/* Learn mode with the keyboard up: the word you're copying stays in view. The search area above the card and the
+   card's extras (other spellings, sound-alikes, Hear and Spell, the label) make way for the word, its parts, the tricky
+   spot, the answer box and Check. Only while the Learn box has focus (typing in the search box keeps everything). */
+html.kb #lookup:has(#l-in:focus) :is(h2,.seg,#l-modehelp,.hero,#l-gform,#l-sugg),
+html.kb #l-result:has(#l-in:focus) :is(#l-alts,#l-homo,.row.center:has(#l-hear),#l-form .lbl){display:none}
+/* A word is showing: on a phone the search area above it shrinks, so the result starts higher. */
+@media(max-width:700px){
+  #lookup:has(#l-result:not([hidden])) :is(#l-modehelp,.hero .keys){display:none}
+  #lookup:has(#l-result:not([hidden])) .mic{width:72px;height:72px}
+  #lookup:has(#l-result:not([hidden])) .mic svg{width:32px;height:32px}
+}
 @media(max-width:600px){table{font-size:.82rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--grey)}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -397,9 +413,8 @@ html.kb #p-ctx:empty,html.kb #p-hintview:empty{display:none}
         <div class="study" id="p-study" hidden>
           <div class="word" id="p-sword"></div>
           <p class="parts" id="p-sparts"></p>
-          <div class="row center"><button class="quiet" id="p-spell">Spell it out</button></div>
-          <p class="msg">Take your time. When you're ready, hide it and type it from memory.</p>
-          <button class="primary" id="p-hide">Hide it and type it</button>
+          <p class="msg" id="p-studymsg">Take your time. When you're ready, hide it and type it from memory.</p>
+          <div class="row center studyacts"><button class="quiet" id="p-spell">Spell it out</button><button class="primary" id="p-hide">Hide it and type it</button></div>
           <div class="row center" style="margin-top:10px"><button class="quiet" id="p-moveon" hidden>Move on</button></div>
         </div>
         <p class="keys" id="p-keys"><kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>?</kbd> hint &nbsp; <kbd>Esc</kbd> show me</p>
@@ -1746,6 +1761,7 @@ function renderDots(){
 }
 function setMode(m){
   session.phase = m;
+  $('p-run').classList.toggle('studying', m === 'study');
   $('p-askbox').hidden = m === 'study';
   $('p-study').hidden = m !== 'study';
   if (m !== 'study') $('p-moveon').hidden = true;
@@ -1897,6 +1913,16 @@ function right(w, afterStudy, variant = null, replay = false){
   clearTimeout(nextTimer);
   if (!variant) nextTimer = setTimeout(next, 1000); // a spelling note waits for Next, Enter or the next word, so it can be read
 }
+// Bring a screen's action button into view without scrolling more than needed: the button sits above the phone's tab bar
+// (or the bottom), and the card's top stays in view when there's room. Browsers don't all scroll to a focused button.
+function revealAction(card, btn){
+  if (!btn || !card) return;
+  const tabs = $('tabs'), ts = getComputedStyle(tabs), vv = window.visualViewport;
+  const visTop = vv ? vv.offsetTop : 0, limit = ts.position === 'fixed' && ts.display !== 'none' ? tabs.getBoundingClientRect().top : visTop + (vv ? vv.height : innerHeight);
+  const need = btn.getBoundingClientRect().bottom + 12 - limit, room = card.getBoundingClientRect().top - 8 - visTop;
+  if (need > 0) scrollTo({top: scrollY + need});                       // the button comes up above the tab bar
+  else if (room < 0) scrollTo({top: Math.max(0, scrollY + Math.max(room, need))}); // the card's top back in view, the button still visible
+}
 function showStudy(w, typed, type, lead){
   const fb = `<p class="verdict bad">${esc(lead || (typed ? 'Not quite' : 'Here it is'))}</p><p class="explain">${esc(explain(typed, w, type))}</p>` +
     (typed ? tilesBox(tilesHTML(typed, w), lcsOps(norm(typed), w.toLowerCase()).length, 'fix', diffLabel(typed, w)) + `<p class="legend"><span class="tile miss sm">a</span> missing letter &nbsp; <span class="tile extra sm">a</span> extra letter</p>` : '');
@@ -1906,7 +1932,8 @@ function showStudy(w, typed, type, lead){
   $('p-sparts').textContent = partsText(w);
   setMode('study');
   $('p-moveon').hidden = !canMoveOn(w);
-  $('p-hide').focus();
+  $('p-hide').focus({preventScroll: true});
+  revealAction($('p-run'), $('p-moveon').hidden ? $('p-hide') : $('p-moveon'));
 }
 function hideStudy(){
   if (session?.phase !== 'study') return;
@@ -2034,7 +2061,7 @@ function showLookup(words, refine){
   $('l-in').value = ''; $('l-verdict').textContent = ''; $('l-verdict').className = 'verdict'; $('l-check').hidden = false;
   $('l-copy').textContent = `Copy ${w}`; $('l-copy').classList.remove('done');
   applyLookMode();
-  (opts.lookMode === 'learn' ? $('l-in') : $('l-copy')).focus();
+  if (opts.lookMode === 'learn') $('l-in').focus(); else { $('l-copy').focus({preventScroll: true}); revealAction($('l-result'), $('l-copy')); }
 }
 // Record the current look-up now if it hasn't been (typed back or not).
 function settleLookup(){ if (current && !current.logged) logLookup(current.ok ? 'Yes' : opts.lookMode === 'quick' ? 'Quick' : 'No'); }

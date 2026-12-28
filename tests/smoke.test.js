@@ -2546,8 +2546,25 @@ const workWords = async page => {
       await pg.setViewportSize({ width: 393, height: 470 });
       await pg.waitForFunction(() => document.documentElement.classList.contains('kb'));
       await pg.waitForTimeout(250);
-      for (const id of ['l-in', 'l-check']) assert.ok(await inView(id), `${id} is above the keyboard in Look up`);
+      for (const id of ['l-word', 'l-in', 'l-check']) assert.ok(await inView(id), `${id} is above the keyboard in Look up (the word to copy too)`);
       await ctx.close();
+    });
+
+    await check('a missed long word: the study view fits on a phone without scrolling, Hide above the tab bar', async () => {
+      for (const [width, height, scale] of [[393, 852, 1], [412, 915, 1.18]]) {
+        const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+        const pg = await ctx.newPage();
+        await pg.addInitScript(s => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1, scale: s })), scale);
+        await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+        await pg.evaluate(() => { startRound(['responsibility']); document.getElementById('p-in').value = 'responsibilty'; check(); });
+        const r = await pg.evaluate(() => { scrollTo(0, 0); const b = document.getElementById('p-hide').getBoundingClientRect(), t = document.getElementById('tabs').getBoundingClientRect(); return { hide: b.bottom, tabs: t.top, verdict: document.querySelector('#p-fb .verdict').getBoundingClientRect().top }; });
+        assert.ok(r.hide <= r.tabs && r.verdict >= 0, `${width}x${height} at text ${scale}: Hide ends at ${Math.round(r.hide)}, tab bar at ${Math.round(r.tabs)}`);
+        assert.equal(await pg.isVisible('#p-say'), false, 'the big Hear button makes way while studying');
+        assert.ok(await pg.isVisible('#p-spell'), 'Spell it out stays');
+        await pg.click('#p-hide');
+        assert.ok(await pg.isVisible('#p-say'), 'and comes back for the retype');
+        await ctx.close();
+      }
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

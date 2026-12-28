@@ -413,11 +413,10 @@ const workWords = async page => {
       await plain.click('#in-skip');
       await plain.waitForFunction(() => document.getElementById('status').textContent.includes('saved in this browser'));
       assert.match(await text(plain, '#save-text'), /on this device/);
-      assert.equal(await plain.isHidden('#o-sheetbox'), true, 'no sheet settings without Claude');
+      assert.ok(!(await plain.$eval('#settings', d => d.textContent)).includes('Google Sheet'), 'no Google Sheet settings');
       await plain.click('#p-go');
       assert.equal(await text(plain, '#p-count'), '1 of 20');
       await plain.fill('#p-in', 'zz'); await plain.press('#p-in', 'Enter');
-      assert.equal(await plain.evaluate(() => localStorage.getItem('sb.pending')), null, 'nothing queued for a sheet');
       await plain.close();
     });
 

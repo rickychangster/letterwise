@@ -6,7 +6,7 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Reporting a bug or asking for a feature
 
-Open an issue and pick a template. For bugs, include your browser and version, whether you run Letterwise as a Claude artifact or a plain web page, and the steps that cause the problem. Never paste your Google Sheet ID, sheet contents or anything else private into an issue.
+Open an issue and pick a template. For bugs, include your browser and version, whether you run Letterwise as a Claude artifact or a plain web page, and the steps that cause the problem. Never paste your history, a backup file or anything else private into an issue.
 
 Security problems go through [SECURITY.md](SECURITY.md), not public issues.
 

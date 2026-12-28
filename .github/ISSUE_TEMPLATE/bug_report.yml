@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Please don't include your Google Sheet ID, sheet contents or other private details.
+      value: Please don't include your history, a backup file or other private details.
   - type: textarea
     id: what
     attributes:

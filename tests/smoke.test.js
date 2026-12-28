@@ -2560,11 +2560,29 @@ const workWords = async page => {
         const r = await pg.evaluate(() => { scrollTo(0, 0); const b = document.getElementById('p-hide').getBoundingClientRect(), t = document.getElementById('tabs').getBoundingClientRect(); return { hide: b.bottom, tabs: t.top, verdict: document.querySelector('#p-fb .verdict').getBoundingClientRect().top }; });
         assert.ok(r.hide <= r.tabs && r.verdict >= 0, `${width}x${height} at text ${scale}: Hide ends at ${Math.round(r.hide)}, tab bar at ${Math.round(r.tabs)}`);
         assert.equal(await pg.isVisible('#p-say'), false, 'the big Hear button makes way while studying');
-        assert.ok(await pg.isVisible('#p-spell'), 'Spell it out stays');
+        assert.ok(await pg.isVisible('#p-spell') && await pg.isVisible('#p-shear'), 'Spell it out stays, and a small Hear button');
         await pg.click('#p-hide');
         assert.ok(await pg.isVisible('#p-say'), 'and comes back for the retype');
         await ctx.close();
       }
+    });
+
+    await check('a miss checked with the keyboard up: once it goes down, Hide is above the tab bar', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, isMobile: true });
+      const pg = await ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem('sb.opts', JSON.stringify({ intro: 1 })));
+      await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
+      await pg.evaluate(() => { Object.defineProperty(screen.orientation, 'type', { get: () => 'portrait-primary', configurable: true }); startRound(['responsibility']); });
+      await pg.focus('#p-in');
+      await pg.setViewportSize({ width: 375, height: 380 }); // the keyboard is up
+      await pg.waitForFunction(() => document.documentElement.classList.contains('kb'));
+      await pg.evaluate(() => { document.getElementById('p-in').value = 'responsibilty'; check(); }); // focus moves to Hide
+      await pg.waitForTimeout(80);
+      await pg.setViewportSize({ width: 375, height: 667 }); // and the keyboard goes down
+      await pg.waitForTimeout(1000);
+      const r = await pg.evaluate(() => ({ hide: document.getElementById('p-hide').getBoundingClientRect().bottom, tabs: document.getElementById('tabs').getBoundingClientRect().top, kb: document.documentElement.classList.contains('kb') }));
+      assert.ok(!r.kb && r.hide <= r.tabs, `Hide ends at ${Math.round(r.hide)}, tab bar at ${Math.round(r.tabs)}`);
+      await ctx.close();
     });
 
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

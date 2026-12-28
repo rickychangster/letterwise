@@ -4,6 +4,18 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-27
+
+### Added
+- **British and Canadian spellings count as right.** Letterwise still teaches American spelling, but "colour" for color, "centre" for center or "organise" for organize is right, with a note that waits until you move on ("colour is the British and Canadian spelling. Letterwise uses American spelling: color."). Spellings used in only one sense name it ("Tyre for a wheel. Letterwise uses: tire."). It works in rounds, the Daily five, Sprint, Learn mode and reminder answers, and the round summary lists the British spellings accepted. A British word searched or shared from another app leads to the American one. The pairs come from the macOS spell checkers, reviewed by hand (`data/uk-spellings.json`, `scripts/build_uk.py`).
+- **Clearer word endings.** For words whose ending voices tend to swallow (twelfth, privileged, assistance, occurred and others), Letterwise says a short phrase after the word ("on the twelfth day"), and Slower now says the word slowly and then the phrase. Typing the near word ("privilege" for privileged) gets one replay and a second try, which counts as a hint; not in the Daily five.
+- **"Hard to hear a word? Get a clearer voice"** by Hear and Slower in practice and in Look up: how to get a better voice on this device, a way to choose one, and Don't show again.
+- **Room to type.** On a phone, when the keyboard is up, practice switches to a compact layout that fits above it: no header, a smaller Hear button, and the count, the tools, the answer box and Check all in view, with nothing scrolled away. Look up's Learn box and Sprint follow the same rule. A tap on blank space puts the keyboard away.
+
+### Changed
+- On the web, Letterwise picks the clearest voice it can: a downloaded Premium or Enhanced voice first, then (when online) the browser's natural online voices such as Google US English or Edge's Natural voices, then Samantha and other device voices. Novelty voices are never picked, online voices never offline, a voice that fails hands over to the next, and Settings marks online voices. The privacy page says that online browser voices send the word to Google or Microsoft, and that choosing a device voice avoids it.
+- Reminder questions carry the other accepted spellings, so the iPhone and Android apps' replies agree with what's recorded.
+
 ## [0.13.0] - 2026-12-26
 
 ### Added

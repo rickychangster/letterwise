@@ -2398,6 +2398,7 @@ const workWords = async page => {
       assert.equal(await pick([v('English United States', 'en_US'), v('English United Kingdom', 'en_GB')]), 'English United States', 'Android Chrome writes en_US');
       assert.equal(await pick([v('Bubbles'), v('Zarvox')]), null, 'novelty voices only: none');
       assert.equal(await pick(macChrome, 'Samantha'), 'Samantha', 'the user\'s choice wins');
+      assert.equal(await pick(macChrome, 'Fred'), 'Google US English', 'a chosen novelty voice (no longer listed) is ignored');
       assert.equal(await pick(macChrome, 'Google US English', false), 'Samantha', 'a chosen network voice is skipped offline');
       await ctx.close();
     });
@@ -2408,12 +2409,13 @@ const workWords = async page => {
       await pg.evaluate(() => { window.__spoken = []; speechSynthesis.speak = u => { window.__spoken.push(u.text); setTimeout(() => u.onend?.(), 5); }; });
       await pg.click('#p-slow'); await pg.waitForTimeout(150);
       assert.deepEqual(await pg.evaluate(() => window.__spoken), ['privileged', 'As in: a privileged few.']);
-      // A held first part, then an answer: the phrase never comes.
+      // A held first part, then an answer: when part one finally ends, the phrase never comes.
       await pg.evaluate(() => { window.__spoken = []; window.__held = null; speechSynthesis.speak = u => { window.__spoken.push(u.text); window.__held = u; }; });
       await pg.click('#p-slow');
+      await pg.evaluate(() => { window.__first = window.__held; });
+      assert.equal(await pg.evaluate(() => window.__first?.text), 'privileged', 'part one is speaking');
       await pg.fill('#p-in', 'privilege'); await pg.press('#p-in', 'Enter');
-      await pg.evaluate(() => window.__held === null || window.__spoken.length ? (window.__first = window.__spoken[0], window.__spoken.forEach(() => {}), window.__heldFirst = window.__held) : 0);
-      await pg.evaluate(() => { window.__spoken = []; window.__heldFirst?.onend?.(); }); // part one "finishes" after the answer
+      await pg.evaluate(() => { window.__spoken = []; window.__first.onend(); });
       await pg.waitForTimeout(50);
       assert.ok(!(await pg.evaluate(() => window.__spoken)).includes('As in: a privileged few.'), 'an answer ends the chain');
       // The near word: one replay, nothing logged yet.
@@ -2430,6 +2432,21 @@ const workWords = async page => {
       await pg.fill('#p-in', 'twelve'); await pg.press('#p-in', 'Enter');
       await pg.fill('#p-in', 'twelfth'); await pg.press('#p-in', 'Enter');
       assert.equal(await text(pg, '#p-fb .verdict'), 'Got it, after a replay (counts as a hint)');
+      // A wrong second try is one miss; Skip after the replay leaves no phantom hint; a requeued word gets no second replay.
+      const before = await pg.evaluate(() => { startRound(['privileged']); return JSON.parse(localStorage.getItem('sb.log') || '[]').length; });
+      await pg.fill('#p-in', 'privilege'); await pg.press('#p-in', 'Enter');
+      await pg.fill('#p-in', 'privilage'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Not quite');
+      assert.deepEqual(await pg.evaluate(n => JSON.parse(localStorage.getItem('sb.log')).slice(n).map(r => [r.typed, r.ok]), before), [['privilage', false]], 'one miss, recorded once');
+      await pg.click('#p-hide'); await pg.fill('#p-in', 'privileged'); await pg.press('#p-in', 'Enter'); await pg.waitForTimeout(450); await pg.click('#p-next');
+      await pg.fill('#p-in', 'privilege'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Not quite', 'the requeued word gets no second replay');
+      await pg.evaluate(() => startRound(['twelfth']));
+      await pg.fill('#p-in', 'twelve'); await pg.press('#p-in', 'Enter');
+      await pg.click('#p-skip'); await pg.click('#p-hide');
+      await pg.fill('#p-in', 'twelfth'); await pg.press('#p-in', 'Enter'); await pg.waitForTimeout(450); await pg.click('#p-next');
+      await pg.fill('#p-in', 'twelfth'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Correct', 'after a skip, the word that comes back has no replay hint');
       await pg.evaluate(() => startRound(['twelfth'], 'daily'));
       await pg.fill('#p-in', 'twelve'); await pg.press('#p-in', 'Enter');
       assert.equal(await text(pg, '#p-fb .verdict'), 'Not quite', 'the Daily five has no replay');

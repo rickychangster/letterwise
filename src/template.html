@@ -1418,10 +1418,13 @@ function voiceRank(v, online = navigator.onLine){
   return 6;
 }
 // The voice to use from a list: the user's choice (unless it's a network voice and we're offline), else the best ranked.
+// A chosen device voice that fails falls back to device voices only, so the word still never leaves the device.
+// A chosen novelty voice (no longer listed in Settings) is ignored.
 function pickVoiceFrom(vs, chosenId = opts.voiceId, online = navigator.onLine){
-  const ok = vs.filter(v => !failedVoices.has(v.voiceURI));
-  const chosen = chosenId && ok.find(v => v.voiceURI === chosenId && (v.localService !== false || online));
-  return chosen || ok.map(v => [voiceRank(v, online), v]).filter(x => x[0] < 99).sort((x, y) => x[0] - y[0])[0]?.[1] || null;
+  const ok = vs.filter(v => !failedVoices.has(v.voiceURI)), mine = chosenId && vs.find(v => v.voiceURI === chosenId && !NOVELTY_VOICE.test(String(v.name)));
+  const chosen = mine && ok.includes(mine) && (mine.localService !== false || online) ? mine : null;
+  const pool = mine && mine.localService !== false ? ok.filter(v => v.localService !== false) : ok;
+  return chosen || pool.map(v => [voiceRank(v, online), v]).filter(x => x[0] < 99).sort((x, y) => x[0] - y[0])[0]?.[1] || null;
 }
 function pickVoice(){
   try { voice = pickVoiceFrom(speechSynthesis.getVoices()); } catch { voice = null; }
@@ -1441,7 +1444,7 @@ async function loadVoices(){
     list = (Array.isArray(vs) ? vs : []).filter(v => v && typeof v.id === 'string' && typeof v.name === 'string' && /^en([-_]|$)/i.test(String(v.lang || '')))
       .map(v => ({id: v.id, name: v.name, lang: String(v.lang), quality: v.quality in QUALITY ? v.quality : 'default'}));
   } else if ('speechSynthesis' in window) {
-    try { list = speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang) && !NOVELTY_VOICE.test(v.name)).map(v => ({id: v.voiceURI, name: v.name, lang: v.lang, online: v.localService === false, quality: /premium/i.test(v.name) ? 'premium' : /enhanced|natural|neural/i.test(v.name) ? 'enhanced' : 'default'})); } catch {}
+    try { list = speechSynthesis.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang) && !NOVELTY_VOICE.test(v.name)).map(v => ({id: v.voiceURI, name: v.name, lang: v.lang, online: v.localService === false, quality: /premium/i.test(`${v.name} ${v.voiceURI}`) ? 'premium' : /enhanced|natural|neural/i.test(`${v.name} ${v.voiceURI}`) ? 'enhanced' : 'default'})); } catch {}
   }
   voiceList = list.sort((a, b) => QUALITY[a.quality] - QUALITY[b.quality] || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
   renderVoices();
@@ -1520,14 +1523,16 @@ function browserSay(text, rate, seq = speechSeq, retried = false){
       try {
         speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        if (voice) u.voice = voice; u.lang = voice?.lang || 'en-US'; u.rate = rate;
+        const used = voice; // the voice this utterance uses (pickVoice may change the global meanwhile)
+        if (used) u.voice = used; u.lang = used?.lang || 'en-US'; u.rate = rate;
         const done = () => { clearTimeout(guard); off(); res(); };
         const guard = setTimeout(done, 4000 + text.length * 150);
         u.onend = done;
-        // Cancelling (a newer word, Slower again) fires "interrupted" or "canceled": never a reason to change voice.
+        // Only a voice that can't speak moves to the next one: never a cancel ("interrupted", "canceled"), a busy
+        // audio device or a missing tap ("audio-busy", "not-allowed").
         u.onerror = e => {
-          const real = !['interrupted', 'canceled'].includes(e?.error);
-          if (real && !retried && seq === speechSeq && voice) { failedVoices.add(voice.voiceURI); pickVoice(); clearTimeout(guard); off(); res(browserSay(text, rate, seq, true)); }
+          const real = ['network', 'synthesis-failed', 'synthesis-unavailable', 'voice-unavailable', 'audio-hardware'].includes(e?.error);
+          if (real && !retried && seq === speechSeq && used) { failedVoices.add(used.voiceURI); pickVoice(); clearTimeout(guard); off(); res(browserSay(text, rate, seq, true)); }
           else done();
         };
         on(); speechSynthesis.speak(u);
@@ -1824,7 +1829,7 @@ function check(){
     return;
   }
   // The second try after a replay counts as one hint (the Hint button's own count is left alone).
-  const replay = session.retried?.[w] === 1, hints = session.hints + (replay ? 1 : 0);
+  const replay = session.retried?.[w] === 1 && !session.answered[w], hints = session.hints + (replay ? 1 : 0); // not after a skip
   if (replay) session.retried[w] = 2;
   session.answered[w] = 1;
   if (v) (session.variants || (session.variants = {}))[w] = {typed, kind: v.kind};
@@ -1918,6 +1923,7 @@ function bestRoundLine(sess, firstRight){
   return scores.length && firstRight > Math.max(...scores) ? `Your best round of ${sess.rn} yet.` : '';
 }
 function finish(){
+  stopSpeech(); // no "As in" over the summary
   clearTimeout(nextTimer); stopTaps(true);
   session.phase = 'done';
   syncRunning();
@@ -2709,19 +2715,20 @@ function voiceInUseName(){
 }
 let hardFrom = null;
 async function openHard(from){
+  if ($('hard').open) return;
   hardFrom = from;
   await loadVoices(); // the list decides whether "Choose a voice" has anything to choose
   $('hard-voice').textContent = `Letterwise is using: ${voiceInUseName()}.`;
   $('hard-steps').textContent = voiceSteps();
   $('hard-choose').hidden = voiceList.length < 2;
-  $('hard').showModal();
+  if (!$('hard').open) $('hard').showModal();
 }
 
 /* ---------- tabs ---------- */
 const TABS = ['practice', 'lookup', 'wordbook', 'progress'];
 function showTab(name){
-  if (!TABS.includes(name)) name = 'practice';
-  stopSpeech(); // an old saved tab, such as 'anki', which is now a dialog
+  if (!TABS.includes(name)) name = 'practice'; // an old saved tab, such as 'anki', which is now a dialog
+  stopSpeech();
   if (name !== 'practice' && sprintRunning()) endSprint(false, false);
   if (name !== 'lookup') settleLookup();
   const changed = $(name).hidden;
@@ -3149,7 +3156,7 @@ $('hard-close').onclick = () => $('hard').close();
 $('hard-off').onclick = () => { opts.hardOff = true; saveOpts(); renderHardTip(); $('hard').close(); };
 $('hard-choose').onclick = () => { $('hard').close(); $('gear').click(); setTimeout(() => $('o-which').focus(), 0); };
 // Back to the visible answer box (hidden while studying a miss), else the link that opened the sheet.
-$('hard').addEventListener('close', () => setTimeout(() => { if ($('settings').open) return; const box = ['p-in', 'l-in'].map(id => $(id)).find(e => e.offsetParent); (box || (hardFrom?.offsetParent ? hardFrom : null))?.focus(); }, 0)); // after the browser's own focus return
+$('hard').addEventListener('close', () => setTimeout(() => { if ($('settings').open) return; const box = ['p-in', 'l-in'].map(id => $(id)).find(e => e.offsetParent); (box || [hardFrom, $('p-say'), $('l-hear'), $('p-hide')].find(e => e?.offsetParent))?.focus(); }, 0)); // after the browser's own focus return
 $('o-voice').onchange = () => { opts.voice = $('o-voice').value; saveOpts(); renderVoices(); renderHardTip(); };
 $('o-which').onchange = () => { opts.voiceId = $('o-which').value; saveOpts(); pickVoice(); sayText('necessary'); };
 $('o-rate').onchange = () => { opts.rate = +$('o-rate').value; saveOpts(); };
@@ -3352,7 +3359,7 @@ function adapterDictation(){
 }
 async function capabilities(){
   const use = n => window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null);
-  use('tts').then(t => { tts = t; if (!t && !('speechSynthesis' in window) && !can('speak')) $('p-say').disabled = true; });
+  use('tts').then(t => { tts = t; renderHardTip(); if (!t && !('speechSynthesis' in window) && !can('speak')) $('p-say').disabled = true; });
   use('downloads').then(d => { downloads = d; });
   const nativeListen = can('listen', 'start') && can('listen', 'stop') && await safe(() => can('listen', 'available') ? PLATFORM.listen.available() : true, false);
   await (nativeListen ? Promise.resolve(adapterDictation()) : use('dictation')).then(d => {

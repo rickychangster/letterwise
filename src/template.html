@@ -1330,6 +1330,7 @@ function rowExtras(r){
   if (posInt(r.rn)) x.rn = r.rn;
   if (posInt(r.d)) x.d = r.d;
   if ([0, 60, 120].includes(r.sl)) x.sl = r.sl;
+  if (r.om === 1) x.om = 1; // the right word, typed with the other meaning's spelling (slice 18)
   if (x.from === 'sprint' && Number.isFinite(r.sc) && r.sc >= 0 && r.sc < DAY) x.sc = r.sc; // Sprint answers only
   return x;
 }
@@ -2102,7 +2103,10 @@ function check(){
   if (session.phase === 'recall') {
     const rv = judge(typed, w);
     if (rv === null) return right(w, true);
-    if (rv) { (session.variants || (session.variants = {}))[w] = {typed, kind: rv.kind}; return right(w, true, {v: rv, typed}); }
+    if (rv) {
+      const asked = rv.kind === 'sense' && senseCue(w), rv2 = asked ? {...rv, note: `${rv.note} This one asked for: ${asked.replace(/^The meaning asked: |\.$/g, '')}.`} : rv; // tier, then tire for tyre
+      (session.variants || (session.variants = {}))[w] = {typed, kind: rv.kind}; return right(w, true, {v: rv2, typed});
+    }
     beep(false);
     session.retypes = (session.retypes || 0) + 1;
     const lead = nearWord(typed, rf(w)) ? 'Close.' : 'Not yet.';
@@ -2130,7 +2134,7 @@ function check(){
   if (replay) session.retried[w] = 2;
   session.answered[w] = 1;
   if (v) (session.variants || (session.variants = {}))[w] = {typed, kind: v.kind};
-  record(w, typed, ok, type, hints, Date.now(), rowFrom(w), roundFields());
+  record(w, typed, ok, type, hints, Date.now(), rowFrom(w), {...roundFields(), ...(otherMeaning ? {om: 1} : {})});
   if (ok) {
     session.res[session.i] = hints ? 'help' : 'ok';
     if (hints) session.helped[w] = hints; else session.score++;
@@ -2264,12 +2268,13 @@ function finish(){
   const total = Object.keys(session.answered || {}).length;
   const missed = Object.keys(session.first), helped = Object.keys(session.helped).filter(w => !session.first[w]);
   const meant = helped.filter(w => session.meaning?.[w]), hinted = helped.filter(w => !session.meaning?.[w]); // other meaning: not a hint
+  const meantH = meant.filter(w => session.helped[w] > 2), meant0 = meant.filter(w => session.helped[w] <= 2); // a hint first, then the other meaning
   const firstRight = total - missed.length - helped.length;
   $('p-run').hidden = true; $('p-done').hidden = false;
   const right = firstRight + helped.length, tough = total >= 4 && (firstRight + meant.length) * 2 < total;
   const firstEver = total && !learningLog().some(r => r.t < session.r && r.from !== 'reminder');
   $('p-dtitle').textContent = !total ? 'Round ended' : tough || !right ? pz(`${plural(total, 'word')} practiced`) : right === total ? (total === 1 ? 'Spelled right' : `All ${total} spelled right`) : `${right} of ${total} spelled right`;
-  $('p-dline').textContent = total && helped.length ? [firstRight ? `${firstRight} on the first try` : '', hinted.length ? `${hinted.length} with ${hinted.length === 1 && session.helped[hinted[0]] === 1 ? 'a hint' : 'hints'}` : '', meant.length ? `${meant.length} with the other meaning` : ''].filter(Boolean).join(', ') : '';
+  $('p-dline').textContent = total && helped.length ? [firstRight ? `${firstRight} on the first try` : '', hinted.length ? `${hinted.length} with ${hinted.length === 1 && session.helped[hinted[0]] === 1 ? 'a hint' : 'hints'}` : '', meant0.length ? `${meant0.length} with the other meaning` : '', meantH.length ? `${meantH.length} with ${meantH.length === 1 && session.helped[meantH[0]] === 3 ? 'a hint' : 'hints'} and the other meaning` : ''].filter(Boolean).join(', ') : '';
   const rightWords = Object.keys(session.answered).filter(w => !session.first[w]);
   $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(rf(w))}</button>`).join('')}` : '';
   // Other countries' spellings accepted this round: British ones in American mode (an American answer to a British word
@@ -2391,13 +2396,13 @@ function showLookup(words, refine, pre = ''){
   current.gb = other?.f || null;
   // Screen readers say color and colour alike: the letters go with the other spelling (the line, its Copy, the live text).
   const ol = other ? spellOutText(other.f) : '', wl = spellOutText(f);
-  if (other) $('l-homo').insertAdjacentHTML('beforeend', `<p class="msg" style="width:100%;margin:0;text-align:center">${other.html}<span class="vh"> ${esc(other.f)}: ${esc(ol)}</span></p><button class="quiet" id="l-copyuk" aria-label="Copy ${esc(other.f)}, ${esc(ol)}">Copy ${esc(other.f)}</button>`);
+  if (other) $('l-homo').insertAdjacentHTML('beforeend', `${caSense ? '' : `<p class="msg" style="width:100%;margin:0;text-align:center">${other.html}<span class="vh"> ${esc(other.f)}: ${esc(ol)}</span></p>`}<button class="quiet" id="l-copyuk" aria-label="Copy ${esc(other.f)}, ${esc(ol)}">Copy ${esc(other.f)}</button>`);
   if (uv && !keyed) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   else if (uv) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p>`);
   else if (foreign && noteText) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   if (pre) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(pre)}</p>`);
   $('l-homo').querySelectorAll('[data-h]').forEach(b => b.onclick = () => showLookup([b.dataset.h], true));
-  lookSay((pre ? pre + ' ' : '') + (noteText ? noteText + ' ' : '') + (other ? `${other.text} ${other.f}: ${ol} ${f}: ${wl} ` : '') + (hs ? `${f} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(f); return `${f}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
+  lookSay((pre ? pre + ' ' : '') + (noteText ? noteText + ' ' : '') + (other ? `${caSense ? '' : `${other.text} `}${other.f}: ${ol} ${f}: ${wl} ` : '') + (hs ? `${f} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(f); return `${f}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
   setWord($('l-word'), f);
   $('l-parts').textContent = partsText(f);
   const kl = w.toLowerCase(), prev = learningLog().filter(r => r.w.toLowerCase() === kl && !r.ok && r.typed).map(r => r.typed);
@@ -2558,7 +2563,7 @@ function openWord(w){
   $('wd-homo').innerHTML = hs ? hs.map(([x, g]) => `<span class="msg" style="margin:0 12px 0 0"><b>${esc(x)}</b>: ${esc(g)}</span>`).join('') : '';
   $('wd-histwrap').hidden = !hist.length;
   $('wd-practice').textContent = !roundRunning() ? pz('Practice this word') : session.words.slice(session.i).includes(w) ? 'Back to your round' : session.kind === 'daily' ? 'Add to your next round' : 'Add to this round';
-  $('wd-hist').innerHTML = hist.map(r => `<tr><td>${esc(fmtDay(r.t))}</td><td class="${r.ok ? '' : 'r'}">${esc(r.typed || '(asked to see it)')}</td><td>${r.ok ? 'Right' : 'Missed'}</td></tr>`).join('');
+  $('wd-hist').innerHTML = hist.map(r => `<tr><td>${esc(fmtDay(r.t))}</td><td class="${r.ok ? '' : 'r'}">${esc(r.typed || '(asked to see it)')}</td><td>${r.ok ? r.om ? 'Other meaning' : 'Right' : 'Missed'}</td></tr>`).join('');
   $('wordDlg').showModal();
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-word]'); if (b) openWord(b.dataset.word); });
@@ -3772,7 +3777,7 @@ function renderSpellCard(){
   const q = `Letterwise can now teach ${name} spelling${cn} (${ex}). Your words and rings stay as they are. Switch?`;
   for (const id of ['p', 'l']) {
     if ($(`${id}-spellcard`).dataset.saying) continue; // its confirmation is showing
-    $(`${id}-spellcard`).hidden = !show || (id === 'p' && roundRunning()); // never over a running round
+    $(`${id}-spellcard`).hidden = !show || roundRunning(); // never during a running round (Practice or Look up)
     if (show) { $(`${id}-spellq`).textContent = q; $(`${id}-spellcard`).querySelector('[data-spell=switch]').textContent = `Switch to ${name}`; }
   }
 }
@@ -3810,7 +3815,7 @@ document.querySelectorAll('[data-spell]').forEach(b => b.onclick = () => {
   setTimeout(() => {
     const had = card.contains(document.activeElement);
     delete card.dataset.saying; card.hidden = true; card.setAttribute('role', 'group'); card.querySelectorAll('button').forEach(x => x.hidden = false);
-    if (had) { if (sec === 'lookup') { const h = $('lookup').querySelector('h2'); h.tabIndex = -1; h.focus({preventScroll: true}); } else [$('p-go'), $('p-retry'), $('p-in')].find(x => x && !x.hidden && x.offsetParent)?.focus({preventScroll: true}); }
+    if (had) { if (sec === 'lookup') { const h = $('lookup').querySelector('h2'); h.tabIndex = -1; h.focus({preventScroll: true}); } else { const t = [$('p-go'), $('p-retry'), $('p-in')].find(x => x && !x.hidden && x.offsetParent); if (t) { t.focus({preventScroll: true}); placeAction(t.closest('.card') || t, t); } } }
   }, 6000);
   qp.tabIndex = -1; qp.focus({preventScroll: true}); // the confirmation, read where it is (no jump down the page)
 });
@@ -4026,7 +4031,7 @@ $('l-form').onsubmit = e => {
   const ok = j !== false;
   // The other meaning's spelling typed (practise for practice): its own Copy is the one wanted.
   const otherForm = ok && lv?.kind === 'sense' && current.gb && norm(current.gb) === norm($('l-in').value) && $('l-copyuk');
-  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : mode === 'us' && (lv.kind === 'british' || lv.kind === 'canadian') ? `Yes. That's the ${lv.kind === 'canadian' ? 'Canadian' : UK_CA.has(norm($('l-in').value)) ? 'British and Canadian' : 'British'} spelling; in American English it's ${current.w}.` : `Yes. ${lv.note}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); (otherForm || $('l-copy')).focus(); }
+  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : mode === 'us' && (lv.kind === 'british' || lv.kind === 'canadian') ? `Yes. That's the ${lv.kind === 'canadian' ? 'Canadian' : UK_CA.has(norm($('l-in').value)) ? 'British and Canadian' : 'British'} spelling; in American English it's ${current.w}.` : `Yes. ${lv.note}${otherForm ? ` Copy ${current.gb} is unlocked above.` : ''}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); if (otherForm) otherForm.focus({preventScroll: true}); else $('l-copy').focus(); } // the other Copy sits above: the verdict stays in view
   else { $('l-verdict').textContent = 'Not quite. Look again and retype it.'; $('l-verdict').className = 'verdict bad'; beep(false); $('l-in').select(); }
 };
 // Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode

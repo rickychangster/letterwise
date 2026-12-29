@@ -3194,6 +3194,57 @@ const workWords = async page => {
       assert.doesNotMatch(say, /\.\./, 'no double stops');
       await ctx.close();
     });
+    await check('spelling modes: UX round 5 nits (verdict in view, history, hint and other meaning, retype, kerb, programme, Look up card)', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { setLookMode('learn'); findSpelling('license'); });
+      await pg.fill('#l-in', 'licence'); await pg.press('#l-in', 'Enter');
+      assert.match(await text(pg, '#l-verdict'), /Copy licence is unlocked above\.$/, 'the verdict points to its Copy');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'l-copyuk');
+      await pg.evaluate(() => findSpelling('license'));
+      await pg.fill('#l-in', 'license'); await pg.press('#l-in', 'Enter');
+      assert.doesNotMatch(await text(pg, '#l-verdict'), /unlocked above/, 'not for the word itself');
+      // A hint, then the other meaning: both in the summary. The history says "Other meaning".
+      await pg.evaluate(() => { showTab('practice'); startRound(['licence'], 'list'); });
+      await pg.click('#p-hintbtn');
+      await pg.fill('#p-in', 'license'); await pg.press('#p-in', 'Enter');
+      assert.match(await text(pg, '#p-fb'), /Right word, other meaning/);
+      await pg.click('#p-next');
+      assert.equal(await text(pg, '#p-dline'), '1 with a hint and the other meaning');
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.log')).at(-1).om), 1, 'kept on the row');
+      await pg.evaluate(() => openWord('licence'));
+      assert.match(await text(pg, '#wd-hist'), /Other meaning/);
+      await pg.evaluate(() => document.getElementById('wordDlg').close());
+      // A retype after a miss with the other meaning says which meaning was asked.
+      await pg.evaluate(() => startRound(['tyre'], 'list'));
+      await pg.fill('#p-in', 'tyer'); await pg.press('#p-in', 'Enter');
+      await pg.click('#p-hide');
+      await pg.fill('#p-in', 'tire'); await pg.press('#p-in', 'Enter');
+      assert.match(await text(pg, '#p-fb'), /Got it.*This one asked for: on a wheel\./);
+      // programme: no aside about Australia for British users.
+      await pg.evaluate(() => startRound(['program'], 'list'));
+      assert.match(await text(pg, '#p-ctx'), /The meaning asked: /);
+      assert.doesNotMatch(await text(pg, '#p-ctx'), /Australia/);
+      await ctx.close();
+      // Canadian kerb by voice: the note once, no repeated "In British spelling" line.
+      const c = await modePage({ opts: gbOpts('ca') });
+      await c.pg.click('#tab-lookup');
+      await c.pg.evaluate(() => showLookup(['kerb']));
+      assert.match(await text(c.pg, '#l-homo'), /Canadian spelling uses curb/);
+      assert.doesNotMatch(await text(c.pg, '#l-homo'), /In British spelling/);
+      assert.match(await text(c.pg, '#l-copyuk'), /^Copy kerb/, 'its Copy stays');
+      assert.doesNotMatch(await text(c.pg, '#l-say'), /In British spelling/);
+      await c.ctx.close();
+      // An upgrader's Look up card: never during a running round, and back after it.
+      const u = await modePage({ opts: { intro: 1, grouped: 1, spelling: { v: 'us', chosen: false, card: 'gb' } } });
+      assert.equal(await u.pg.$eval('#l-spellcard', e => e.hidden), false, 'shown before a round');
+      await u.pg.evaluate(() => startRound(['because'], 'list'));
+      assert.equal(await u.pg.$eval('#l-spellcard', e => e.hidden), true, 'not during it');
+      await u.pg.fill('#p-in', 'because'); await u.pg.press('#p-in', 'Enter');
+      await u.pg.waitForFunction(() => spellProbe().phase === 'done', null, { timeout: 4000 });
+      assert.equal(await u.pg.$eval('#l-spellcard', e => e.hidden), false, 'back after it');
+      await u.ctx.close();
+    });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

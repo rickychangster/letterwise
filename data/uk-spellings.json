@@ -2045,13 +2045,13 @@
   "program": {
    "ca": false,
    "f": "programme",
-   "gb": "programme (TV or an event; Australia uses program), program (for a computer)",
+   "gb": "programme (TV or an event), program (for a computer)",
    "note": "programme for TV or an event"
   },
   "programs": {
    "ca": false,
    "f": "programmes",
-   "gb": "programmes (TV or events; Australia uses programs), programs (for a computer)",
+   "gb": "programmes (TV or events), programs (for a computer)",
    "note": "programmes for TV or events"
   },
   "stories": {

@@ -2939,6 +2939,7 @@ const workWords = async page => {
       assert.deepEqual(r.gb, ['colour', 'judgement', 'cancelled', 'tire', 'practised', 'analyses', 'analyses', 'realise', 'license', 'centre']);
       assert.deepEqual(r.ca, ['colour', 'organize', 'behaviour', 'analyzes', 'dialogue', 'judgment', 'check', 'practised']);
       assert.deepEqual(r.group, [['practiced', 'practised'], ['color', 'colour'], ['tire']]);
+      assert.deepEqual(await pg.evaluate(() => [groupOf(keyOf('colour-blind')), keyOf("colour's"), spelled("colour's", 'gb'), groupOf('color blind')]), [['color-blind', 'colour-blind'], "colour's", "colour's", ['color blind', 'colour blind']], 'the same word runs everywhere');
       assert.deepEqual(r.known, [true, false, true]);
       assert.deepEqual(r.oxford, [true, false, false]);
       await ctx.close();
@@ -2956,7 +2957,7 @@ const workWords = async page => {
         "american: canceled is the American spelling. You're learning British spelling: cancelled.", 'sense: Both are British spellings, for different meanings: tyre (a wheel), tire (to get tired).',
         'wrong', "american: analyzes is the American spelling. You're learning British spelling: analyses.", 'wrong',
         'british: organise is the British spelling. Canadian spelling uses organize.', 'american: center is the American spelling. Canadian spelling uses centre.',
-        'british: tyre is the British spelling, for a wheel. Canadian spelling uses tire.', 'sense: Both are British spellings, for different meanings: cheque (a bank cheque), check (everything else).',
+        'british: tyre is the British spelling, for a wheel. Canadian spelling uses tire.', 'sense: Both are Canadian spellings, for different meanings: cheque (a bank cheque), check (everything else).',
         'british: colour is the British and Canadian spelling. Letterwise uses American spelling: color.']);
       await ctx.close();
     });
@@ -2997,11 +2998,17 @@ const workWords = async page => {
       await pg.evaluate(() => findSpelling('tyre'));
       assert.equal(await text(pg, '#l-word'), 'tyre', 'a senses form is a word of its own');
       assert.match(await text(pg, '#l-homo'), /Both are British spellings, for different meanings: tyre \(a wheel\), tire \(to get tired\)\./);
-      await pg.evaluate(() => findSpelling('seperate'));
+      // Typed back, then the setting changes with the card open: one row, Copy stays unlocked.
+      await pg.evaluate(() => { setLookMode('learn'); findSpelling('neighbour'); });
+      await pg.fill('#l-in', 'neighbour'); await pg.click('#l-check');
+      await pg.evaluate(() => { setSpelling('us'); setSpelling('gb'); });
+      assert.equal(await pg.evaluate(() => spellProbe().lookups.filter(w => w === 'neighbor').length), 1, 'logged once');
+      assert.equal(await pg.$eval('#l-copy', b => b.disabled), false);
+      await pg.evaluate(() => { setLookMode('quick'); findSpelling('seperate'); });
       assert.match(await text(pg, '#l-sugg'), /Did you mean:/);
       assert.equal(await pg.$eval('#l-result', e => e.hidden), true);
       await pg.evaluate(() => settleLookup());
-      assert.deepEqual((await ls(pg, 'sb.lookups')).map(l => l.w), ['color', 'realize', 'tyre'], 'look-ups stored under the key (tyre is its own word)');
+      assert.deepEqual((await ls(pg, 'sb.lookups')).map(l => l.w), ['color', 'realize', 'tyre', 'neighbor'], 'look-ups stored under the key (tyre is its own word)');
       await pg.click('#l-spell').catch(() => {});
       await pg.evaluate(() => { findSpelling('colour'); document.getElementById('l-spell').click(); });
       await pg.waitForFunction(() => window.__spoken.some(t => /U/.test(t) && /C/.test(t)));
@@ -3055,8 +3062,10 @@ const workWords = async page => {
       assert.equal(await pg.evaluate(() => pool().includes('shit')), false, 'the family filter still hides a mature look-up');
       const anki = await pg.evaluate(() => { document.getElementById('a-which') && (document.getElementById('a-which').value = 'lookups'); return ankiFile().text; });
       assert.match(anki, /\[anki:tts lang=en_GB\]/); assert.doesNotMatch(anki, /en_US/);
-      assert.deepEqual(await pg.evaluate(() => { const a = recLang(); setSpelling('us'); return [a, recLang()]; }), ['en-GB', 'en-US']);
-      await pg.evaluate(() => { setSpelling('gb'); startRound(['behavior', 'color'], 'list'); setSpelling('us'); });
+      assert.deepEqual(await pg.evaluate(() => { const a = recLang(); setSpelling('us'); const b = recLang(); setSpelling('ca'); return [a, b, recLang()]; }), ['en-GB', 'en-US', 'en-CA'], 'a region whose own spelling differs falls back to en-CA');
+      await pg.evaluate(() => { setSpelling('ca'); showTab('lookup'); findSpelling('organise'); });
+      await pg.waitForFunction(() => /organise is the British spelling\. Canadian spelling uses organize\..*organize/.test(document.getElementById('l-say').textContent));
+      await pg.evaluate(() => { setSpelling('gb'); showTab('practice'); startRound(['behavior', 'color'], 'list'); setSpelling('us'); });
       assert.deepEqual(await pg.evaluate(() => [spellProbe().sp, spelled('color', spellProbe().sp), spelled('color')]), ['gb', 'colour', 'color'], 'the round keeps its spelling; the rest follows the setting');
       assert.match(await pg.evaluate(() => judge('color', 'color').note), /^color is the American spelling\. You're learning British spelling: colour\.$/, 'a normal round never says "This list"');
       await pg.evaluate(() => { setSpelling('gb'); startRound(['behavior'], 'list'); });

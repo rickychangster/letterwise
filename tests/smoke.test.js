@@ -2252,7 +2252,7 @@ const workWords = async page => {
       assert.match(await text(pg, '#p-rightchips'), /British and Canadian spellings accepted: colour \(color\)\./);
       await pg.evaluate(() => startRound(['tire']));
       await pg.fill('#p-in', 'tyre'); await pg.press('#p-in', 'Enter');
-      assert.match(await text(pg, '#p-fb'), /Tyre for a wheel\. Letterwise uses: tire\./, 'a sense pair names the sense');
+      assert.match(await text(pg, '#p-fb'), /Tyre is the British spelling for a wheel\. Letterwise uses: tire\./, 'a sense pair names the sense');
       // Only British kinds in the summary; a wrong spelling is still wrong.
       assert.deepEqual(await pg.evaluate(() => [spellingVariant('judgement', 'judgment')?.kind, spellingVariant('color', 'colour')?.kind, spellingVariant('colur', 'color'), spellingVariant('four', 'for'), spellingVariant('Colour', 'color')?.kind]), ['both', 'american', null, null, 'british']);
       // After a miss, the retype accepts it too.
@@ -2731,7 +2731,10 @@ const workWords = async page => {
       await pg.click('#l-copyuk');
       await pg.waitForFunction(() => window.__copied.includes('colour'));
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'tire' }));
-      assert.match(await text(pg, '#l-homo'), /In British spelling: tyre \(tyre for a wheel\)\./, 'a sense pair names its sense');
+      assert.match(await text(pg, '#l-homo'), /In British spelling: tyre \(for a wheel\)\./, 'a sense pair names its sense, without the word twice');
+      await pg.evaluate(() => runAction({ type: 'lookup', word: 'license' }));
+      assert.match(await text(pg, '#l-homo'), /In British spelling: licence \(the noun\)\./);
+      assert.equal(await pg.evaluate(() => variantNote({ kind: 'sense', note: 'cheque for a bank cheque' }, 'cheque', 'check')), 'Cheque is the British and Canadian spelling for a bank cheque. Letterwise uses: check.');
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'dialog' }));
       assert.match(await text(pg, '#l-homo'), /^Also spelled dialogue\./);
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'rhythm' }));

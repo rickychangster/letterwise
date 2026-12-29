@@ -1381,7 +1381,7 @@ function variantNote(v, typed, w){
   if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.${settingsHint()}`;
   if (v.kind === 'canadian') return `${t} is the Canadian spelling. Letterwise uses American spelling: ${w}.`;
   if (v.kind === 'american') return `${t} is the American spelling of ${w}.`;
-  if (v.kind === 'sense') return `${v.note[0].toUpperCase()}${v.note.slice(1)}. Letterwise uses: ${w}.`;
+  if (v.kind === 'sense') { const m = /^(\S+) for (.+)$/.exec(v.note), n = m ? `${m[1]} is the British${ukGet('senses', norm(w))?.ca ? ' and Canadian' : ''} spelling for ${m[2]}` : v.note; return `${n[0].toUpperCase()}${n.slice(1)}. Letterwise uses: ${w}.`; } // not "Cheque for a bank cheque"
   return v.us ? `${v.us} is the spelling Letterwise uses.` : `Also accepted. Letterwise uses: ${w}.`;
 }
 // Every other accepted spelling of w (for reminders answered outside the app).
@@ -2345,8 +2345,9 @@ function otherSpelling(w, mode = spellMode()){
   if (mode === 'us') {
     const gb = britishOf(w);
     if (!gb) return null;
-    const text = gb.both ? `Also spelled ${gb.f}.` : gb.note ? `In British spelling: ${gb.f} (${gb.note}).` : `In British spelling: ${gb.f}.`;
-    return {f: gb.f, text, html: gb.both ? `Also spelled <b>${esc(gb.f)}</b>.` : gb.note ? `In British spelling: <b>${esc(gb.f)}</b> (${esc(gb.note)}).` : `In British spelling: <b>${esc(gb.f)}</b>.`};
+    const gn = gb.note ? gb.note.replace(`${gb.f} `, '').replace(/^is the British /, 'the ') : ''; // "cheque for a bank cheque" -> "for a bank cheque", "licence is the British noun" -> "the noun"
+    const text = gb.both ? `Also spelled ${gb.f}.` : gn ? `In British spelling: ${gb.f} (${gn}).` : `In British spelling: ${gb.f}.`;
+    return {f: gb.f, text, html: gb.both ? `Also spelled <b>${esc(gb.f)}</b>.` : gn ? `In British spelling: <b>${esc(gb.f)}</b> (${esc(gn)}).` : `In British spelling: <b>${esc(gb.f)}</b>.`};
   }
   if (f !== w) { // the American key is the other spelling
     const oxford = mode === 'gb' && isOxford(k, f.toLowerCase()), neutral = NEUTRAL_BOTH.has(k);
@@ -4031,7 +4032,7 @@ $('l-form').onsubmit = e => {
   const ok = j !== false;
   // The other meaning's spelling typed (practise for practice): its own Copy is the one wanted.
   const otherForm = ok && lv?.kind === 'sense' && current.gb && norm(current.gb) === norm($('l-in').value) && $('l-copyuk');
-  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : mode === 'us' && (lv.kind === 'british' || lv.kind === 'canadian') ? `Yes. That's the ${lv.kind === 'canadian' ? 'Canadian' : UK_CA.has(norm($('l-in').value)) ? 'British and Canadian' : 'British'} spelling; in American English it's ${current.w}.` : `Yes. ${lv.note}${otherForm ? ` Copy ${current.gb} is unlocked above.` : ''}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); if (otherForm) otherForm.focus({preventScroll: true}); else $('l-copy').focus(); } // the other Copy sits above: the verdict stays in view
+  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : mode === 'us' && (lv.kind === 'british' || lv.kind === 'canadian') ? `Yes. That's the ${lv.kind === 'canadian' ? 'Canadian' : UK_CA.has(norm($('l-in').value)) ? 'British and Canadian' : 'British'} spelling; in American English it's ${current.w}.` : `Yes. ${lv.note}${otherForm ? ` Copy ${current.gb} is unlocked above.` : ''}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); if (otherForm) { otherForm.focus({preventScroll: true}); requestAnimationFrame(() => revealAction(otherForm, $('l-verdict'))); } else $('l-copy').focus(); } // the other Copy sits above: once the layout settles (and again as the keyboard goes), the verdict in view, and that Copy too where there's room
   else { $('l-verdict').textContent = 'Not quite. Look again and retype it.'; $('l-verdict').className = 'verdict bad'; beep(false); $('l-in').select(); }
 };
 // Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode

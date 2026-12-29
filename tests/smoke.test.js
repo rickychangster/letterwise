@@ -3303,9 +3303,10 @@ const workWords = async page => {
       });
       await pg.goto(url + '#slow'); await pg.waitForFunction(() => typeof spellProbe === 'function' && spellProbe().spelling);
       assert.equal((await pg.evaluate(() => spellProbe().spelling)).v, 'us', 'no answer in time: American for now');
+      await pg.evaluate(() => runAction({ type: 'looked-up', word: 'necessary' })); // used on the first launch: still offered next time
       await pg.goto('about:blank'); await pg.goto(url); await pg.waitForFunction(() => typeof spellProbe === 'function' && spellProbe().spelling);
       const sp2 = await pg.evaluate(() => spellProbe().spelling);
-      assert.deepEqual([sp2.v, sp2.card], ['us', 'gb'], 'the next launch offers British with the card');
+      assert.deepEqual([sp2.v, sp2.card, !!sp2.retry], ['us', 'gb', false], 'the next launch offers British with the card, once');
       await ctx.close();
       // '' is an answer (neither region known): not treated as a timeout.
       const c2 = await browser.newContext({ serviceWorkers: 'block', locale: 'en-GB' });
@@ -3334,6 +3335,11 @@ const workWords = async page => {
       await a.pg.fill('#l-in', 'dialogue'); await a.pg.press('#l-in', 'Enter');
       assert.equal(await text(a.pg, '#l-verdict'), "Yes, that's it.");
       assert.deepEqual(await a.pg.evaluate(() => spellProbe().lookups), ['dialog'], 'history keeps the American key');
+      assert.doesNotMatch(await text(a.pg, '#l-homo'), /Letterwise uses/, 'no note against the word on screen');
+      await a.pg.evaluate(() => findSpelling('dialogue'));
+      assert.equal(await a.pg.evaluate(() => document.getElementById('l-word').textContent.replace(/\s/g, '')), 'dialogue', 'typed, it opens its card too');
+      await a.pg.evaluate(() => { runAction({ type: 'looked-up', word: 'programme' }); runAction({ type: 'looked-up', word: 'kerb' }); });
+      assert.deepEqual((await a.pg.evaluate(() => spellProbe().lookups)).slice(-2), ['program', 'curb'], 'Siri in American mode keeps British-only words under the American word');
       await a.ctx.close();
     });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

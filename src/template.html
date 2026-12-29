@@ -2401,7 +2401,7 @@ function showLookup(words, refine, pre = ''){
   // The note above: a form that isn't the key's own in this mode (in American mode, a British word typed or heard;
   // a senses form such as tyre, which is another word, in any mode).
   const lw = said.toLowerCase(), us = UK_US.get(lw), keyed = w !== said && words.length === 1;
-  const uv = mode === 'us' ? (keyed ? variantOf(lw, w.toLowerCase()) : us && variantOf(lw, us)) : null;
+  const uv = mode === 'us' && !both ? (keyed ? variantOf(lw, w.toLowerCase()) : us && variantOf(lw, us)) : null; // dialogue: normal in US English too
   // British and Canadian modes: a British senses form this mode doesn't teach (tyre in Canadian spelling) says so.
   const sn0 = !caSense && mode !== 'us' && !keyed && us && ukGet('senses', us), foreign = sn0 && sn0.f === lw && !(mode === 'gb' || sn0.ca);
   const noteText = uv ? variantNote(uv, said, keyed ? w : us) : foreign ? (judge(said, us, mode, false) || {}).note || '' : '';
@@ -2458,7 +2458,7 @@ async function copyWord(gb = false){
 function micState(on, text){ listening = on; if (on) $('l-micsettings').hidden = true; $('l-mic').classList.toggle('on', on); $('l-mic').setAttribute('aria-label', on ? 'Stop listening' : 'Start speaking'); if (text) $('l-state').textContent = text; }
 // The browser's recognition language (slice 18): US English in American mode; the home region's English in British
 // and Canadian modes (en-GB, en-AU, en-CA…), so heard words come back in that spelling and are stored under their key.
-const REC_REGIONS = new Set(['GB', 'AU', 'CA', 'IE', 'IN', 'NZ', 'ZA', 'SG', 'PH']); // English tags recognisers commonly have (not en-MT, en-JE)
+const REC_REGIONS = new Set(['GB', 'AU', 'CA', 'IE', 'IN', 'NZ', 'ZA', 'SG']); // English tags recognisers commonly have (not en-MT, en-JE)
 function recLang(){ const sm = spellMode(), r = homeRegionCode(); return sm === 'us' ? 'en-US' : REC_REGIONS.has(r) && regionMode(r) === sm ? `en-${r}` : sm === 'ca' ? 'en-CA' : 'en-GB'; }
 function micClick(){
   if (dict) {
@@ -2522,7 +2522,7 @@ function ankiFile(){
     lines.push([clean(`[anki:tts lang=${lang}]${esc(HINTS[w] ? `${f}. As in: ${spelled(HINTS[w], sm)}.` : f)}[/anki:tts]<div>Listen and spell the word.</div>${senseCue(w, sm) ? `<div>${esc(senseCue(w, sm))}</div>` : ''}${h ? `<div style="opacity:.6">${esc(h)}</div>` : ''}`), clean(esc(f)), tags].join('\t'));
     cards++;
     if (fix && o?.lastSpelling) {
-      lines.push([clean(`<div>Fix this spelling:</div><div style="font-size:1.6em;text-decoration:line-through">${esc(o.lastSpelling)}</div>[anki:tts lang=${lang}]${esc(f)}[/anki:tts]`), clean(esc(f)), tags + ' fixit'].join('\t'));
+      lines.push([clean(`<div>Fix this spelling:</div><div style="font-size:1.6em;text-decoration:line-through">${esc(o.lastSpelling)}</div>[anki:tts lang=${lang}]${esc(f)}[/anki:tts]${senseCue(w, sm) ? `<div>${esc(senseCue(w, sm))}</div>` : ''}`), clean(esc(f)), tags + ' fixit'].join('\t'));
       cards++;
     }
   }
@@ -3774,12 +3774,13 @@ function settleSpelling(fresh = false){
   const s = opts.spelling, mode = regionMode();
   if (s && MODES.includes(s.v) && !fresh) {
     // The shell didn't answer with its region last time: work the default out again, if nothing has been said yet.
-    // Never a silent switch: a spelling other than American is offered with the Switch card (as for an upgrader).
-    if (s.retry && !s.chosen && !s.said && !regionTimedOut && !log.length && !lookups.length) { opts.spelling = {v: 'us', chosen: false, ...(mode !== 'us' ? {card: mode} : {})}; saveOpts(); }
+    // Never a silent switch: from American, another spelling is offered with the Switch card (as for an upgrader);
+    // a default already said (British from the browser's languages) stays. Either way the retry is done.
+    if (s.retry && !s.chosen && !regionTimedOut) { const {retry, ...rest} = s; opts.spelling = s.v === 'us' && mode !== 'us' ? {...rest, card: mode} : rest; saveOpts(); }
     return;
   }
   const upgrader = !fresh && (opts.intro === 1 || log.length > 0 || lookups.length > 0);
-  opts.spelling = upgrader ? {v: 'us', chosen: false, ...(mode !== 'us' ? {card: mode} : {})}
+  opts.spelling = upgrader ? {v: 'us', chosen: false, ...(mode !== 'us' ? {card: mode} : {}), ...(regionTimedOut ? {retry: true} : {})}
     : {v: mode, chosen: false, ...(mode !== 'us' ? {line: true} : {}), ...(regionTimedOut ? {retry: true} : {})};
   saveOpts();
 }
@@ -3813,7 +3814,7 @@ function setSpelling(v, chosen = true){
     if (current && !$('l-result').hidden) { // the card in the new spelling, keeping what was done with it (logged, typed back)
       const keep = {ok: current.ok, logged: current.logged, entry: current.entry};
       const y = scrollY, had = document.activeElement;
-      showLookup([current.w], true); Object.assign(current, keep); applyLookMode();
+      showLookup([current.both ? current.f : current.w], true); Object.assign(current, keep); applyLookMode();
       revealTarget = null; scrollTo({top: y}); if (had?.isConnected && had !== document.body) had.focus({preventScroll: true}); // no jump to Copy
       if (keep.ok) { $('l-check').hidden = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; }
     }
@@ -4022,6 +4023,7 @@ function findSpelling(qs, note){
     }
   }
   const us = UK_US.get(norm(qs)), uv = us && variantOf(norm(qs), us);
+  if (sm === 'us' && us && !note && (ukGet('both', us) || []).includes(nq0) && knownWord(us)) { $('l-sugg').innerHTML = ''; showLookup([nq0]); return; } // dialogue: its own card
   const exact = !us && !note && exactWord(qs);
   const keys = ws => [...new Set(ws.map(keyOf))]; // gray and grey: one button, in the person's spelling
   if (exact) {
@@ -4305,8 +4307,9 @@ function runAction(a){
       if (us && knownWord(us) && !hiddenWord(us)) { if (sm === 'us' && !britishShared.some(x => x[1] === us)) britishShared.push([word, us]); return runAction({...a, word: us}); }
       if (!unknownShared.includes(word)) unknownShared.push(word); return;
     }
-    // Canadian spelling: kerb or tyre (British only) is kept as curb or tire, as Look up opens it.
-    const key = sm === 'ca' && sn?.f === lw && !sn.ca ? su : keyOf(word); // history keeps the American word (Siri's grey is stored as gray)
+    // A British senses form that isn't a word of its own in this spelling (kerb in Canadian; kerb, programme or cheque in
+    // American) is kept under the American word, as a share and Look up keep it.
+    const key = sn?.f === lw && !ownSense ? su : keyOf(word); // history keeps the American word (Siri's grey is stored as gray)
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
     if (!applyRemovals([{t, w: key}], removed, 'l').length) return; // looked up before it was removed: it stays removed
     const mode = a.type === 'shared' ? 'shared' : 'siri';

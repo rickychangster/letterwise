@@ -135,8 +135,8 @@ SENSES = {
 SENSES_GB = {
     "tire": "tyre (a wheel), tire (to get tired)", "tires": "tyres (wheels), tires (gets tired)",
     "meter": "metre (length), meter (a measuring device)", "meters": "metres (length), meters (measuring devices)",
-    "program": "programme (TV or an event), program (for a computer)",
-    "programs": "programmes (TV or events), programs (for a computer)",
+    "program": "programme (TV or an event; Australia uses program), program (for a computer)",
+    "programs": "programmes (TV or events; Australia uses programs), programs (for a computer)",
     "practice": "practice (the noun), practise (the verb)", "practices": "practices (the noun), practises (the verb)",
     "license": "licence (the noun), license (the verb)", "licenses": "licences (the noun), licenses (the verb)",
     "curb": "kerb (the roadside edge), curb (to hold back)", "curbs": "kerbs (roadside edges), curbs (holds back)",

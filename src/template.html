@@ -288,7 +288,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--grey);font-size:.9rem
 .check input{min-height:auto;width:20px;height:20px;flex:none}
 pre{background:var(--soft);padding:12px;font-size:.8rem;max-height:220px;border-radius:12px}
 ol li{margin:4px 0}
-fieldset.spellset{border:0;padding:0;margin:0 0 10px;min-width:0}fieldset.spellset legend{font-weight:600;padding:0;margin-bottom:6px}fieldset.spellset .check{margin:4px 0}.spellcard{margin:0 0 14px}.spellcard .row{margin-top:8px}
+fieldset.spellset{border:0;padding:0;margin:0 0 10px;min-width:0}fieldset.spellset legend{font-weight:600;padding:0;margin-bottom:6px}fieldset.spellset .check{margin:4px 0;align-items:flex-start!important}fieldset.spellset .check input{margin-top:.2em}.spellcard{margin:0 0 14px}.spellcard .row{margin-top:8px}
 .note{font-size:.9rem;color:var(--grey);border-left:4px solid var(--line);padding-left:12px;max-width:70ch}
 
 /* dialogs */
@@ -699,7 +699,8 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
       <label class="check"><input type="radio" name="ospell" value="us"> American</label>
       <label class="check"><input type="radio" name="ospell" value="gb"> British (UK, Ireland, Australia, NZ, India and others)</label>
       <label class="check"><input type="radio" name="ospell" value="ca"> Canadian</label>
-      <p class="msg" id="o-spellhelp">Letterwise teaches this spelling. The others count as right too, with a note.</p>
+      <p class="msg" id="o-spellhelp">Letterwise teaches this spelling. The others count as right too, with a note. Changing it keeps your words, rings and streaks.</p>
+      <p class="msg" id="o-spellsaid" role="status"></p>
     </fieldset>
     <label class="check"><input type="checkbox" id="o-family" aria-describedby="o-familyhelp"> Family-friendly words</label>
     <p class="msg" id="o-familyhelp" style="margin-top:-6px">Hides strong swear words, explicit sexual words and slurs everywhere in Letterwise: in look-ups, suggestions, practice, reminders and Anki files.</p>
@@ -1289,7 +1290,7 @@ function hyphTable(ps){
   }
   return [m, max];
 }
-const redrawParts = () => { if (current) $('l-parts').textContent = partsText(current.f || current.w); if (session?.phase === 'study') $('p-sparts').textContent = partsText(rf(cur())); if ($('wordDlg')?.open && detailWord) $('wd-parts').textContent = partsText(spelled(detailWord)); };
+const redrawParts = () => { if (current) $('l-parts').textContent = partsText(current.f || current.w); if (session?.phase === 'study') $('p-sparts').textContent = partsText(rf(cur())); if ($('wordDlg')?.open && detailWord) $('wd-parts').textContent = partsText(spelled(detailWord)); if (!$('p-wotd')?.hidden) renderWotd(); };
 fetch('hyphen.json').then(r => r.json()).then(ps => { [HYPH, HMAX] = hyphTable(ps); redrawParts(); }).catch(() => {});
 // British and Canadian forms (colour, realise, storey) split with the British patterns (slice 18): the US ones give
 // colour no split and re·alise. Loaded the first time one is needed.
@@ -1376,7 +1377,7 @@ function spellingVariant(typed, w){
 }
 function variantNote(v, typed, w){
   const t = norm(typed); // as a word, not in caps lock
-  if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.`;
+  if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.${opts.spelling?.chosen ? '' : ' You can choose British or Canadian spelling in Settings.'}`;
   if (v.kind === 'canadian') return `${t} is the Canadian spelling. Letterwise uses American spelling: ${w}.`;
   if (v.kind === 'american') return `${t} is the American spelling of ${w}.`;
   if (v.kind === 'sense') return `${v.note[0].toUpperCase()}${v.note.slice(1)}. Letterwise uses: ${w}.`;
@@ -1433,7 +1434,31 @@ function formOf(k, mode){ // one lowercase key -> its form
 }
 function spelled(w, mode = spellMode()){ return mode === 'us' ? w : String(w ?? '').replace(WORDRUN, p => { const k = p.toLowerCase(), f = formOf(k, mode); return f === k ? p : casedLike(p, f); }); }
 const rf = w => spelled(w, roundMode()); // a round's word as its round shows it
+// In British and Canadian modes a senses word is spelled by its meaning: say which meaning is asked ("license: the verb").
+function senseCue(w, mode = roundMode()){
+  if (mode === 'us') return '';
+  const k = norm(w), s = ukGet('senses', k);
+  if (!s?.gb || s.switch || !(mode === 'gb' || s.ca)) return '';
+  const m = new RegExp(`(?:^|, )${k} \\(([^)]*)\\)`).exec(s.gb);
+  return m ? `The meaning asked: ${m[1]}.` : '';
+}
 // A real word in any spelling: the same answer on every phone, whatever its mode (shared lists, slice 17).
+// The app's own text uses the verb "practise" in British and Canadian spelling (practised today, Practise this word),
+// as it teaches; the noun stays "practice" (the Practice tab, Practice calendar). Applied to text as it's drawn.
+const PRACTISE_RE = /\b([Pp])ractic(ed|ing)\b|\b([Pp])ractice(?= (?:this|these|the first|a round|again|every|after))|\bto practice\b/g;
+function practiseText(t){ return spellMode() === 'us' || !/ractic/.test(t) ? t : t.replace(PRACTISE_RE, (m, a, b, c) => a ? `${a}ractis${b}` : c ? `${c}ractise` : 'to practise'); }
+const PRACTICE_BACK = /\b([Pp])ractis(ed|ing)\b|\b([Pp])ractise(?= (?:this|these|the first|a round|again|every|after))|\bto practise\b/g;
+function practiceText(t){ return t.replace(PRACTICE_BACK, (m, a, b, c) => a ? `${a}ractic${b}` : c ? `${c}ractice` : 'to practice'); }
+// back: American spelling again, after a switch (the page's own text that was turned British).
+function practiseDOM(root = document.body, back = false){
+  if ((!back && spellMode() === 'us') || !root) return;
+  const re = back ? /ractis/ : /ractic/, fix = back ? practiceText : practiseText;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) { if (re.test(n.nodeValue) && !n.parentElement?.closest('.word, .tiles, input, textarea')) { const v = fix(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } }
+  root.querySelectorAll?.(back ? '[aria-label*="ractis"]' : '[aria-label*="ractic"]').forEach(el => { const v = fix(el.getAttribute('aria-label')); if (v !== el.getAttribute('aria-label')) el.setAttribute('aria-label', v); });
+}
+new MutationObserver(ms => { if (spellMode() === 'us') return; for (const m of ms) { if (m.type === 'characterData') { const n = m.target; if (/ractic/.test(n.nodeValue) && !n.parentElement?.closest('.word, .tiles')) { const v = practiseText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } } else m.addedNodes.forEach(n => n.nodeType === 3 ? (/ractic/.test(n.nodeValue) && n.parentElement && practiseDOM(n.parentElement)) : n.nodeType === 1 && practiseDOM(n)); } })
+  .observe(document.documentElement, {subtree: true, childList: true, characterData: true});
 // For tests and the console: the spelling state, read-only copies (top-level let/const aren't reachable from outside).
 function spellProbe(){ return {spelling: opts.spelling ? {...opts.spelling} : null, grouped: opts.grouped, intro: opts.intro, phase: session?.phase, sp: session?.sp, i: session?.i, cur: session?.words?.[session.i], lookups: lookups.map(l => l.w), log: log.map(r => r.w), badges: store.get('badges', null)}; }
 function knownForm(w){ return knownWord(keyOf(w)); }
@@ -1467,7 +1492,7 @@ function judge(typed, w, mode = roundMode(), inRound = true){
   const teach = list ? `This list uses ${MODE_NAME[mode]} spelling: ${f}.` : mode === 'gb' ? `You're learning British spelling: ${f}.` : `Canadian spelling uses ${f}.`;
   if (t === apos(w)) { // the American key, typed where another form is taught
     const k = norm(w), ff = norm(f);
-    if (mode === 'gb' && isOxford(k, ff)) return {kind: 'oxford', note: `Also accepted (Oxford spelling). ${list ? `This list uses: ${f}.` : `You're learning: ${f}.`}`};
+    if (mode === 'gb' && isOxford(k, ff)) return {kind: 'oxford', note: `Also accepted: some British writers use -ize too. ${list ? `This list uses: ${f}.` : `You're learning: ${f}.`}`};
     if (NEUTRAL_BOTH.has(k)) return {kind: 'both', note: `Also accepted. ${list ? `This list uses: ${f}.` : mode === 'gb' ? `You're learning: ${f}.` : `Canadian spelling uses ${f}.`}`};
     return {kind: 'american', note: `${norm(typed)} is the American spelling. ${teach}`};
   }
@@ -1703,7 +1728,7 @@ function renderDaily(){
   const st = dailyState(), el = $('p-daily');
   el.hidden = !st;
   if (!st) return; // before day 1 (a clock set early)
-  const k = `${st.n}|${st.res}`;
+  const k = `${st.n}|${st.res}|${spellMode()}`; // the spelling too: the Word of the day's letter count follows it
   if (el.dataset.k === k) return; // unchanged: keep focus and any Copied note or shown text
   el.dataset.k = k;
   if (st.done) {
@@ -1712,7 +1737,7 @@ function renderDaily(){
     return;
   }
   const started = st.left.length < 5;
-  el.innerHTML = `<div class="top"><div><h3>Daily five #${st.n}</h3><p class="msg" style="margin:2px 0 0">Word of the day: ${st.wotd.length} letters</p></div><button class="play" id="d-play" aria-label="${started ? 'Carry on with' : 'Play'} Daily five #${st.n}">${started ? 'Carry on' : 'Play'}</button></div>
+  el.innerHTML = `<div class="top"><div><h3>Daily five #${st.n}</h3><p class="msg" style="margin:2px 0 0">Word of the day: ${spelled(st.wotd).length} letters</p></div><button class="play" id="d-play" aria-label="${started ? 'Carry on with' : 'Play'} Daily five #${st.n}">${started ? 'Carry on' : 'Play'}</button></div>
     <div class="dbars" aria-hidden="true">${st.res.map(r => `<i class="${r}"></i>`).join('')}</div><p class="msg" style="margin:0">The same five words for everyone today.</p>`;
 }
 $('p-daily').addEventListener('click', async e => {
@@ -2013,7 +2038,7 @@ function showAsk(speak, keep = ''){
   session.retypes = 0;
   const calm = session.calmNext ? 'These are some of the hardest words in English. Slower and Hint are here if you want them.' : '';
   session.calmNext = false;
-  $('p-ctx').textContent = [calm, HINTS[w] ? `Sounds like another word: ${hintBlank(w)}` : ''].filter(Boolean).join(' ');
+  $('p-ctx').textContent = [calm, HINTS[w] ? `Sounds like another word: ${hintBlank(w)}` : '', senseCue(w)].filter(Boolean).join(' ');
   $('p-hintview').innerHTML = '';
   $('p-hintbtn').textContent = 'Hint';
   $('p-fb').innerHTML = '';
@@ -2133,12 +2158,16 @@ function right(w, afterStudy, variant = null, replay = false){
   const prev = afterStudy ? null : learningLog().filter(r => r.w === w).sort((a, b) => a.t - b.t).at(-2); // the answer before this one
   const fixedIt = !afterStudy && !session.hints && !replay && !!prev && !prev.ok && dayNum(prev.t) < today;
   const nowMastered = !afterStudy && (session.startBox?.[w] ?? 0) < MASTERED && o?.box >= MASTERED;
-  const verdict = afterStudy ? 'Got it' : replay && !session.hints ? 'Got it, after a replay (counts as a hint)' : session.hints || replay ? `Got it, with ${session.hints + (replay ? 1 : 0) > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
+  const otherSp = variant?.v && roundMode() !== 'us' && variant.v.kind === 'american'; // right, in American spelling
+  const verdict = otherSp && !afterStudy && !session.hints && !replay ? 'Right, in American spelling' : afterStudy ? 'Got it' : replay && !session.hints ? 'Got it, after a replay (counts as a hint)' : session.hints || replay ? `Got it, with ${session.hints + (replay ? 1 : 0) > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
   const run = session.run || 0;
   // A British (or other accepted) spelling: its note takes the place of "N in a row", under "You missed this one last time".
   const notes = [fixedIt ? 'You missed this one last time.' : '', variant ? (variant.v.note || variantNote(variant.v, variant.typed, w)) : !fixedIt && !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : ''].filter(Boolean);
   // One insert, so the live region reads the verdict and the word once.
-  $('p-fb').innerHTML = `<p class="verdict ok">${verdict}</p>${notes.map(n => `<p class="msg" style="text-align:center;margin:0">${esc(n)}</p>`).join('')}` + tilesBox(tilesOK(fw), fw.length, 'ok flip', fw, `;--step:${step}ms`);
+  // Screen readers say color and colour alike: with a spelling note, the letters of the word taught are read too.
+  const letters = variant && roundMode() !== 'us' ? `<span class="vh"> ${esc(fw)}: ${esc(spellOutText(fw))}</span>` : '';
+  $('p-fb').innerHTML = `<p class="verdict ok">${verdict}</p>${notes.map(n => `<p class="msg" style="text-align:center;margin:0">${esc(n)}</p>`).join('')}${letters}` + tilesBox(tilesOK(fw), fw.length, 'ok flip', fw, `;--step:${step}ms`);
+  if (variant) requestAnimationFrame(() => $('p-fb').querySelector('.msg')?.scrollIntoView({block: 'nearest'})); // small screens: the note above the fold
   if (taps) { // a light tap per tile, at most 12, then the usual "right" vibration
     const n = Math.min(12, fw.length);
     stopTaps();
@@ -2312,7 +2341,7 @@ function otherSpelling(w, mode = spellMode()){
   if (f !== w) { // the American key is the other spelling
     const oxford = mode === 'gb' && isOxford(k, f.toLowerCase()), neutral = NEUTRAL_BOTH.has(k);
     const lead = oxford || neutral ? 'Also spelled' : 'In American spelling:';
-    const tail = oxford ? ' (American and Oxford)' : '';
+    const tail = oxford ? ' (American, and some British writers)' : '';
     return {f: w, text: `${lead} ${w}${tail}.`, html: `${lead} <b>${esc(w)}</b>${tail}.`};
   }
   const sn = ukGet('senses', k);
@@ -2345,13 +2374,16 @@ function showLookup(words, refine, pre = ''){
   // a senses form such as tyre, which is another word, in any mode).
   const lw = said.toLowerCase(), us = UK_US.get(lw), keyed = w !== said && words.length === 1;
   const uv = mode === 'us' ? (keyed ? variantOf(lw, w.toLowerCase()) : us && variantOf(lw, us)) : null;
-  const noteText = uv ? variantNote(uv, said, keyed ? w : us) : '';
+  // British and Canadian modes: a British senses form this mode doesn't teach (tyre in Canadian spelling) says so.
+  const sn0 = mode !== 'us' && !keyed && us && ukGet('senses', us), foreign = sn0 && sn0.f === lw && !(mode === 'gb' || sn0.ca);
+  const noteText = uv ? variantNote(uv, said, keyed ? w : us) : foreign ? (judge(said, us, mode, false) || {}).note || '' : '';
   // The line under the word: the other spelling, with its own Copy.
   const other = words.length === 1 ? otherSpelling(w, mode) : null;
   current.gb = other?.f || null;
   if (other) $('l-homo').insertAdjacentHTML('beforeend', `<p class="msg" style="width:100%;margin:0;text-align:center">${other.html}</p><button class="quiet" id="l-copyuk">Copy ${esc(other.f)}</button>`);
   if (uv && !keyed) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   else if (uv) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p>`);
+  else if (foreign && noteText) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   if (pre) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(pre)}</p>`);
   $('l-homo').querySelectorAll('[data-h]').forEach(b => b.onclick = () => showLookup([b.dataset.h], true));
   lookSay((pre ? pre + ' ' : '') + (noteText ? noteText + ' ' : '') + (other ? `${other.text} ` : '') + (hs ? `${f} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(f); return `${f}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
@@ -3719,17 +3751,28 @@ function settleSpelling(fresh = false){
   saveOpts();
 }
 const spellSource = () => PLATFORM ? "your phone's language and region" : "your browser's language";
-function spellLine(){ const s = opts.spelling; return s && !s.chosen && s.v !== 'us' ? `Spelling: ${MODE_NAME[s.v]} (from ${spellSource()}). Change it in Settings.` : ''; }
+const COUNTRY = {AU: 'Australia', NZ: 'New Zealand', IE: 'Ireland', IN: 'India', ZA: 'South Africa', SG: 'Singapore', MY: 'Malaysia', HK: 'Hong Kong', PK: 'Pakistan', NG: 'Nigeria', KE: 'Kenya', JM: 'Jamaica'};
+function spellLine(){ const s = opts.spelling, c = COUNTRY[homeRegionCode()]; return s && !s.chosen && s.v !== 'us' ? `Spelling: ${MODE_NAME[s.v]}${s.v === 'gb' && c ? `, as used in ${c}` : ''} (from ${spellSource()}). Change it in Settings.` : ''; }
 function renderSpellCard(){
   const c = opts.spelling?.card, show = !!c && !opts.spelling.chosen;
-  const q = c === 'ca' ? 'Letterwise can now teach Canadian spelling (colour, centre, organize). Switch?' : 'Letterwise can now teach British spelling (colour, centre, organise). Switch?';
-  for (const id of ['p', 'l']) { $(`${id}-spellcard`).hidden = !show; if (show) $(`${id}-spellq`).textContent = q; }
+  const name = MODE_NAME[c] || 'British', ex = c === 'ca' ? 'colour, centre, organize' : 'colour, centre, organise';
+  const q = `Letterwise can now teach ${name} spelling (${ex}). Your words, rings and streaks stay as they are, and you can change it any time in Settings. Switch to ${name} spelling?`;
+  for (const id of ['p', 'l']) {
+    $(`${id}-spellcard`).hidden = !show || (id === 'p' && roundRunning()); // never over a running round
+    if (show) { $(`${id}-spellq`).textContent = q; $(`${id}-spellcard`).querySelector('[data-spell=switch]').textContent = `Switch to ${name}`; }
+  }
 }
 function setSpelling(v, chosen = true){
   if (!MODES.includes(v)) return;
   const was = spellMode();
   opts.spelling = {v, chosen}; saveOpts(); planned = null;
   if (was !== v) {
+    // A round already running follows the new spelling for the words still to come (a shared list keeps its own).
+    if (session && !session.spList && session.kind !== 'sprint' && session.phase !== 'done') { session.sp = v; if (session.phase === 'study') { setWord($('p-sword'), rf(cur())); $('p-sparts').textContent = partsText(rf(cur())); } }
+    if ($('o-spellsaid')) $('o-spellsaid').textContent = `${MODE_NAME[v]} spelling from now on.`;
+    practiseDOM(document.body, v === 'us'); // the app's own verb "practise", or back to "practice"
+    // A search on screen ("Did you mean", or a note in the old spelling) runs again in the new one.
+    if (!current && $('l-guess')?.value.trim() && $('l-sugg').innerHTML) findSpelling($('l-guess').value.trim());
     renderAll();
     if (current && !$('l-result').hidden) { // the card in the new spelling, keeping what was done with it (logged, typed back)
       const keep = {ok: current.ok, logged: current.logged, entry: current.entry};
@@ -3743,9 +3786,16 @@ function setSpelling(v, chosen = true){
 }
 document.querySelectorAll('input[name=ospell]').forEach(r => r.onchange = () => { if (r.checked) setSpelling(r.value); });
 document.querySelectorAll('[data-spell]').forEach(b => b.onclick = () => {
-  const c = opts.spelling?.card;
+  const c = opts.spelling?.card, sec = b.closest('section')?.id;
   setSpelling(b.dataset.spell === 'switch' ? c : 'us');
-  (b.closest('section')?.id === 'practice' ? $('p-go') : $('l-guess'))?.focus?.();
+  const v = spellMode(), msg = v === 'us' ? 'Keeping American spelling. You can change it any time in Settings.' : `Now teaching ${MODE_NAME[v]} spelling. Your words, rings and streaks are as they were.`;
+  // A short confirmation where the card was (read out: the card's text is a status now), then it goes.
+  const card = b.closest('.spellcard'), qp = card.querySelector('p');
+  card.querySelectorAll('button').forEach(x => x.hidden = true); card.hidden = false; card.setAttribute('role', 'status'); qp.textContent = msg;
+  setTimeout(() => { card.hidden = true; card.setAttribute('role', 'group'); card.querySelectorAll('button').forEach(x => x.hidden = false); }, 6000);
+  const to = sec === 'practice' ? [$('p-go'), $('p-retry'), $('p-in')].find(x => x && !x.hidden && x.offsetParent) : $('l-guess');
+  if (!to) qp.tabIndex = -1;
+  (to || qp)?.focus?.({preventScroll: true});
 });
 $('o-intro').onclick = () => { $('settings').close(); openIntro(); };
 $('save').onclick = () => { renderSave(); $('saveDlg').showModal(); };
@@ -3940,7 +3990,7 @@ function findSpelling(qs, note){
     return;
   }
   if (uv && !note) note = sm === 'us' ? variantNote(uv, qs.trim(), us) : (judge(qs.trim(), us, sm, false) || {}).note || variantNote(uv, qs.trim(), us); // tyre in Canadian mode
-  const s = keys(suggest(qs));
+  const s = keys(suggest(qs)).filter(x => sm === 'us' || norm(x) !== norm(qs)); // the typed form isn't offered back as a fix
   if (us && !s.includes(us)) s.unshift(us); else if (us) s.splice(0, s.length, us, ...s.filter(x => x !== us));
   $('l-sugg').innerHTML = (note ? `<span class="msg" style="width:100%;text-align:center">${esc(note)}</span>` : '') + `<span class="msg" style="width:100%;text-align:center">Did you mean:</span>` + s.map(w => `<button class="quiet" data-sugg="${esc(w)}">${esc(spelled(w))}</button>`).join('');
   $('l-sugg').querySelectorAll('[data-sugg]').forEach(b => b.onclick = () => showLookup([b.dataset.sugg]));
@@ -4083,7 +4133,7 @@ const boot = d => {
     renderHome(); renderWordbook(); // drawn before the round came back: Back to your round, and no plan line rebuilt
     return;
   }
-  settleSpelling(); renderSpellCard();
+  settleSpelling(); renderSpellCard(); practiseDOM(); // the app's own text in the person's spelling (practise)
   if (!opts.grouped) { if (hasVariantRows(log) || hasVariantRows(lookups)) ungroupedSnapshot(); opts.grouped = 1; saveOpts(); renderAll(); }
   if (!opts.badgesIntro && !Object.keys(badges()).length) { opts.badgesIntro = 1; saveOpts(); } // a new user never sees "already earned"
   if (!opts.intro) {
@@ -4258,7 +4308,7 @@ async function start(){
   applyLook();
   setLookMode(opts.lookMode);
   showTab('practice');
-  renderAll();
+  renderAll(); practiseDOM();
   shell.forEach(el => el.inert = false);
   hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
   await capabilities();

@@ -2877,6 +2877,188 @@ const workWords = async page => {
       await ctx.close();
     });
 
+    // ---------- spelling modes (slice 18) ----------
+    const modePage = async ({ locale = 'en-US', languages = null, store = {}, opts = null } = {}) => {
+      const ctx = await browser.newContext({ serviceWorkers: 'block', locale });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`modes: ${e.message}`));
+      await pg.addInitScript(([d, o, langs]) => {
+        if (o) localStorage.setItem('sb.opts', JSON.stringify(o));
+        for (const [k, v] of Object.entries(d)) localStorage.setItem(k, JSON.stringify(v));
+        if (langs) Object.defineProperty(navigator, 'languages', { get: () => langs });
+        window.__spoken = []; window.__copied = [];
+        if (window.speechSynthesis) window.speechSynthesis.speak = u => window.__spoken.push(u.text);
+        if (navigator.clipboard) navigator.clipboard.writeText = t => { window.__copied.push(t); return Promise.resolve(); };
+      }, [store, opts, languages]);
+      await pg.goto(url);
+      await pg.waitForFunction(() => !document.querySelector('main').inert);
+      return { ctx, pg };
+    };
+    const gbOpts = (v = 'gb') => ({ intro: 1, grouped: 1, spelling: { v, chosen: true } });
+    await check('spelling modes: the default comes from the first English language, once; upgraders keep American with a card', async () => {
+      for (const [locale, langs, want] of [['en-GB', null, 'gb'], ['en-IE', null, 'gb'], ['en-AU', null, 'gb'], ['en-IN', null, 'gb'], ['en-CA', null, 'ca'], ['en-US', null, 'us'], ['fr-FR', ['fr-FR', 'en-GB'], 'gb'], ['fr-FR', ['fr-FR'], 'us'], ['en-150', ['en-150'], 'gb']]) {
+        const { ctx, pg } = await modePage({ locale, languages: langs });
+        const s = await pg.evaluate(() => spellProbe().spelling);
+        assert.equal(s.v, want, `${locale} ${langs || ''}`);
+        assert.equal(s.chosen, false, 'a default, not a choice');
+        if (want !== 'us') assert.match(await text(pg, '#in-spell'), new RegExp(`^Spelling: ${want === 'ca' ? 'Canadian' : 'British'} \\(from your browser's language\\)\\. Change it in Settings\\.$`), 'the intro says it once');
+        else assert.equal(await pg.$eval('#in-spell', e => e.hidden), true);
+        await ctx.close();
+      }
+      assert.deepEqual(await (async () => { const { ctx, pg } = await modePage(); const r = await pg.evaluate(() => ['GB', 'DE', 'CA', 'PH', '150', '001', ''].map(regionMode)); await ctx.close(); return r; })(), ['gb', 'us', 'ca', 'us', 'gb', 'us', 'us']);
+      // An upgrader on a British phone: American, and a one-time card on Practice and Look up.
+      const { ctx, pg } = await modePage({ locale: 'en-GB', opts: { intro: 1 }, store: { 'sb.lookups': [{ t: Date.now() - 864e5, w: 'rhythm', ok: false, mode: 'quick' }] } });
+      assert.deepEqual(await pg.evaluate(() => spellProbe().spelling), { v: 'us', chosen: false, card: 'gb' });
+      assert.equal(await pg.$eval('#p-spellcard', e => e.hidden), false);
+      assert.match(await text(pg, '#p-spellq'), /^Letterwise can now teach British spelling \(colour, centre, organise\)\. Switch\?$/);
+      await pg.click('#p-spellcard [data-spell=switch]');
+      assert.deepEqual(await pg.evaluate(() => spellProbe().spelling), { v: 'gb', chosen: true });
+      assert.equal(await pg.$eval('#p-spellcard', e => e.hidden), true);
+      assert.equal(await pg.$eval('#l-spellcard', e => e.hidden), true);
+      // Settings shows it; Delete everything starts again as a new install (British, no card).
+      await pg.evaluate(() => { document.getElementById('o-wipeyes').click(); });
+      await pg.waitForFunction(() => spellProbe().spelling && spellProbe().spelling.chosen === false);
+      assert.deepEqual(await pg.evaluate(() => [spellProbe().spelling.v, !!spellProbe().spelling.card, spellProbe().intro]), ['gb', false, 1]);
+      await ctx.close();
+      // A 1.3.x user who closed the intro with no history is an upgrader too.
+      const b = await modePage({ locale: 'en-GB', opts: { intro: 1 } });
+      assert.deepEqual(await b.pg.evaluate(() => spellProbe().spelling), { v: 'us', chosen: false, card: 'gb' });
+      await b.ctx.close();
+    });
+    await check('spelling modes: keyOf, spelled and groupOf follow the data (senses and oneWay never map)', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      const r = await pg.evaluate(() => ({
+        keys: ['colour', 'Colour blind', 'tyre', 'storey', 'analyses', 'practised', 'judgement', 'grey', 'rhythm'].map(keyOf),
+        gb: ['color', 'judgment', 'canceled', 'tire', 'practiced', 'analyzes', 'analyses', 'realize', 'license', 'center'].map(w => spelled(w, 'gb')),
+        ca: ['color', 'organize', 'behavior', 'analyzes', 'dialog', 'judgment', 'check', 'practiced'].map(w => spelled(w, 'ca')),
+        group: [groupOf('practiced'), groupOf('color'), groupOf('tire')],
+        known: [knownForm('colour'), knownForm('seperate'), knownForm('organise')],
+        oxford: [isOxford('realize', 'realise'), isOxford('analyze', 'analyse'), isOxford('tranquilizer', 'tranquilliser')]
+      }));
+      assert.deepEqual(r.keys, ['color', 'Color blind', 'tyre', 'storey', 'analyses', 'practiced', 'judgment', 'gray', 'rhythm']);
+      assert.deepEqual(r.gb, ['colour', 'judgement', 'cancelled', 'tire', 'practised', 'analyses', 'analyses', 'realise', 'license', 'centre']);
+      assert.deepEqual(r.ca, ['colour', 'organize', 'behaviour', 'analyzes', 'dialogue', 'judgment', 'check', 'practised']);
+      assert.deepEqual(r.group, [['practiced', 'practised'], ['color', 'colour'], ['tire']]);
+      assert.deepEqual(r.known, [true, false, true]);
+      assert.deepEqual(r.oxford, [true, false, false]);
+      await ctx.close();
+    });
+    await check('spelling modes: answers in British and Canadian modes, with the right notes', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      const r = await pg.evaluate(() => {
+        const k = (t, w, m) => { const j = judge(t, w, m); return j === null ? 'exact' : j === false ? 'wrong' : `${j.kind}: ${j.note}`; };
+        return [k('colour', 'color', 'gb'), k('color', 'color', 'gb'), k('realize', 'realize', 'gb'), k('analyze', 'analyze', 'gb'), k('judgment', 'judgment', 'gb'),
+          k('canceled', 'canceled', 'gb'), k('tyre', 'tire', 'gb'), k('analyzes', 'analyses', 'gb'), k('analyzes', 'analyzes', 'gb'), k('colr', 'color', 'gb'),
+          k('organise', 'organize', 'ca'), k('center', 'center', 'ca'), k('tyre', 'tire', 'ca'), k('cheque', 'check', 'ca'), k('colour', 'color', 'us')];
+      });
+      assert.deepEqual(r, ['exact', "american: color is the American spelling. You're learning British spelling: colour.", "oxford: Also accepted (Oxford spelling). You're learning: realise.",
+        "american: analyze is the American spelling. You're learning British spelling: analyse.", "both: Also accepted. You're learning: judgement.",
+        "american: canceled is the American spelling. You're learning British spelling: cancelled.", 'sense: Both are British spellings, for different meanings: tyre (a wheel), tire (to get tired).',
+        'wrong', "american: analyzes is the American spelling. You're learning British spelling: analyses.", 'wrong',
+        'british: organise is the British spelling. Canadian spelling uses organize.', 'american: center is the American spelling. Canadian spelling uses centre.',
+        'british: Tyre for a wheel is the British spelling. Canadian spelling uses tire.', 'sense: Both are British spellings, for different meanings: cheque (a bank cheque), check (everything else).',
+        'british: colour is the British and Canadian spelling. Letterwise uses American spelling: color.']);
+      await ctx.close();
+    });
+    await check('spelling modes: a British round teaches colour, keeps the American word in history, and lists American answers', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      await pg.evaluate(() => startRound(['color', 'realize'], 'list'));
+      for (let i = 0; i < 2; i++) {
+        await pg.waitForFunction(() => spellProbe().phase === 'ask');
+        const w = await pg.evaluate(() => spellProbe().cur);
+        await pg.fill('#p-in', w === 'color' ? 'colour' : 'realize'); await pg.click('#p-check');
+        if (w === 'color') { assert.equal(await text(pg, '#p-fb .verdict'), 'Correct'); assert.equal(await pg.$$eval('#p-fb .tile', ts => ts.length), 6, 'six tiles for colour'); assert.equal(await pg.$('#p-fb .msg'), null, 'no note for the taught form'); await pg.waitForFunction(() => spellProbe().phase !== 'right', null, { timeout: 4000 }); }
+        else { assert.match(await text(pg, '#p-fb'), /Also accepted \(Oxford spelling\)\. You're learning: realise\./); await pg.evaluate(() => next()); }
+      }
+      await pg.waitForFunction(() => spellProbe().phase === 'done');
+      const rows = await ls(pg, 'sb.log');
+      assert.deepEqual(rows.map(r => [r.w, r.typed, r.ok]).sort(), [['color', 'colour', true], ['realize', 'realize', true]], 'stored under the American word');
+      assert.doesNotMatch(await text(pg, '#p-rightchips'), /spellings accepted/, 'Oxford answers aren\'t listed');
+      // An American answer is listed in British mode.
+      await pg.evaluate(() => startRound(['color'], 'list'));
+      await pg.fill('#p-in', 'color'); await pg.click('#p-check');
+      assert.match(await text(pg, '#p-fb'), /color is the American spelling\. You're learning British spelling: colour\./);
+      await pg.evaluate(() => next());
+      await pg.waitForFunction(() => spellProbe().phase === 'done');
+      assert.match(await text(pg, '#p-rightchips'), /American spellings accepted: color \(colour\)\./);
+      await ctx.close();
+    });
+    await check('spelling modes: Look up in British mode opens variant forms and senses forms, keeps typos, and stores the key', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { setLookMode('quick'); findSpelling('colour'); });
+      assert.equal(await text(pg, '#l-word'), 'colour');
+      assert.equal(await text(pg, '#l-homo'), 'In American spelling: color.Copy color');
+      assert.equal(await text(pg, '#l-copy'), 'Copy colour');
+      await pg.click('#l-copy'); await pg.waitForFunction(() => window.__copied.includes('colour'));
+      await pg.evaluate(() => findSpelling('realize'));
+      assert.equal(await text(pg, '#l-word'), 'realise');
+      assert.match(await text(pg, '#l-homo'), /^Also spelled realize \(American and Oxford\)\./);
+      await pg.evaluate(() => findSpelling('tyre'));
+      assert.equal(await text(pg, '#l-word'), 'tyre', 'a senses form is a word of its own');
+      assert.match(await text(pg, '#l-homo'), /Both are British spellings, for different meanings: tyre \(a wheel\), tire \(to get tired\)\./);
+      await pg.evaluate(() => findSpelling('seperate'));
+      assert.match(await text(pg, '#l-sugg'), /Did you mean:/);
+      assert.equal(await pg.$eval('#l-result', e => e.hidden), true);
+      await pg.evaluate(() => settleLookup());
+      assert.deepEqual((await ls(pg, 'sb.lookups')).map(l => l.w), ['color', 'realize', 'tyre'], 'look-ups stored under the key (tyre is its own word)');
+      await pg.click('#l-spell').catch(() => {});
+      await pg.evaluate(() => { findSpelling('colour'); document.getElementById('l-spell').click(); });
+      await pg.waitForFunction(() => window.__spoken.some(t => /U/.test(t) && /C/.test(t)));
+      assert.ok((await pg.evaluate(() => window.__spoken.at(-1))).split(/[ ,.]+/).filter(Boolean).length >= 6, 'Spell it out says six letters');
+      await ctx.close();
+    });
+    await check('spelling modes: one word in two spellings is one word: practice, chips, counts and removals', async () => {
+      const now = Date.now(), d = 864e5;
+      const { ctx, pg } = await modePage({ opts: gbOpts(), store: {
+        'sb.lookups': [{ t: now - 3 * d, w: 'judgement', ok: false, mode: 'quick' }, { t: now - 2 * d, w: 'judgment', ok: false, mode: 'quick' }, { t: now - d, w: 'grey', ok: false, mode: 'siri' }],
+        'sb.log': [{ t: now - 2 * d, w: 'judgment', typed: 'judgemant', ok: false, type: '', hints: 0 }] } });
+      const r = await pg.evaluate(() => ({ pool: pool().filter(w => /judg|gr[ae]y/i.test(w)), quiz: reminderQuiz().filter(q => /judg/.test(q.answer)).map(q => [q.answer, q.key, (q.alt || []).join('|')]),
+        round: plannedRound(20).words.filter(w => /judg/i.test(w)) }));
+      assert.deepEqual(r.pool.sort(), ['gray', 'judgment']);
+      assert.deepEqual(r.round, ['judgment'], 'asked once, never judgement as a new look-up');
+      assert.deepEqual(r.quiz, [['judgement', 'judgment', 'judgment']], 'the reminder asks the British form and carries the key');
+      await pg.click('#tab-lookup');
+      assert.equal(await pg.$$eval('#l-recent [data-recent]', bs => bs.map(b => b.textContent).join(',')), 'grey,judgement', 'one chip per word, in British spelling');
+      await pg.evaluate(() => { setLookMode('quick'); runAction({ type: 'lookup', word: 'judgment' }); });
+      assert.match(await text(pg, '#l-tricky'), /looked this up 2 times before/);
+      // Removing it removes every spelling, even one arriving later from a backup; Undo brings both back.
+      await pg.evaluate(() => { settleLookup(); removeHistory({ words: ['judgment'] }); });
+      assert.deepEqual((await pg.evaluate(() => spellProbe().lookups)).filter(w => /judg/.test(w)), []);
+      await pg.evaluate(() => mergeBackup({ app: 'letterwise', version: 1, log: [], lookups: [{ t: Date.now() - 4 * 864e5, w: 'judgement', ok: false, mode: 'quick' }] }));
+      assert.deepEqual((await pg.evaluate(() => spellProbe().lookups)).filter(w => /judg/.test(w)), [], 'a judgement row from a backup stays removed');
+      await pg.evaluate(() => undoRemoval());
+      assert.deepEqual((await pg.evaluate(() => spellProbe().lookups)).filter(w => /judg/.test(w)).sort(), ['judgement', 'judgment', 'judgment'], 'Undo brings every spelling back (the seed rows and the look-up just made)');
+      await ctx.close();
+    });
+    await check('spelling modes: grouping starts with a badge snapshot; shared senses forms; reminders record under the key', async () => {
+      const now = Date.now(), d = 864e5;
+      const { ctx, pg } = await modePage({ opts: { intro: 1, spelling: { v: 'gb', chosen: true } }, store: {
+        'sb.log': [{ t: now - 3 * d, w: 'grey', typed: 'grey', ok: true, type: '', hints: 0 }, { t: now - 2 * d, w: 'gray', typed: 'gray', ok: true, type: '', hints: 0 }] } });
+      assert.deepEqual(await pg.evaluate(() => [spellProbe().grouped, Object.keys(spellProbe().badges || {}).includes('first')]), [1, true], 'snapshot taken before grouping counts');
+      await pg.evaluate(() => runAction({ type: 'shared', word: 'cheque' }));
+      assert.ok((await pg.evaluate(() => spellProbe().lookups)).includes('cheque'), 'cheque is its own word in British mode');
+      await pg.evaluate(() => runAction({ type: 'answered', word: 'colour', key: 'color', typed: 'colour' }));
+      await pg.evaluate(() => runAction({ type: 'answered', word: 'colour', key: 'rhythm', typed: 'color' }));
+      const rows = (await ls(pg, 'sb.log')).slice(-2).map(r => [r.w, r.typed, r.ok]);
+      assert.deepEqual(rows, [['color', 'colour', true], ['color', 'color', true]], 'the key, or the answer\'s key when the key doesn\'t belong');
+      const us = await modePage({ opts: { intro: 1, grouped: 1 } });
+      await us.pg.evaluate(() => runAction({ type: 'shared', word: 'cheque' }));
+      assert.deepEqual(await us.pg.evaluate(() => spellProbe().lookups), ['check'], 'American mode adds check, as before');
+      await us.ctx.close();
+      await ctx.close();
+    });
+    await check('spelling modes: the family filter, Anki, recognition and a mid-round switch', async () => {
+      const { ctx, pg } = await modePage({ locale: 'en-GB', opts: gbOpts(), store: { 'sb.lookups': [{ t: Date.now() - 864e5, w: 'shit', ok: false, mode: 'quick' }, { t: Date.now() - 864e5, w: 'color', ok: false, mode: 'quick' }] } });
+      assert.equal(await pg.evaluate(() => pool().includes('shit')), false, 'the family filter still hides a mature look-up');
+      const anki = await pg.evaluate(() => { document.getElementById('a-which') && (document.getElementById('a-which').value = 'lookups'); return ankiFile().text; });
+      assert.match(anki, /\[anki:tts lang=en_GB\]/); assert.doesNotMatch(anki, /en_US/);
+      assert.deepEqual(await pg.evaluate(() => { const a = recLang(); setSpelling('us'); return [a, recLang()]; }), ['en-GB', 'en-US']);
+      await pg.evaluate(() => { setSpelling('gb'); startRound(['color'], 'list'); setSpelling('us'); });
+      assert.deepEqual(await pg.evaluate(() => [spellProbe().sp, spelled('color', spellProbe().sp), spelled('color')]), ['gb', 'colour', 'color'], 'the round keeps its spelling; the rest follows the setting');
+      await ctx.close();
+    });
+
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

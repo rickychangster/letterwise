@@ -2252,7 +2252,7 @@ const workWords = async page => {
       assert.match(await text(pg, '#p-rightchips'), /British and Canadian spellings accepted: colour \(color\)\./);
       await pg.evaluate(() => startRound(['tire']));
       await pg.fill('#p-in', 'tyre'); await pg.press('#p-in', 'Enter');
-      assert.match(await text(pg, '#p-fb'), /Tyre is the British spelling for a wheel\. Letterwise uses: tire\./, 'a sense pair names the sense');
+      assert.match(await text(pg, '#p-fb'), /Tyre is the British spelling, for a wheel\. Letterwise uses: tire\./, 'a sense pair names the sense');
       // Only British kinds in the summary; a wrong spelling is still wrong.
       assert.deepEqual(await pg.evaluate(() => [spellingVariant('judgement', 'judgment')?.kind, spellingVariant('color', 'colour')?.kind, spellingVariant('colur', 'color'), spellingVariant('four', 'for'), spellingVariant('Colour', 'color')?.kind]), ['both', 'american', null, null, 'british']);
       // After a miss, the retype accepts it too.
@@ -2734,7 +2734,8 @@ const workWords = async page => {
       assert.match(await text(pg, '#l-homo'), /In British spelling: tyre \(for a wheel\)\./, 'a sense pair names its sense, without the word twice');
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'license' }));
       assert.match(await text(pg, '#l-homo'), /In British spelling: licence \(the noun\)\./);
-      assert.equal(await pg.evaluate(() => variantNote({ kind: 'sense', note: 'cheque for a bank cheque' }, 'cheque', 'check')), 'Cheque is the British and Canadian spelling for a bank cheque. Letterwise uses: check.');
+      assert.equal(await pg.evaluate(() => variantNote({ kind: 'sense', note: 'licence is the British noun' }, 'licence', 'license')), 'Licence is the British and Canadian noun. Letterwise uses: license.');
+      assert.equal(await pg.evaluate(() => variantNote({ kind: 'sense', note: 'cheque for a bank cheque' }, 'cheque', 'check')), 'Cheque is the British and Canadian spelling, for a bank cheque. Letterwise uses: check.');
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'dialog' }));
       assert.match(await text(pg, '#l-homo'), /^Also spelled dialogue\./);
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'rhythm' }));
@@ -3202,7 +3203,7 @@ const workWords = async page => {
       await pg.click('#tab-lookup');
       await pg.evaluate(() => { setLookMode('learn'); findSpelling('license'); });
       await pg.fill('#l-in', 'licence'); await pg.press('#l-in', 'Enter');
-      assert.match(await text(pg, '#l-verdict'), /Copy licence is unlocked above\.$/, 'the verdict points to its Copy');
+      assert.match(await text(pg, '#l-verdict'), /^Yes\. Copy licence is unlocked above\. /, 'the verdict points to its Copy first');
       assert.equal(await pg.evaluate(() => document.activeElement.id), 'l-copyuk');
       await pg.evaluate(() => findSpelling('license'));
       await pg.fill('#l-in', 'license'); await pg.press('#l-in', 'Enter');

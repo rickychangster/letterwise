@@ -2387,9 +2387,10 @@ function showLookup(words, refine, pre = ''){
   const said = words.length === 1 ? words[0] : words.join(' ');
   // History keeps the American word (slice 18): a British or Canadian form opens its key's card, shown in the
   // person's spelling. Senses forms (tyre) and oneWay forms (analyses) are words of their own and stay.
-  const mode = spellMode(), ls0 = said.toLowerCase(), us0 = UK_US.get(ls0), sx = mode === 'ca' && words.length === 1 && us0 && ukGet('senses', us0);
+  const mode = spellMode(), ls0 = said.toLowerCase(), us0 = UK_US.get(ls0), sx = mode !== 'gb' && words.length === 1 && us0 && ukGet('senses', us0);
   // Canadian spelling: kerb or tyre, however they arrive (voice, Shortcuts, a chip), open curb or tire, with the note.
-  const caSense = sx && sx.f === ls0 && !sx.ca ? (judge(said, us0, mode, false) || {}).note || '' : '';
+  // American spelling: every British senses form does (tyre, programme, licence), as Siri and shares keep them.
+  const caSense = sx && sx.f === ls0 && (mode === 'us' || !sx.ca) ? (judge(said, us0, mode, false) || {}).note || '' : '';
   const w = caSense ? us0 : keyOf(said), both = mode === 'us' && words.length === 1 && !!us0 && (ukGet('both', us0) || []).includes(ls0), f = both ? ls0 : spelled(w, mode);
   if (caSense && !pre) pre = caSense;
   current = {w, f, ok:false, logged:false, both};
@@ -2401,7 +2402,7 @@ function showLookup(words, refine, pre = ''){
   // The note above: a form that isn't the key's own in this mode (in American mode, a British word typed or heard;
   // a senses form such as tyre, which is another word, in any mode).
   const lw = said.toLowerCase(), us = UK_US.get(lw), keyed = w !== said && words.length === 1;
-  const uv = mode === 'us' && !both ? (keyed ? variantOf(lw, w.toLowerCase()) : us && variantOf(lw, us)) : null; // dialogue: normal in US English too
+  const uv = mode === 'us' && !both && !caSense ? (keyed ? variantOf(lw, w.toLowerCase()) : us && variantOf(lw, us)) : null; // dialogue: normal in US English too
   // British and Canadian modes: a British senses form this mode doesn't teach (tyre in Canadian spelling) says so.
   const sn0 = !caSense && mode !== 'us' && !keyed && us && ukGet('senses', us), foreign = sn0 && sn0.f === lw && !(mode === 'gb' || sn0.ca);
   const noteText = uv ? variantNote(uv, said, keyed ? w : us) : foreign ? (judge(said, us, mode, false) || {}).note || '' : '';
@@ -3773,7 +3774,7 @@ function setFamily(on){
 function settleSpelling(fresh = false){
   const s = opts.spelling, mode = regionMode();
   if (s && MODES.includes(s.v) && !fresh) {
-    // The shell didn't answer with its region last time: work the default out again, if nothing has been said yet.
+    // The shell didn't answer with its region last time: settle the default now that it has (see below).
     // Never a silent switch: from American, another spelling is offered with the Switch card (as for an upgrader);
     // a default already said (British from the browser's languages) stays. Either way the retry is done.
     if (s.retry && !s.chosen && !regionTimedOut) { const {retry, ...rest} = s; opts.spelling = s.v === 'us' && mode !== 'us' ? {...rest, card: mode} : rest; saveOpts(); }
@@ -4307,8 +4308,8 @@ function runAction(a){
       if (us && knownWord(us) && !hiddenWord(us)) { if (sm === 'us' && !britishShared.some(x => x[1] === us)) britishShared.push([word, us]); return runAction({...a, word: us}); }
       if (!unknownShared.includes(word)) unknownShared.push(word); return;
     }
-    // A British senses form that isn't a word of its own in this spelling (kerb in Canadian; kerb, programme or cheque in
-    // American) is kept under the American word, as a share and Look up keep it.
+    // A British senses form that isn't a word of its own in this spelling (kerb in Canadian; any of them in American)
+    // is kept under the American word, as shares and Look up keep it.
     const key = sn?.f === lw && !ownSense ? su : keyOf(word); // history keeps the American word (Siri's grey is stored as gray)
     const t = Number.isFinite(a.t) && a.t > 0 && a.t <= Date.now() + 6e4 ? a.t : Date.now();
     if (!applyRemovals([{t, w: key}], removed, 'l').length) return; // looked up before it was removed: it stays removed

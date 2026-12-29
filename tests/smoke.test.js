@@ -3340,6 +3340,9 @@ const workWords = async page => {
       assert.equal(await a.pg.evaluate(() => document.getElementById('l-word').textContent.replace(/\s/g, '')), 'dialogue', 'typed, it opens its card too');
       await a.pg.evaluate(() => { runAction({ type: 'looked-up', word: 'programme' }); runAction({ type: 'looked-up', word: 'kerb' }); });
       assert.deepEqual((await a.pg.evaluate(() => spellProbe().lookups)).slice(-2), ['program', 'curb'], 'Siri in American mode keeps British-only words under the American word');
+      await a.pg.evaluate(() => showLookup(['programme'])); // Shortcuts, a chip or a Did-you-mean button: the same word
+      assert.equal(await a.pg.evaluate(() => document.getElementById('l-word').textContent.replace(/\s/g, '')), 'program');
+      assert.match(await text(a.pg, '#l-homo'), /^Programme is the British spelling, for TV or an event\. Letterwise uses: program\./);
       await a.ctx.close();
     });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {

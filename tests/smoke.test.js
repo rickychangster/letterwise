@@ -2726,7 +2726,7 @@ const workWords = async page => {
       await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
       await pg.click('#tab-lookup');
       await pg.evaluate(() => { setLookMode('quick'); heardFinal('color'); });
-      assert.equal(await text(pg, '#l-homo'), 'In British spelling: colour. C. O. L. O. U. R.Copy colour', 'the letters go with it for screen readers');
+      assert.equal(await text(pg, '#l-homo'), 'In British spelling: colour. colour: C. O. L. O. U. R.Copy colour', 'the letters go with it for screen readers');
       await pg.waitForFunction(() => /In British spelling: colour\./.test(document.getElementById('l-say').textContent));
       await pg.click('#l-copyuk');
       await pg.waitForFunction(() => window.__copied.includes('colour'));
@@ -2990,7 +2990,7 @@ const workWords = async page => {
       await pg.click('#tab-lookup');
       await pg.evaluate(() => { setLookMode('quick'); findSpelling('colour'); });
       assert.equal(await text(pg, '#l-word'), 'colour');
-      assert.equal(await text(pg, '#l-homo'), 'In American spelling: color. C. O. L. O. R.Copy color');
+      assert.equal(await text(pg, '#l-homo'), 'In American spelling: color. color: C. O. L. O. R.Copy color');
       assert.equal(await text(pg, '#l-copy'), 'Copy colour');
       await pg.click('#l-copy'); await pg.waitForFunction(() => window.__copied.includes('colour'));
       await pg.evaluate(() => findSpelling('realize'));
@@ -3143,6 +3143,23 @@ const workWords = async page => {
       assert.equal(await text(c.pg, '#l-word'), 'curb');
       assert.match(await text(c.pg, '#l-homo'), /^kerb is the British spelling, for the roadside edge\. Canadian spelling uses curb\./);
       await c.ctx.close();
+    });
+    await check('spelling modes: UX round 3 fixes (letters after their own word, cues for British-spelled senses words, the American-mode headline)', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { setLookMode('quick'); findSpelling('tire'); });
+      assert.match(await pg.$eval('#l-homo .vh', e => e.textContent), /^ tyre: T\. Y\. R\. E\./, 'the word named before its letters');
+      assert.equal(await pg.evaluate(() => senseCue('licence', 'gb')), 'The meaning asked: the noun.');
+      await pg.evaluate(() => { showTab('practice'); startRound(['licence'], 'list'); });
+      await pg.fill('#p-in', 'license'); await pg.click('#p-check');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Right word, other meaning');
+      assert.match(await text(pg, '#p-fb'), /This one asked for: the noun\./);
+      await ctx.close();
+      const us = await modePage({ opts: { intro: 1, grouped: 1 } });
+      await us.pg.evaluate(() => startRound(['tire'], 'list'));
+      await us.pg.fill('#p-in', 'tyre'); await us.pg.click('#p-check');
+      assert.equal(await text(us.pg, '#p-fb .verdict'), 'Right, in British spelling');
+      await us.ctx.close();
     });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');

@@ -10,7 +10,8 @@ with a note. This script finds the pairs for every word Letterwise can ask
                               "both": {us: [form]},
                               "canadian": {us: [form]},   Canadian mixes (colourize)
                               "ca": [british forms Canada uses too],
-                              "oneWay": [british forms that are also other US words]}
+                              "oneWay": [british forms that are also other US words],
+                              "caPrefer": [british forms Canadian mode teaches]}
     docs/uk-spellings.tsv    every pair, for review
 
 - pairs:  plain spelling variants (colour, centre, organise, travelled).
@@ -126,6 +127,32 @@ SENSES = {
 }
 
 # Normal in American English too: accepted with a neutral note, never called British.
+# Spelling modes (slice 18). For each senses stem: the British wording, both meanings named
+# ("Both are British spellings, for different meanings: ..."), and whether Canadian spelling
+# uses the British form too (Canada: cheque, licence, practise, metre, storey; but tire, curb,
+# program, draft). practiced/practicing are verb forms only, so British and Canadian modes
+# always switch them to practised/practising.
+SENSES_GB = {
+    "tire": "tyre (a wheel), tire (to get tired)", "tires": "tyres (wheels), tires (gets tired)",
+    "meter": "metre (length), meter (a measuring device)", "meters": "metres (length), meters (measuring devices)",
+    "program": "programme (TV or an event), program (for a computer)",
+    "programs": "programmes (TV or events), programs (for a computer)",
+    "practice": "practice (the noun), practise (the verb)", "practices": "practices (the noun), practises (the verb)",
+    "license": "licence (the noun), license (the verb)", "licenses": "licences (the noun), licenses (the verb)",
+    "curb": "kerb (the roadside edge), curb (to hold back)", "curbs": "kerbs (roadside edges), curbs (holds back)",
+    "check": "cheque (a bank cheque), check (everything else)", "checks": "cheques (bank cheques), checks (everything else)",
+    "story": "storey (a floor of a building), story (a tale)", "stories": "storeys (floors of a building), stories (tales)",
+    "draft": "draught (air, or beer from the tap), draft (a first version)",
+    "drafts": "draughts (air, or the game), drafts (first versions)",
+}
+SENSES_CA = {"check", "checks", "license", "licenses", "practice", "practices", "practiced", "practicing",
+             "meter", "meters", "story", "stories"}
+SENSES_SWITCH = {"practiced", "practicing"}
+# Canadian mode teaches the British form only where Canadian usage prefers it: the pairs and
+# both forms the Canadian checker accepts (ca), hand-reviewed, plus these it misses.
+CA_PREFER_EXTRA = {"dialogue", "axe", "moustache", "moustaches", "pyjamas", "omelette", "omelettes",
+                   "worshipped", "worshipping"}
+
 BOTH = {
     "judgment": ["judgement"], "judgments": ["judgements"],
     "acknowledgment": ["acknowledgement"], "acknowledgments": ["acknowledgements"],
@@ -230,7 +257,11 @@ def main():
     senses = {}
     for us, (uk, note) in SENSES.items():
         if us in have and verdict.get(uk, (False, False))[0]:
-            senses[us] = {"f": uk, "note": note}
+            senses[us] = {"f": uk, "note": note, "ca": us in SENSES_CA}
+            if us in SENSES_SWITCH:
+                senses[us]["switch"] = True
+            else:
+                senses[us]["gb"] = SENSES_GB[us]
             report.append(("sense", us, uk))
         pairs.pop(us, None)
     both = {}
@@ -253,7 +284,9 @@ def main():
     ca_too = sorted(f for f in british if f in ca_forms and CA.get(f) and f not in ONE_WAY)
     data = {"pairs": dict(sorted(pairs.items())), "senses": dict(sorted(senses.items())),
             "both": dict(sorted(both.items())), "canadian": dict(sorted(canadian.items())),
-            "ca": ca_too, "oneWay": sorted(ONE_WAY & british)}
+            "ca": ca_too, "oneWay": sorted(ONE_WAY & british),
+            "caPrefer": sorted({f for fs in list(pairs.values()) + list(both.values()) for f in fs
+                                if (f in ca_too or f in CA_PREFER_EXTRA) and f not in ONE_WAY})}
     (ROOT / "data" / "uk-spellings.json").write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
     (ROOT / "docs").mkdir(exist_ok=True)
     with open(ROOT / "docs" / "uk-spellings.tsv", "w") as f:

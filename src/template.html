@@ -713,7 +713,7 @@ html.kb #l-result:has(#l-in:focus) #l-homo button{white-space:nowrap;overflow:hi
     <label class="check" id="o-hapticsrow" hidden><input type="checkbox" id="o-haptics"> Vibrate on right and wrong answers</label>
     <div id="o-remindbox" class="opts" hidden>
     <h3>Daily reminder</h3>
-    <label class="check"><input type="checkbox" id="o-remind"> Remind me to practice every day</label>
+    <label class="check"><input type="checkbox" id="o-remind"> <span id="o-remindtxt">Remind me to practice every day</span></label>
     <label>Time<input type="time" id="o-remindtime" value="19:00"></label>
     <p class="msg" id="o-remindmsg" aria-live="polite"></p>
     </div>
@@ -1377,7 +1377,7 @@ function spellingVariant(typed, w){
 }
 function variantNote(v, typed, w){
   const t = norm(typed); // as a word, not in caps lock
-  if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.${opts.spelling?.chosen ? '' : ' You can choose British or Canadian spelling in Settings.'}`;
+  if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.${settingsHint()}`;
   if (v.kind === 'canadian') return `${t} is the Canadian spelling. Letterwise uses American spelling: ${w}.`;
   if (v.kind === 'american') return `${t} is the American spelling of ${w}.`;
   if (v.kind === 'sense') return `${v.note[0].toUpperCase()}${v.note.slice(1)}. Letterwise uses: ${w}.`;
@@ -1422,6 +1422,10 @@ function groupOf(key){ // the same word runs as keyOf and spelled (colour-blind:
   return out;
 }
 const MODES = ['us', 'gb', 'ca'];
+// "You can choose British or Canadian spelling in Settings": for someone whose phone gave no English region (a German
+// learner), who saw no card or intro line about it. Once a run, until a choice is made; never on an American phone.
+let hintSaid = false;
+function settingsHint(){ const r = homeRegionCode(); if (hintSaid || opts.spelling?.chosen || r === 'US' || regionMode(r) !== 'us' || opts.spelling?.card) return ''; hintSaid = true; return ' You can choose British or Canadian spelling in Settings.'; }
 function spellMode(){ const v = opts.spelling?.v; return MODES.includes(v) ? v : 'us'; }
 // The mode a round's words are shown and checked in: its own (set at the start, or a shared list's), else the setting.
 function roundMode(){ return MODES.includes(session?.sp) ? session.sp : spellMode(); }
@@ -1439,26 +1443,15 @@ function senseCue(w, mode = roundMode()){
   if (mode === 'us') return '';
   const k = norm(w), s = ukGet('senses', k);
   if (!s?.gb || s.switch || !(mode === 'gb' || s.ca)) return '';
+  if (/^programs?$/.test(k) && homeRegionCode() === 'AU') return ''; // Australia spells program for every meaning
   const m = new RegExp(`(?:^|, )${k} \\(([^)]*)\\)`).exec(s.gb);
   return m ? `The meaning asked: ${m[1]}.` : '';
 }
 // A real word in any spelling: the same answer on every phone, whatever its mode (shared lists, slice 17).
 // The app's own text uses the verb "practise" in British and Canadian spelling (practised today, Practise this word),
-// as it teaches; the noun stays "practice" (the Practice tab, Practice calendar). Applied to text as it's drawn.
-const PRACTISE_RE = /\b([Pp])ractic(ed|ing)\b|\b([Pp])ractice(?= (?:this|these|the first|a round|again|every|after))|\bto practice\b/g;
-function practiseText(t){ return spellMode() === 'us' || !/ractic/.test(t) ? t : t.replace(PRACTISE_RE, (m, a, b, c) => a ? `${a}ractis${b}` : c ? `${c}ractise` : 'to practise'); }
-const PRACTICE_BACK = /\b([Pp])ractis(ed|ing)\b|\b([Pp])ractise(?= (?:this|these|the first|a round|again|every|after))|\bto practise\b/g;
-function practiceText(t){ return t.replace(PRACTICE_BACK, (m, a, b, c) => a ? `${a}ractic${b}` : c ? `${c}ractice` : 'to practice'); }
-// back: American spelling again, after a switch (the page's own text that was turned British).
-function practiseDOM(root = document.body, back = false){
-  if ((!back && spellMode() === 'us') || !root) return;
-  const re = back ? /ractis/ : /ractic/, fix = back ? practiceText : practiseText;
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  for (let n = w.nextNode(); n; n = w.nextNode()) { if (re.test(n.nodeValue) && !n.parentElement?.closest('.word, .tiles, input, textarea')) { const v = fix(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } }
-  root.querySelectorAll?.(back ? '[aria-label*="ractis"]' : '[aria-label*="ractic"]').forEach(el => { const v = fix(el.getAttribute('aria-label')); if (v !== el.getAttribute('aria-label')) el.setAttribute('aria-label', v); });
-}
-new MutationObserver(ms => { if (spellMode() === 'us') return; for (const m of ms) { if (m.type === 'characterData') { const n = m.target; if (/ractic/.test(n.nodeValue) && !n.parentElement?.closest('.word, .tiles')) { const v = practiseText(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; } } else m.addedNodes.forEach(n => n.nodeType === 3 ? (/ractic/.test(n.nodeValue) && n.parentElement && practiseDOM(n.parentElement)) : n.nodeType === 1 && practiseDOM(n)); } })
-  .observe(document.documentElement, {subtree: true, childList: true, characterData: true});
+// as it teaches; the noun stays "practice" (the Practice tab). Applied where each string is written, never to words.
+function pz(t){ return spellMode() === 'us' ? t : String(t).replace(/\b([Pp])ractic(ed|ing)\b/g, '$1ractis$2').replace(/\b([Pp])ractice(?= (?:this|these|the|a round|again|every|after))/g, '$1ractise').replace(/\b(to|you) practice\b/g, '$1 practise'); }
+function staticWords(){ if ($('o-remindtxt')) $('o-remindtxt').textContent = pz('Remind me to practice every day'); }
 // For tests and the console: the spelling state, read-only copies (top-level let/const aren't reachable from outside).
 function spellProbe(){ return {spelling: opts.spelling ? {...opts.spelling} : null, grouped: opts.grouped, intro: opts.intro, phase: session?.phase, sp: session?.sp, i: session?.i, cur: session?.words?.[session.i], lookups: lookups.map(l => l.w), log: log.map(r => r.w), badges: store.get('badges', null)}; }
 function knownForm(w){ return knownWord(keyOf(w)); }
@@ -2009,6 +2002,7 @@ function startRound(list, kind = Array.isArray(list) && list.length ? 'list' : '
   if (built) { for (const w of pushed) session.added[w] = 1; laterWords = []; }
   syncRunning();
   $('p-start').hidden = true; $('p-done').hidden = true; $('p-run').hidden = false;
+  if (opts.spelling) renderSpellCard(); // never over a running round
   showAsk(true);
 }
 function renderDots(){
@@ -2113,7 +2107,10 @@ function check(){
     return showStudy(w, typed, mistakeType(typed, rf(w)), !canMoveOn(w) ? `${lead} Look once more.` : lastLeft(w) ? `${lead} Look once more, or finish the round. It comes back in your next rounds.` : `${lead} Look once more, or move on and it comes back later.`);
   }
   if (session.phase !== 'ask') return;
-  const j = judge(typed, w), v = j || null; // the form this round teaches, or another accepted spelling
+  let j = judge(typed, w), v = j || null; // the form this round teaches, or another accepted spelling
+  // A meaning cue was shown (license: the verb) and the other meaning's spelling typed: the right word, other meaning.
+  const otherMeaning = v?.kind === 'sense' && !!senseCue(w);
+  if (otherMeaning) v = j = {...v, kind: 'meaning', note: `${v.note} This one asked for ${senseCue(w).replace(/^The meaning asked: |\.$/g, '')}.`};
   const ok = j !== false, type = ok ? '' : mistakeType(typed, rf(w));
   // A near word whose ending a voice swallows (privilege for privileged): one replay and a second try, before
   // anything is recorded. Not in the Daily five (the same rules for everyone), and once per word.
@@ -2126,7 +2123,7 @@ function check(){
     return;
   }
   // The second try after a replay counts as one hint (the Hint button's own count is left alone).
-  const replay = session.retried?.[w] === 1 && !session.answered[w], hints = session.hints + (replay ? 1 : 0); // not after a skip
+  const replay = session.retried?.[w] === 1 && !session.answered[w], hints = session.hints + (replay ? 1 : 0) + (otherMeaning ? 2 : 0); // not after a skip; another meaning counts as helped
   if (replay) session.retried[w] = 2;
   session.answered[w] = 1;
   if (v) (session.variants || (session.variants = {}))[w] = {typed, kind: v.kind};
@@ -2158,14 +2155,17 @@ function right(w, afterStudy, variant = null, replay = false){
   const prev = afterStudy ? null : learningLog().filter(r => r.w === w).sort((a, b) => a.t - b.t).at(-2); // the answer before this one
   const fixedIt = !afterStudy && !session.hints && !replay && !!prev && !prev.ok && dayNum(prev.t) < today;
   const nowMastered = !afterStudy && (session.startBox?.[w] ?? 0) < MASTERED && o?.box >= MASTERED;
-  const otherSp = variant?.v && roundMode() !== 'us' && variant.v.kind === 'american'; // right, in American spelling
-  const verdict = otherSp && !afterStudy && !session.hints && !replay ? 'Right, in American spelling' : afterStudy ? 'Got it' : replay && !session.hints ? 'Got it, after a replay (counts as a hint)' : session.hints || replay ? `Got it, with ${session.hints + (replay ? 1 : 0) > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? 'Correct · now mastered' : 'Correct';
+  // Another country's spelling: the same headline in every mode (Right, in British spelling / in American spelling).
+  const vk = variant?.v?.kind, other = {american: 'American', british: 'British', canadian: 'Canadian'}[vk];
+  const otherSp = !!other && !(roundMode() === 'us' && vk === 'american'); // in American mode, "american" is an added British word's own spelling
+  const right = otherSp ? `Right, in ${other} spelling` : 'Correct'; // "Fixed it" and hints keep their own headline
+  const verdict = vk === 'meaning' && !afterStudy ? 'Right word, other meaning' : afterStudy ? 'Got it' : replay && !session.hints ? 'Got it, after a replay (counts as a hint)' : session.hints || replay ? `Got it, with ${session.hints + (replay ? 1 : 0) > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? `${right} · now mastered` : right;
   const run = session.run || 0;
   // A British (or other accepted) spelling: its note takes the place of "N in a row", under "You missed this one last time".
   const notes = [fixedIt ? 'You missed this one last time.' : '', variant ? (variant.v.note || variantNote(variant.v, variant.typed, w)) : !fixedIt && !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : ''].filter(Boolean);
   // One insert, so the live region reads the verdict and the word once.
   // Screen readers say color and colour alike: with a spelling note, the letters of the word taught are read too.
-  const letters = variant && roundMode() !== 'us' ? `<span class="vh"> ${esc(fw)}: ${esc(spellOutText(fw))}</span>` : '';
+  const letters = variant ? `<span class="vh"> ${esc(fw)}: ${esc(spellOutText(fw))}</span>` : '';
   $('p-fb').innerHTML = `<p class="verdict ok">${verdict}</p>${notes.map(n => `<p class="msg" style="text-align:center;margin:0">${esc(n)}</p>`).join('')}${letters}` + tilesBox(tilesOK(fw), fw.length, 'ok flip', fw, `;--step:${step}ms`);
   if (variant) requestAnimationFrame(() => $('p-fb').querySelector('.msg')?.scrollIntoView({block: 'nearest'})); // small screens: the note above the fold
   if (taps) { // a light tap per tile, at most 12, then the usual "right" vibration
@@ -2263,7 +2263,7 @@ function finish(){
   $('p-run').hidden = true; $('p-done').hidden = false;
   const right = firstRight + helped.length, tough = total >= 4 && firstRight * 2 < total;
   const firstEver = total && !learningLog().some(r => r.t < session.r && r.from !== 'reminder');
-  $('p-dtitle').textContent = !total ? 'Round ended' : tough || !right ? `${plural(total, 'word')} practiced` : right === total ? (total === 1 ? 'Spelled right' : `All ${total} spelled right`) : `${right} of ${total} spelled right`;
+  $('p-dtitle').textContent = !total ? 'Round ended' : tough || !right ? pz(`${plural(total, 'word')} practiced`) : right === total ? (total === 1 ? 'Spelled right' : `All ${total} spelled right`) : `${right} of ${total} spelled right`;
   $('p-dline').textContent = total && helped.length ? `${firstRight ? `${firstRight} on the first try, ` : ''}${helped.length} with ${helped.length === 1 && session.helped[helped[0]] === 1 ? 'a hint' : 'hints'}` : '';
   const rightWords = Object.keys(session.answered).filter(w => !session.first[w]);
   $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(rf(w))}</button>`).join('')}` : '';
@@ -2294,7 +2294,7 @@ function finish(){
   $('p-rbody').innerHTML = rows.map(([w, f]) => `<tr><td><button class="link" data-word="${esc(w)}">${esc(rf(w))}</button></td><td>${f ? (f.typed ? tilesBox(tilesHTML(f.typed, rf(w)), 0, '', diffLabel(f.typed, rf(w)).replace(/^You typed /, '')) : 'Shown') : `Right with ${plural(session.helped[w], 'hint')}`}</td><td>${f ? esc(f.typed ? explain(f.typed, rf(w), f.type) : 'You chose to see it first.') : 'Comes back soon to try without hints'}</td></tr>`).join('');
   session.retry = [...missed, ...helped];
   $('p-retry').hidden = !session.retry.length;
-  $('p-retry').textContent = `Practice ${session.retry.length === 1 ? 'this word' : `these ${session.retry.length}`} again now`;
+  $('p-retry').textContent = pz(`Practice ${session.retry.length === 1 ? 'this word' : `these ${session.retry.length}`} again now`);
   renderAll();
   $(session.retry.length ? 'p-retry' : 'p-again').focus({preventScroll: true});
   scrollTo({top: Math.max(0, $('p-done').getBoundingClientRect().top + scrollY - 16 - topInset())}); // the summary from its title
@@ -2363,7 +2363,11 @@ function showLookup(words, refine, pre = ''){
   const said = words.length === 1 ? words[0] : words.join(' ');
   // History keeps the American word (slice 18): a British or Canadian form opens its key's card, shown in the
   // person's spelling. Senses forms (tyre) and oneWay forms (analyses) are words of their own and stay.
-  const w = keyOf(said), mode = spellMode(), f = spelled(w, mode);
+  const mode = spellMode(), ls0 = said.toLowerCase(), us0 = UK_US.get(ls0), sx = mode === 'ca' && words.length === 1 && us0 && ukGet('senses', us0);
+  // Canadian spelling: kerb or tyre, however they arrive (voice, Shortcuts, a chip), open curb or tire, with the note.
+  const caSense = sx && sx.f === ls0 && !sx.ca ? (judge(said, us0, mode, false) || {}).note || '' : '';
+  const w = caSense ? us0 : keyOf(said), f = spelled(w, mode);
+  if (caSense && !pre) pre = caSense;
   current = {w, f, ok:false, logged:false};
   $('l-result').hidden = false;
   $('l-alts').innerHTML = words.length > 1 ? `<span class="msg" style="width:100%">Heard several words. Tap the one you want:</span>` + words.map((x, i) => `<button class="quiet" data-alt="${i}">${esc(x)}</button>`).join('') : '';
@@ -2375,18 +2379,20 @@ function showLookup(words, refine, pre = ''){
   const lw = said.toLowerCase(), us = UK_US.get(lw), keyed = w !== said && words.length === 1;
   const uv = mode === 'us' ? (keyed ? variantOf(lw, w.toLowerCase()) : us && variantOf(lw, us)) : null;
   // British and Canadian modes: a British senses form this mode doesn't teach (tyre in Canadian spelling) says so.
-  const sn0 = mode !== 'us' && !keyed && us && ukGet('senses', us), foreign = sn0 && sn0.f === lw && !(mode === 'gb' || sn0.ca);
+  const sn0 = !caSense && mode !== 'us' && !keyed && us && ukGet('senses', us), foreign = sn0 && sn0.f === lw && !(mode === 'gb' || sn0.ca);
   const noteText = uv ? variantNote(uv, said, keyed ? w : us) : foreign ? (judge(said, us, mode, false) || {}).note || '' : '';
   // The line under the word: the other spelling, with its own Copy.
   const other = words.length === 1 ? otherSpelling(w, mode) : null;
   current.gb = other?.f || null;
-  if (other) $('l-homo').insertAdjacentHTML('beforeend', `<p class="msg" style="width:100%;margin:0;text-align:center">${other.html}</p><button class="quiet" id="l-copyuk">Copy ${esc(other.f)}</button>`);
+  // Screen readers say color and colour alike: the letters go with the other spelling (the line, its Copy, the live text).
+  const ol = other ? spellOutText(other.f) : '', wl = spellOutText(f);
+  if (other) $('l-homo').insertAdjacentHTML('beforeend', `<p class="msg" style="width:100%;margin:0;text-align:center">${other.html}<span class="vh"> ${esc(ol)}</span></p><button class="quiet" id="l-copyuk" aria-label="Copy ${esc(other.f)}, ${esc(ol)}">Copy ${esc(other.f)}</button>`);
   if (uv && !keyed) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   else if (uv) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p>`);
   else if (foreign && noteText) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(noteText)}</p><button class="quiet" data-h="${esc(us)}"><b>${esc(us)}</b></button>`);
   if (pre) $('l-homo').insertAdjacentHTML('afterbegin', `<p class="msg" style="width:100%;margin:0;text-align:center">${esc(pre)}</p>`);
   $('l-homo').querySelectorAll('[data-h]').forEach(b => b.onclick = () => showLookup([b.dataset.h], true));
-  lookSay((pre ? pre + ' ' : '') + (noteText ? noteText + ' ' : '') + (other ? `${other.text} ` : '') + (hs ? `${f} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(f); return `${f}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
+  lookSay((pre ? pre + ' ' : '') + (noteText ? noteText + ' ' : '') + (other ? `${other.text} ${ol}. ${f}: ${wl}. ` : '') + (hs ? `${f} sounds like ${hs.map(([x]) => x).filter(x => x !== w.toLowerCase()).join(' and ')}. Make sure it's the one you mean.` : (() => { const tp = trickyParts(f); return `${f}.${tp.length ? ` Tricky parts: ${andList(tp)}.` : ''}`; })()));
   setWord($('l-word'), f);
   $('l-parts').textContent = partsText(f);
   const kl = w.toLowerCase(), prev = learningLog().filter(r => r.w.toLowerCase() === kl && !r.ok && r.typed).map(r => r.typed);
@@ -2499,7 +2505,7 @@ function ankiFile(){
 }
 function renderAnki(){
   const f = ankiFile();
-  $('a-count').textContent = f.words ? `${plural(f.cards, 'card')} from ${plural(f.words, 'word')}.` : 'No words yet for this choice. Practice a round or look up a few words first.';
+  $('a-count').textContent = f.words ? `${plural(f.cards, 'card')} from ${plural(f.words, 'word')}.` : pz('No words yet for this choice. Practice a round or look up a few words first.');
   $('a-dl').disabled = $('a-copy').disabled = !f.words;
   $('a-preview').textContent = f.text.split('\n').slice(0, 9).join('\n') + (f.cards > 4 ? '\n…' : '');
 }
@@ -2542,11 +2548,11 @@ function openWord(w){
   const looked = gLookups().filter(l => l.w.toLowerCase() === w.toLowerCase()).length;
   setWord($('wd-word'), spelled(w));
   $('wd-parts').textContent = partsText(spelled(w));
-  $('wd-sum').textContent = (st ? `Practiced ${plural(st.tries, 'time')}${st.miss ? `, missed ${st.miss}` : ''}. ${ringsText(st)}. ${comesBack(st)}`.trim() : 'Not practiced yet.') + (looked ? ` Looked up ${plural(looked, 'time')}.` : '');
+  $('wd-sum').textContent = (st ? `Practiced ${plural(st.tries, 'time')}${st.miss ? `, missed ${st.miss}` : ''}. ${ringsText(st)}. ${comesBack(st)}`.trim() : pz('Not practiced yet.')) + (looked ? ` Looked up ${plural(looked, 'time')}.` : '');
   const hs = HOMO[w.toLowerCase()];
   $('wd-homo').innerHTML = hs ? hs.map(([x, g]) => `<span class="msg" style="margin:0 12px 0 0"><b>${esc(x)}</b>: ${esc(g)}</span>`).join('') : '';
   $('wd-histwrap').hidden = !hist.length;
-  $('wd-practice').textContent = !roundRunning() ? 'Practice this word' : session.words.slice(session.i).includes(w) ? 'Back to your round' : session.kind === 'daily' ? 'Add to your next round' : 'Add to this round';
+  $('wd-practice').textContent = !roundRunning() ? pz('Practice this word') : session.words.slice(session.i).includes(w) ? 'Back to your round' : session.kind === 'daily' ? 'Add to your next round' : 'Add to this round';
   $('wd-hist').innerHTML = hist.map(r => `<tr><td>${esc(fmtDay(r.t))}</td><td class="${r.ok ? '' : 'r'}">${esc(r.typed || '(asked to see it)')}</td><td>${r.ok ? 'Right' : 'Missed'}</td></tr>`).join('');
   $('wordDlg').showModal();
 }
@@ -2767,7 +2773,7 @@ function renderSprintRow(){
   if (!on) return;
   const best = sprintBest(60), few = sprintPool().length < 5;
   keepFocus(el, () => el.innerHTML = `${badgeSVG(SPRINTER)}<div><p><b>Sprint</b></p><p class="msg" style="margin:2px 0 0">${best ? `Best: ${esc(runText(best))}` : 'Spell as many as you can in a minute.'}</p></div>
-    <div class="go" role="group" aria-label="Start a sprint">${[[60, '1 minute'], [120, '2 minutes'], [0, 'No timer']].map(([sl, l]) => `<button class="quiet" data-sprint="${sl}"${few ? ' disabled' : ''}>${l}</button>`).join('')}</div>${few ? '<p class="msg" style="grid-column:1/-1">Sprint needs at least 5 words you\'ve practiced. Master a few more and it\'s back.</p>' : ''}`);
+    <div class="go" role="group" aria-label="Start a sprint">${[[60, '1 minute'], [120, '2 minutes'], [0, 'No timer']].map(([sl, l]) => `<button class="quiet" data-sprint="${sl}"${few ? ' disabled' : ''}>${l}</button>`).join('')}</div>${few ? '<p class="msg" style="grid-column:1/-1">' + pz('Sprint needs at least 5 words you\'ve practiced.') + ' Master a few more and it\'s back.</p>' : ''}`);
 }
 $('p-sprintrow').addEventListener('click', e => { const b = e.target.closest('[data-sprint]'); if (b && !b.disabled) startSprint(+b.dataset.sprint); });
 function renderSprintStats(){
@@ -2946,7 +2952,7 @@ function renderCal(){
     }
   }
   $('g-months').innerHTML = months; $('g-cal').innerHTML = cells;
-  $('g-cal').setAttribute('aria-label', `Practice calendar for the last ${weeks} weeks: practiced on ${plural(active, 'day')}.`);
+  $('g-cal').setAttribute('aria-label', pz(`Practice calendar for the last ${weeks} weeks: practiced on ${plural(active, 'day')}.`));
 }
 const calTip = e => { const c = e.target.closest('[data-tip]'); if (c) showTip(c.dataset.tip, e.clientX, e.clientY); else hideTip(); };
 $('g-cal').addEventListener('pointermove', calTip);
@@ -2979,7 +2985,7 @@ function drawAcc(){
   g += `<line id="g-cross" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--grey)" stroke-width="1" visibility="hidden"/>`;
   g += `<rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" id="g-hit"/>`;
   svg.innerHTML = g;
-  $('g-accmsg').textContent = has ? '' : 'Practice a round to see your weekly accuracy here.';
+  $('g-accmsg').textContent = has ? '' : pz('Practice a round to see your weekly accuracy here.');
   const last = [...data].reverse().find(p => p.acc != null);
   svg.setAttribute('aria-label', last ? `Weekly accuracy over ${n} weeks. Latest: ${last.acc}% in the week of ${fmtDay(last.start)}.` : 'Weekly accuracy: no answers yet.');
   $('g-acctable').innerHTML = data.filter(p => p.n).map(p => `<tr><td>${esc(fmtDay(p.start))}</td><td>${p.n}</td><td>${p.acc}%</td></tr>`).join('') || '<tr><td colspan="3">No answers yet.</td></tr>';
@@ -3036,7 +3042,7 @@ function drawWordbook(){
   const st = stats(), arr = Object.values(st).filter(o => shown(o.w)), toDiscover = pool().filter(w => !st[w]).length;
   $('wb-anki').hidden = $('wb-tap').hidden = !arr.length;
   if (!arr.length) {
-    $('wb-body').innerHTML = `<div class="wb-empty"><p>Your Wordbook fills up as you practice. ${plural(toDiscover, 'word')} to discover.</p><button class="primary" id="wb-start">Start practice</button></div>`;
+    $('wb-body').innerHTML = `<div class="wb-empty"><p>${pz('Your Wordbook fills up as you practice.')} ${plural(toDiscover, 'word')} to discover.</p><button class="primary" id="wb-start">Start practice</button></div>`;
     return;
   }
   const groups = GROUPS.map(g => ({...g, words: arr.filter(g.has)}));
@@ -3050,7 +3056,7 @@ function drawWordbook(){
   if (work.length) {
     const n = Math.min(20, work.length), running = roundRunning();
     h += `<div class="wb-card" id="wb-work"><div class="wb-head"><h3 id="wb-workh" tabindex="-1">Words to work on</h3><span>${work.length}</span></div>${work.map(o => wbRow(o, true)).join('')}`;
-    h += `<div class="wb-foot"><button class="primary" id="wb-practice">${running ? 'Back to your round' : work.length > 20 ? 'Practice the first 20' : n === 1 ? 'Practice this word' : `Practice these ${n}`}</button></div></div>`;
+    h += `<div class="wb-foot"><button class="primary" id="wb-practice">${running ? 'Back to your round' : pz(work.length > 20 ? 'Practice the first 20' : n === 1 ? 'Practice this word' : `Practice these ${n}`)}</button></div></div>`;
   }
   const refresh = arr.filter(o => o.peak >= MASTERED && o.box < MASTERED).sort((a, b) => a.box - b.box || b.last - a.last);
   if (refresh.length) h += `<div class="wb-card" id="wb-refresh"><div class="wb-head"><h3>Needs a refresh</h3><span>${refresh.length}</span></div>${refresh.map(o => wbRow(o, true)).join('')}</div>`;
@@ -3088,9 +3094,10 @@ function renderWotd(){
   box.innerHTML = `<p class="msg" style="margin:0">Word of the day</p><div class="word" style="--len:${Math.max(4, ww.length)}">${trickyHTML(ww)}</div><p class="parts" style="margin:0 0 6px">${esc(partsText(ww))}</p><p style="margin:0">${esc(whyHard(ww))}</p>`;
 }
 function renderHome(){
+  if (typeof renderSpellCard === 'function' && opts.spelling) renderSpellCard();
   renderDaily(); renderSprintRow();
   const today = dayKey(Date.now()), n = learningLog().filter(r => dayKey(r.t) === today).length, rv = toReview().length;
-  $('s-todaybox').innerHTML = n ? `<b>${n}</b><span>practiced today</span>` : '<b aria-hidden="true">–</b><span>Not practiced yet today</span>';
+  $('s-todaybox').innerHTML = n ? `<b>${n}</b><span>${pz('practiced today')}</span>` : `<b aria-hidden="true">–</b><span>${pz('Not practiced yet today')}</span>`;
   keepFocus($('s-review'), () => $('s-review').innerHTML = rv ? `<button class="hnum" id="s-reviewbtn"><b>${rv}</b><span>${rv === 1 ? 'word' : 'words'} to review <span aria-hidden="true">›</span></span></button>` : '<div class="hnum"><b aria-hidden="true">✓</b><span>Nothing to review</span></div>');
   if (!roundRunning()) { // the plan line describes the round Start gives, so it isn't rebuilt mid-round
     const size = roundSize(), lastT = learningLog().reduce((m, r) => Math.max(m, r.t), 0), back = lastT && Date.now() - lastT >= WELCOME_AFTER;
@@ -3114,7 +3121,7 @@ function renderRecent(){
     : `<button class="quiet" data-recent="${esc(w)}">${esc(spelled(w))}</button>`).join('') : '<span class="msg">None yet.</span>';
   // In Edit, a word opens its page (with Remove from history), instead of looking it up again.
   $('l-recent').querySelectorAll('[data-recent]').forEach(b => b.onclick = () => recentEdit ? openWord(b.dataset.recent) : showLookup([b.dataset.recent]));
-  $('l-recentnote').textContent = recentEdit ? '✕ removes a word\'s look-ups. A word you\'ve practiced stays in your Wordbook: choose the word to remove its answers too.' : 'Every word you look up is added to your practice rounds.';
+  $('l-recentnote').textContent = recentEdit ? pz('✕ removes a word\'s look-ups. A word you\'ve practiced stays in your Wordbook: choose the word to remove its answers too.') : 'Every word you look up is added to your practice rounds.';
   $('l-recent').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
     const w = b.dataset.rm, chips = [...$('l-recent').querySelectorAll('[data-rm]')], i = chips.indexOf(b);
     const res = removeHistory({words: [w], scope: 'lookups'});
@@ -3129,8 +3136,8 @@ function renderRecent(){
 function renderProgress(){
   const st = stats(), arr = Object.values(st), now = Date.now(), log = learningLog(); // Sprint answers don't count here
   const mastered = arr.filter(o => o.box >= MASTERED).length;
-  $('g-title').textContent = log.length ? `${plural(arr.length, 'word')} practiced` : 'Your progress';
-  $('g-sub').textContent = log.length ? 'A word is mastered once it has 3 rings: right on three separate days since its last miss. At 5 rings it comes back only now and then.' : 'Practice a round and your numbers appear here.';
+  $('g-title').textContent = log.length ? pz(`${plural(arr.length, 'word')} practiced`) : 'Your progress';
+  $('g-sub').textContent = log.length ? 'A word is mastered once it has 3 rings: right on three separate days since its last miss. At 5 rings it comes back only now and then.' : pz('Practice a round and your numbers appear here.');
   const nums = [[log.length, 'answers given'], ...(mastered ? [[mastered, mastered === 1 ? 'word mastered' : 'words mastered']] : []), ...(lookups.length ? [[lookups.length, lookups.length === 1 ? 'look-up' : 'look-ups']] : [])]; // never 0
   $('g-nums').innerHTML = nums.map(([b, s]) => `<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
   const wk = log.filter(r => now - r.t < 7 * DAY), pct = rs => Math.round(100 * rs.filter(r => r.ok).length / rs.length);
@@ -3264,7 +3271,7 @@ function afterRemoval(records, local){
     }
     const n = session.retry.length, wasFocused = document.activeElement === $('p-retry');
     $('p-retry').hidden = !n;
-    $('p-retry').textContent = session.kind === 'sprint' ? `Practice ${n === 1 ? 'the word' : `the ${n}`} you missed` : `Practice ${n === 1 ? 'this word' : `these ${n}`} again now`;
+    $('p-retry').textContent = pz(session.kind === 'sprint' ? `Practice ${n === 1 ? 'the word' : `the ${n}`} you missed` : `Practice ${n === 1 ? 'this word' : `these ${n}`} again now`);
     if (wasFocused && !n) $('p-again').focus({preventScroll: true});
   }
   rescheduleReminder({clearDelivered: true});
@@ -3756,8 +3763,10 @@ function spellLine(){ const s = opts.spelling, c = COUNTRY[homeRegionCode()]; re
 function renderSpellCard(){
   const c = opts.spelling?.card, show = !!c && !opts.spelling.chosen;
   const name = MODE_NAME[c] || 'British', ex = c === 'ca' ? 'colour, centre, organize' : 'colour, centre, organise';
-  const q = `Letterwise can now teach ${name} spelling (${ex}). Your words, rings and streaks stay as they are, and you can change it any time in Settings. Switch to ${name} spelling?`;
+  const cn = c === 'gb' && COUNTRY[homeRegionCode()] ? `, as used in ${COUNTRY[homeRegionCode()]}` : '';
+  const q = `Letterwise can now teach ${name} spelling${cn} (${ex}). Your words and rings stay as they are. Switch?`;
   for (const id of ['p', 'l']) {
+    if ($(`${id}-spellcard`).dataset.saying) continue; // its confirmation is showing
     $(`${id}-spellcard`).hidden = !show || (id === 'p' && roundRunning()); // never over a running round
     if (show) { $(`${id}-spellq`).textContent = q; $(`${id}-spellcard`).querySelector('[data-spell=switch]').textContent = `Switch to ${name}`; }
   }
@@ -3770,7 +3779,7 @@ function setSpelling(v, chosen = true){
     // A round already running follows the new spelling for the words still to come (a shared list keeps its own).
     if (session && !session.spList && session.kind !== 'sprint' && session.phase !== 'done') { session.sp = v; if (session.phase === 'study') { setWord($('p-sword'), rf(cur())); $('p-sparts').textContent = partsText(rf(cur())); } }
     if ($('o-spellsaid')) $('o-spellsaid').textContent = `${MODE_NAME[v]} spelling from now on.`;
-    practiseDOM(document.body, v === 'us'); // the app's own verb "practise", or back to "practice"
+    staticWords();
     // A search on screen ("Did you mean", or a note in the old spelling) runs again in the new one.
     if (!current && $('l-guess')?.value.trim() && $('l-sugg').innerHTML) findSpelling($('l-guess').value.trim());
     renderAll();
@@ -3792,10 +3801,13 @@ document.querySelectorAll('[data-spell]').forEach(b => b.onclick = () => {
   // A short confirmation where the card was (read out: the card's text is a status now), then it goes.
   const card = b.closest('.spellcard'), qp = card.querySelector('p');
   card.querySelectorAll('button').forEach(x => x.hidden = true); card.hidden = false; card.setAttribute('role', 'status'); qp.textContent = msg;
-  setTimeout(() => { card.hidden = true; card.setAttribute('role', 'group'); card.querySelectorAll('button').forEach(x => x.hidden = false); }, 6000);
-  const to = sec === 'practice' ? [$('p-go'), $('p-retry'), $('p-in')].find(x => x && !x.hidden && x.offsetParent) : $('l-guess');
-  if (!to) qp.tabIndex = -1;
-  (to || qp)?.focus?.({preventScroll: true});
+  card.dataset.saying = '1';
+  setTimeout(() => {
+    const had = card.contains(document.activeElement);
+    delete card.dataset.saying; card.hidden = true; card.setAttribute('role', 'group'); card.querySelectorAll('button').forEach(x => x.hidden = false);
+    if (had) [$('p-go'), $('p-retry'), $('p-in'), $('l-guess')].find(x => x && !x.hidden && x.offsetParent)?.focus({preventScroll: true});
+  }, 6000);
+  qp.tabIndex = -1; qp.focus({preventScroll: true}); // the confirmation, read where it is (no jump down the page)
 });
 $('o-intro').onclick = () => { $('settings').close(); openIntro(); };
 $('save').onclick = () => { renderSave(); $('saveDlg').showModal(); };
@@ -4133,7 +4145,7 @@ const boot = d => {
     renderHome(); renderWordbook(); // drawn before the round came back: Back to your round, and no plan line rebuilt
     return;
   }
-  settleSpelling(); renderSpellCard(); practiseDOM(); // the app's own text in the person's spelling (practise)
+  settleSpelling(); renderSpellCard(); staticWords(); // the app's own text in the person's spelling (practise)
   if (!opts.grouped) { if (hasVariantRows(log) || hasVariantRows(lookups)) ungroupedSnapshot(); opts.grouped = 1; saveOpts(); renderAll(); }
   if (!opts.badgesIntro && !Object.keys(badges()).length) { opts.badgesIntro = 1; saveOpts(); } // a new user never sees "already earned"
   if (!opts.intro) {
@@ -4308,7 +4320,7 @@ async function start(){
   applyLook();
   setLookMode(opts.lookMode);
   showTab('practice');
-  renderAll(); practiseDOM();
+  renderAll();
   shell.forEach(el => el.inert = false);
   hot?.ready ? hot.ready(boot) : boot(hot?.data ?? {});
   await capabilities();

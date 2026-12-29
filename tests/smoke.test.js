@@ -2242,7 +2242,7 @@ const workWords = async page => {
       const { ctx, pg } = await freshPage();
       await pg.evaluate(() => startRound(['color']));
       await pg.fill('#p-in', 'colour'); await pg.press('#p-in', 'Enter');
-      assert.equal(await text(pg, '#p-fb .verdict'), 'Correct');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Right, in British spelling', 'the same headline as an American answer in British mode');
       assert.match(await text(pg, '#p-fb'), /colour is the British and Canadian spelling\. Letterwise uses American spelling: color\./);
       await pg.waitForTimeout(1400);
       assert.ok(await visible(pg, '#p-next') && /British and Canadian spelling/.test(await text(pg, '#p-fb')), 'a spelling note does not move on by itself');
@@ -2726,7 +2726,7 @@ const workWords = async page => {
       await pg.goto(url); await pg.waitForFunction(() => !document.querySelector('main').inert);
       await pg.click('#tab-lookup');
       await pg.evaluate(() => { setLookMode('quick'); heardFinal('color'); });
-      assert.equal(await text(pg, '#l-homo'), 'In British spelling: colour.Copy colour');
+      assert.equal(await text(pg, '#l-homo'), 'In British spelling: colour. C. O. L. O. U. R.Copy colour', 'the letters go with it for screen readers');
       await pg.waitForFunction(() => /In British spelling: colour\./.test(document.getElementById('l-say').textContent));
       await pg.click('#l-copyuk');
       await pg.waitForFunction(() => window.__copied.includes('colour'));
@@ -2910,7 +2910,7 @@ const workWords = async page => {
       const { ctx, pg } = await modePage({ locale: 'en-GB', opts: { intro: 1 }, store: { 'sb.lookups': [{ t: Date.now() - 864e5, w: 'rhythm', ok: false, mode: 'quick' }] } });
       assert.deepEqual(await pg.evaluate(() => spellProbe().spelling), { v: 'us', chosen: false, card: 'gb' });
       assert.equal(await pg.$eval('#p-spellcard', e => e.hidden), false);
-      assert.match(await text(pg, '#p-spellq'), /^Letterwise can now teach British spelling \(colour, centre, organise\)\. Your words, rings and streaks stay as they are, and you can change it any time in Settings\. Switch to British spelling\?$/);
+      assert.match(await text(pg, '#p-spellq'), /^Letterwise can now teach British spelling \(colour, centre, organise\)\. Your words and rings stay as they are\. Switch\?$/);
       await pg.click('#p-spellcard [data-spell=switch]');
       assert.deepEqual(await pg.evaluate(() => spellProbe().spelling), { v: 'gb', chosen: true });
       assert.match(await text(pg, '#p-spellq'), /^Now teaching British spelling\. Your words, rings and streaks are as they were\.$/, 'a confirmation where the card was');
@@ -2955,10 +2955,10 @@ const workWords = async page => {
       });
       assert.deepEqual(r, ['exact', "american: color is the American spelling. You're learning British spelling: colour.", "oxford: Also accepted: some British writers use -ize too. You're learning: realise.",
         "american: analyze is the American spelling. You're learning British spelling: analyse.", "both: Also accepted. You're learning: judgement.",
-        "american: canceled is the American spelling. You're learning British spelling: cancelled.", 'sense: Both are British spellings, for different meanings: tyre (a wheel), tire (to get tired).',
+        "american: canceled is the American spelling. You're learning British spelling: cancelled.", 'sense: Both are British spellings, for different meanings: tyre (on a wheel), tire (to become weary).',
         'wrong', "american: analyzes is the American spelling. You're learning British spelling: analyses.", 'wrong',
         'british: organise is the British spelling. Canadian spelling uses organize.', 'american: center is the American spelling. Canadian spelling uses centre.',
-        'british: tyre is the British spelling, for a wheel. Canadian spelling uses tire.', 'sense: Both are Canadian spellings, for different meanings: cheque (a bank cheque), check (everything else).',
+        'british: tyre is the British spelling, for a wheel. Canadian spelling uses tire.', 'sense: Both are Canadian spellings, for different meanings: cheque (for paying from a bank), check (to look over, or a tick).',
         'british: colour is the British and Canadian spelling. Letterwise uses American spelling: color.']);
       await ctx.close();
     });
@@ -2990,7 +2990,7 @@ const workWords = async page => {
       await pg.click('#tab-lookup');
       await pg.evaluate(() => { setLookMode('quick'); findSpelling('colour'); });
       assert.equal(await text(pg, '#l-word'), 'colour');
-      assert.equal(await text(pg, '#l-homo'), 'In American spelling: color.Copy color');
+      assert.equal(await text(pg, '#l-homo'), 'In American spelling: color. C. O. L. O. R.Copy color');
       assert.equal(await text(pg, '#l-copy'), 'Copy colour');
       await pg.click('#l-copy'); await pg.waitForFunction(() => window.__copied.includes('colour'));
       await pg.evaluate(() => findSpelling('realize'));
@@ -2998,7 +2998,7 @@ const workWords = async page => {
       assert.match(await text(pg, '#l-homo'), /^Also spelled realize \(American, and some British writers\)\./);
       await pg.evaluate(() => findSpelling('tyre'));
       assert.equal(await text(pg, '#l-word'), 'tyre', 'a senses form is a word of its own');
-      assert.match(await text(pg, '#l-homo'), /Both are British spellings, for different meanings: tyre \(a wheel\), tire \(to get tired\)\./);
+      assert.match(await text(pg, '#l-homo'), /Both are British spellings, for different meanings: tyre \(on a wheel\), tire \(to become weary\)\./);
       // Typed back, then the setting changes with the card open: one row, Copy stays unlocked.
       await pg.evaluate(() => { setLookMode('learn'); findSpelling('neighbour'); });
       await pg.fill('#l-in', 'neighbour'); await pg.click('#l-check');
@@ -3109,6 +3109,40 @@ const workWords = async page => {
       assert.equal(await text(pg, '#p-fb .verdict'), 'Right, in American spelling');
       assert.match(await pg.$eval('#p-fb .vh', e => e.textContent), /colour: C/, 'the letters for screen readers');
       await ctx.close();
+    });
+    await check('spelling modes: UX round 2 fixes (taught words untouched, another meaning, the card during a round, the hint, Canadian kerb)', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { setLookMode('quick'); findSpelling('practicing'); });
+      assert.equal(await text(pg, '#l-word'), 'practising');
+      assert.match(await text(pg, '#l-homo'), /In American spelling: practicing\./, 'the American word is never rewritten');
+      await pg.evaluate(() => { showTab('practice'); startRound(['license'], 'list'); });
+      assert.match(await text(pg, '#p-ctx'), /The meaning asked: the verb\./);
+      await pg.fill('#p-in', 'licence'); await pg.click('#p-check');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Right word, other meaning');
+      await pg.evaluate(() => next());
+      await pg.waitForFunction(() => spellProbe().phase === 'done');
+      assert.equal((await ls(pg, 'sb.log')).at(-1).hints, 2, 'counted as helped: no ring this time');
+      await ctx.close();
+      // An upgrader's card hides while a round runs.
+      const u = await modePage({ locale: 'en-GB', opts: { intro: 1 }, store: { 'sb.lookups': [{ t: Date.now() - 864e5, w: 'rhythm', ok: false, mode: 'quick' }] } });
+      assert.equal(await u.pg.$eval('#p-spellcard', e => e.hidden), false);
+      await u.pg.evaluate(() => startRound(['rhythm'], 'list'));
+      assert.equal(await u.pg.$eval('#p-spellcard', e => e.hidden), true, 'not over a running round');
+      await u.ctx.close();
+      // The Settings hint: never on an American phone; once for a phone with no English region.
+      const a = await modePage({ opts: { intro: 1, grouped: 1 } });
+      assert.doesNotMatch(await a.pg.evaluate(() => judge('colour', 'color', 'us').note), /Settings/);
+      await a.ctx.close();
+      const d = await modePage({ locale: 'de-DE', languages: ['de-DE'], opts: { intro: 1, grouped: 1, spelling: { v: 'us', chosen: false } } });
+      assert.deepEqual(await d.pg.evaluate(() => [/Settings/.test(judge('colour', 'color', 'us').note), /Settings/.test(judge('colour', 'color', 'us').note)]), [true, false], 'once a run');
+      await d.ctx.close();
+      // Canadian spelling: kerb by voice or Shortcuts opens curb, with the note.
+      const c = await modePage({ opts: gbOpts('ca') });
+      await c.pg.evaluate(() => { showTab('lookup'); setLookMode('quick'); runAction({ type: 'lookup', word: 'kerb' }); });
+      assert.equal(await text(c.pg, '#l-word'), 'curb');
+      assert.match(await text(c.pg, '#l-homo'), /^kerb is the British spelling, for the roadside edge\. Canadian spelling uses curb\./);
+      await c.ctx.close();
     });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');

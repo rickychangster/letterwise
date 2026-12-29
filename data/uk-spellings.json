@@ -1967,13 +1967,13 @@
   "check": {
    "ca": true,
    "f": "cheque",
-   "gb": "cheque (a bank cheque), check (everything else)",
+   "gb": "cheque (for paying from a bank), check (to look over, or a tick)",
    "note": "cheque for a bank cheque"
   },
   "checks": {
    "ca": true,
    "f": "cheques",
-   "gb": "cheques (bank cheques), checks (everything else)",
+   "gb": "cheques (for paying from a bank), checks (looks over, or ticks)",
    "note": "cheques for bank cheques"
   },
   "curb": {
@@ -2069,13 +2069,13 @@
   "tire": {
    "ca": false,
    "f": "tyre",
-   "gb": "tyre (a wheel), tire (to get tired)",
+   "gb": "tyre (on a wheel), tire (to become weary)",
    "note": "tyre for a wheel"
   },
   "tires": {
    "ca": false,
    "f": "tyres",
-   "gb": "tyres (wheels), tires (gets tired)",
+   "gb": "tyres (on wheels), tires (becomes weary)",
    "note": "tyres for wheels"
   }
  }

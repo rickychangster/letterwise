@@ -133,14 +133,14 @@ SENSES = {
 # program, draft). practiced/practicing are verb forms only, so British and Canadian modes
 # always switch them to practised/practising.
 SENSES_GB = {
-    "tire": "tyre (a wheel), tire (to get tired)", "tires": "tyres (wheels), tires (gets tired)",
+    "tire": "tyre (on a wheel), tire (to become weary)", "tires": "tyres (on wheels), tires (becomes weary)",
     "meter": "metre (length), meter (a measuring device)", "meters": "metres (length), meters (measuring devices)",
     "program": "programme (TV or an event; Australia uses program), program (for a computer)",
     "programs": "programmes (TV or events; Australia uses programs), programs (for a computer)",
     "practice": "practice (the noun), practise (the verb)", "practices": "practices (the noun), practises (the verb)",
     "license": "licence (the noun), license (the verb)", "licenses": "licences (the noun), licenses (the verb)",
     "curb": "kerb (the roadside edge), curb (to hold back)", "curbs": "kerbs (roadside edges), curbs (holds back)",
-    "check": "cheque (a bank cheque), check (everything else)", "checks": "cheques (bank cheques), checks (everything else)",
+    "check": "cheque (for paying from a bank), check (to look over, or a tick)", "checks": "cheques (for paying from a bank), checks (looks over, or ticks)",
     "story": "storey (a floor of a building), story (a tale)", "stories": "storeys (floors of a building), stories (tales)",
     "draft": "draught (air, or beer from the tap), draft (a first version)",
     "drafts": "draughts (air, or the game), drafts (first versions)",

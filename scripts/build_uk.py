@@ -121,7 +121,7 @@ SENSES = {
     "license": ("licence", "licence is the British noun"),
     "licenses": ("licences", "licences is the British noun"),
     "curb": ("kerb", "kerb for the roadside edge"), "curbs": ("kerbs", "kerbs for roadside edges"),
-    "check": ("cheque", "cheque for a bank cheque"), "checks": ("cheques", "cheques for bank cheques"),
+    "check": ("cheque", "cheque for paying from a bank"), "checks": ("cheques", "cheques for paying from a bank"),
     "story": ("storey", "storey for a floor of a building"), "stories": ("storeys", "storeys for floors of a building"),
     "draft": ("draught", "draught for air or beer from the tap"), "drafts": ("draughts", "draughts for air, or the game"),
 }

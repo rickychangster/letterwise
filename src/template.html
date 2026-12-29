@@ -1376,9 +1376,11 @@ function spellingVariant(typed, w){
   }
   return found;
 }
+// "The meaning asked: for a computer." -> " This one asked for: a computer." (no doubled for).
+function askedFor(w){ const c = senseCue(w); return c ? ` This one asked for: ${c.replace(/^The meaning asked: |\.$/g, '').replace(/^for /, '')}.` : ''; }
 function variantNote(v, typed, w){
   const t = norm(typed); // as a word, not in caps lock
-  if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.${settingsHint()}`;
+  if (v.kind === 'british') return `${t} is the British${UK_CA.has(t) ? ' and Canadian' : ''} spelling. Letterwise uses American spelling: ${w}.`;
   if (v.kind === 'canadian') return `${t} is the Canadian spelling. Letterwise uses American spelling: ${w}.`;
   if (v.kind === 'american') return `${t} is the American spelling of ${w}.`;
   if (v.kind === 'sense') { const ca = ukGet('senses', norm(w))?.ca ? ' and Canadian' : '', m = /^(\S+) for (.+)$/.exec(v.note), n = m ? `${m[1]} is the British${ca} spelling, for ${m[2]}` : v.note.replace(/ is the British /, ` is the British${ca} `); return `${n[0].toUpperCase()}${n.slice(1)}. Letterwise uses: ${w}.`; } // not "Cheque for a bank cheque"
@@ -2028,6 +2030,7 @@ function setMode(m){
   $('p-keys').innerHTML = m === 'right' ? '<kbd>Enter</kbd> next, or start typing the next word' : m === 'study' ? '<kbd>Enter</kbd> hide it and type' : m === 'recall' ? '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>Esc</kbd> show it again' : '<kbd>Enter</kbd> check &nbsp; <kbd>Space</kbd> hear again &nbsp; <kbd>?</kbd> hint &nbsp; <kbd>Esc</kbd> show me';
 }
 function showAsk(speak, keep = ''){
+  if (session.spNext) { session.sp = session.spNext; delete session.spNext; } // a spelling chosen in Settings mid-round starts here
   const w = cur();
   session.hints = 0;
   renderDots();
@@ -2104,8 +2107,8 @@ function check(){
     const rv = judge(typed, w);
     if (rv === null) return right(w, true);
     if (rv) {
-      const asked = rv.kind === 'sense' && senseCue(w), rv2 = asked ? {...rv, note: `${rv.note} This one asked for: ${asked.replace(/^The meaning asked: |\.$/g, '')}.`} : rv; // tier, then tire for tyre
-      (session.variants || (session.variants = {}))[w] = {typed, kind: rv.kind}; return right(w, true, {v: rv2, typed});
+      const rv2 = rv.kind === 'sense' && askedFor(w) ? {...rv, note: `${rv.note}${askedFor(w)}`} : rv; // tier, then tire for tyre
+      (session.variants || (session.variants = {}))[w] = {typed, kind: rv.kind, sp: roundMode(), f: rf(w)}; return right(w, true, {v: rv2, typed});
     }
     beep(false);
     session.retypes = (session.retypes || 0) + 1;
@@ -2117,7 +2120,7 @@ function check(){
   // A meaning cue was shown (license: the verb) and the other meaning's spelling typed: the right word, other meaning.
   const otherMeaning = v?.kind === 'sense' && !!senseCue(w);
   if (otherMeaning) (session.meaning || (session.meaning = {}))[w] = 1;
-  if (otherMeaning) v = j = {...v, kind: 'meaning', note: `${v.note} This one asked for: ${senseCue(w).replace(/^The meaning asked: |\.$/g, '')}.`};
+  if (otherMeaning) v = j = {...v, kind: 'meaning', note: `${v.note}${askedFor(w)}`};
   const ok = j !== false, type = ok ? '' : mistakeType(typed, rf(w));
   // A near word whose ending a voice swallows (privilege for privileged): one replay and a second try, before
   // anything is recorded. Not in the Daily five (the same rules for everyone), and once per word.
@@ -2133,7 +2136,7 @@ function check(){
   const replay = session.retried?.[w] === 1 && !session.answered[w], hints = session.hints + (replay ? 1 : 0) + (otherMeaning ? 2 : 0); // not after a skip; another meaning counts as helped
   if (replay) session.retried[w] = 2;
   session.answered[w] = 1;
-  if (v) (session.variants || (session.variants = {}))[w] = {typed, kind: v.kind};
+  if (v) (session.variants || (session.variants = {}))[w] = {typed, kind: v.kind, sp: roundMode(), f: rf(w)};
   record(w, typed, ok, type, hints, Date.now(), rowFrom(w), {...roundFields(), ...(otherMeaning ? {om: 1} : {})});
   if (ok) {
     session.res[session.i] = hints ? 'help' : 'ok';
@@ -2170,7 +2173,7 @@ function right(w, afterStudy, variant = null, replay = false){
   const verdict = vk === 'meaning' && !afterStudy ? 'Right word, other meaning' : afterStudy ? 'Got it' : replay && !session.hints ? 'Got it, after a replay (counts as a hint)' : session.hints || replay ? `Got it, with ${session.hints + (replay ? 1 : 0) > 1 ? 'hints' : 'a hint'}` : fixedIt ? 'Fixed it' : nowMastered ? `${right} · now mastered` : right;
   const run = session.run || 0;
   // A British (or other accepted) spelling: its note takes the place of "N in a row", under "You missed this one last time".
-  const notes = [fixedIt ? 'You missed this one last time.' : '', variant ? (variant.v.note || variantNote(variant.v, variant.typed, w)) : !fixedIt && !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : ''].filter(Boolean);
+  const notes = [fixedIt ? 'You missed this one last time.' : '', variant ? (variant.v.note || variantNote(variant.v, variant.typed, w)) + (vk === 'british' && roundMode() === 'us' ? settingsHint() : '') : !fixedIt && !afterStudy && (run === 5 || run === 10) ? `${run} in a row` : ''].filter(Boolean);
   // One insert, so the live region reads the verdict and the word once.
   // Screen readers say color and colour alike: with a spelling note, the letters of the word taught are read too.
   const letters = variant ? `<span class="vh"> ${esc(fw)}: ${esc(spellOutText(fw))}</span>` : '';
@@ -2288,11 +2291,12 @@ function finish(){
   $('p-rightchips').innerHTML = total > 1 && rightWords.length ? `<span class="msg" style="width:100%;margin:0">Spelled right:</span>${rightWords.map(w => `<button class="quiet" data-word="${esc(w)}">${esc(rf(w))}</button>`).join('')}` : '';
   // Other countries' spellings accepted this round: British ones in American mode (an American answer to a British word
   // the learner added isn't news), American ones in British mode, both in Canadian mode. Never Oxford or neutral forms.
-  const sm = roundMode(), kinds = sm === 'us' ? ['british', 'sense', 'canadian'] : SUMMARY_KINDS[sm];
-  const brit = Object.entries(session.variants || {}).filter(([w, x]) => session.answered[w] && kinds.includes(x.kind));
+  const kindsOf = m => m === 'us' ? ['british', 'sense', 'canadian'] : SUMMARY_KINDS[m];
+  const brit = Object.entries(session.variants || {}).filter(([w, x]) => session.answered[w] && kindsOf(x.sp || roundMode()).includes(x.kind));
+  const sps = new Set(brit.map(([, x]) => x.sp || roundMode())), sm = sps.size === 1 ? [...sps][0] : 'mixed'; // a Settings change mid-round: answers in both
   const caToo = brit.every(([w, x]) => x.kind === 'canadian' || UK_CA.has(norm(x.typed)) || (x.kind === 'sense' && !!ukGet('senses', norm(w))?.ca)); // only when every one is Canadian too
-  const otherName = sm === 'gb' ? 'American' : sm === 'ca' ? (brit.every(([, x]) => x.kind === 'american') ? 'American' : brit.every(([, x]) => x.kind === 'british') ? 'British' : 'American and British') : caToo ? 'British and Canadian' : 'British';
-  $('p-rightchips').insertAdjacentHTML('beforeend', brit.length ? `<span class="msg" style="width:100%;margin:0">${otherName} spellings accepted: ${esc(brit.map(([w, x]) => `${norm(x.typed)} (${rf(w)})`).join(', '))}.</span>` : '');
+  const otherName = sm === 'mixed' ? 'Other' : sm === 'gb' ? 'American' : sm === 'ca' ? (brit.every(([, x]) => x.kind === 'american') ? 'American' : brit.every(([, x]) => x.kind === 'british') ? 'British' : 'American and British') : caToo ? 'British and Canadian' : 'British';
+  $('p-rightchips').insertAdjacentHTML('beforeend', brit.length ? `<span class="msg" style="width:100%;margin:0">${otherName} spellings accepted: ${esc(brit.map(([w, x]) => `${norm(x.typed)} (${x.f || rf(w)})`).join(', '))}.</span>` : '');
   const best = bestRoundLine(session, Object.keys(session.answered).filter(w => !session.first[w] && !session.helped[w] && !session.added?.[w]).length);
   $('p-dsub').textContent = !total ? 'Ready for another go whenever you like.'
     : session.kind === 'retry' && !missed.length && !helped.length ? (total === 1 ? 'Right this time. It comes back on later days to lock in.' : `All ${total} right this time. They come back on later days to lock in.`)
@@ -2815,7 +2819,7 @@ function startSprint(sl){
   clearTimeout(nextTimer); stopTaps();
   session = {kind: 'sprint', sl, phase: 'count', words: [], i: 0, bag: shuffle([...pool]), pool, cur: '', n: 0, right: 0, misses: [], acc: 0, since: 0, running: false, tenSaid: false, tenSay: false,
     res: [], first: {}, helped: {}, answered: {}, added: {}, variants: {}, retried: {}, requeued: {}, startBox: {}, hints: 0, score: 0, fb: ''};
-  syncRunning();
+  syncRunning(); renderSpellCard(); // no upgrade card during a Sprint
   for (const id of ['p-start', 'p-run', 'p-done']) $(id).hidden = true;
   // The answer box is focused now, inside the tap, so the phone raises the keyboard. It stays editable (a read-only
   // box gets no keyboard on Android, nor later from a timer); anything typed during the 3-2-1 is cleared at go.
@@ -3229,7 +3233,7 @@ function syncSettings(){
   $('o-voice').value = opts.voice; $('o-rate').value = String(opts.rate); $('o-font').value = opts.font;
   $('o-ls').value = String(opts.ls); lsWords(); $('o-scale').value = String(opts.scale); $('o-sounds').checked = !!opts.sounds; $('o-family').checked = familyOn(); $('o-familyconfirm').hidden = true; document.querySelectorAll('input[name=ospell]').forEach(r => r.checked = r.value === spellMode());
 }
-$('gear').onclick = () => { settleLookup(); loadVoices(); renderCloud(); $('o-sysbox').hidden = !can('textScale'); $('o-system').checked = !!opts.followSystem; syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg']) $(id).textContent = ''; $('settings').showModal(); };
+$('gear').onclick = () => { settleLookup(); loadVoices(); renderCloud(); $('o-sysbox').hidden = !can('textScale'); $('o-system').checked = !!opts.followSystem; syncSettings(); renderInstall(); renderNative(); renderSupport(); $('o-wipeconfirm').hidden = true; for (const id of ['o-datamsg', 'o-remindmsg', 'o-supportmsg', 'o-spellsaid']) $(id).textContent = ''; $('settings').showModal(); };
 
 /* ---------- native-only settings: haptics and daily reminder ---------- */
 async function renderNative(){
@@ -3379,7 +3383,7 @@ $('o-wipeyes').onclick = () => {
   const keep = {cloud: opts.cloud, cloudAccount: opts.cloudAccount, cloudNoticed: opts.cloudNoticed, followSystem: opts.followSystem, cloudDeletePending: opts.cloudDeletePending, cloudPendingOK: opts.cloudPendingOK, cloudPendingOKPrev: opts.cloudPendingOKPrev};
   for (const k of KEYS) store.del(k);
   clearTimeout(nextTimer); session = null; current = null; laterWords = [];
-  loadState(); Object.assign(opts, keep, {intro: 1, grouped: 1}); settleSpelling(true); saveOpts(); renderSpellCard();
+  loadState(); Object.assign(opts, keep, {intro: 1, grouped: 1}); settleSpelling(true); saveOpts(); renderSpellCard(); staticWords();
   // Native extras (a scheduled reminder), and the cloud copy, which would otherwise come straight back. If iCloud
   // can't be reached now, the delete is remembered and happens before anything is merged again.
   const cloudGone = hadCloud ? cloudDelete(true) : Promise.resolve(true); // in another account: remembered, not attempted
@@ -3797,15 +3801,18 @@ function setSpelling(v, chosen = true){
   opts.spelling = {v, chosen}; saveOpts(); planned = null;
   if (was !== v) {
     // A round already running follows the new spelling for the words still to come (a shared list keeps its own).
-    if (session && !session.spList && session.kind !== 'sprint' && session.phase !== 'done') { session.sp = v; if (session.phase === 'ask' && !session.answered?.[cur()]) $('p-ctx').textContent = ctxText(cur()); if (session.phase === 'study') { setWord($('p-sword'), rf(cur())); $('p-sparts').textContent = partsText(rf(cur())); } }
-    if ($('o-spellsaid')) $('o-spellsaid').textContent = `${MODE_NAME[v]} spelling from now on.`;
+    const midRound = session && !session.spList && session.kind !== 'sprint' && session.phase !== 'done';
+    if (midRound) session.spNext = v;
+    if ($('o-spellsaid')) $('o-spellsaid').textContent = `${MODE_NAME[v]} spelling ${midRound ? 'from the next word' : 'from now on'}.`;
     staticWords();
     // A search on screen ("Did you mean", or a note in the old spelling) runs again in the new one.
-    if (!current && $('l-guess')?.value.trim() && $('l-sugg').innerHTML) findSpelling($('l-guess').value.trim());
+    if (!current && lastSearch && $('l-guess')?.value.trim() === lastSearch && $('l-sugg').innerHTML) findSpelling(lastSearch);
     renderAll();
     if (current && !$('l-result').hidden) { // the card in the new spelling, keeping what was done with it (logged, typed back)
       const keep = {ok: current.ok, logged: current.logged, entry: current.entry};
+      const y = scrollY, had = document.activeElement;
       showLookup([current.w], true); Object.assign(current, keep); applyLookMode();
+      revealTarget = null; scrollTo({top: y}); if (had?.isConnected && had !== document.body) had.focus({preventScroll: true}); // no jump to Copy
       if (keep.ok) { $('l-check').hidden = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; }
     }
     if (!$('o-remindbox').hidden && $('o-remind').checked) saveReminder(); // the scheduled questions follow it now
@@ -3995,7 +4002,9 @@ function exactWord(qs){
   if (!DICT?.has(nq) && !WORDS.some(w => w.toLowerCase() === nq)) return null;
   return pool().find(w => w.toLowerCase() === nq) || WORDS.find(w => w.toLowerCase() === nq) || nq;
 }
+let lastSearch = ''; // the text the suggestions on screen came from
 function findSpelling(qs, note){
+  lastSearch = String(qs || '').trim();
   if (hiddenWord(qs)) return showHidden();
   // A new search replaces the word on screen, so Copy can't copy the previous one.
   settleLookup(); current = null; $('l-result').hidden = true;

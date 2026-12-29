@@ -1968,13 +1968,13 @@
    "ca": true,
    "f": "cheque",
    "gb": "cheque (for paying from a bank), check (to look over, or a tick)",
-   "note": "cheque for a bank cheque"
+   "note": "cheque for paying from a bank"
   },
   "checks": {
    "ca": true,
    "f": "cheques",
    "gb": "cheques (for paying from a bank), checks (looks over, or ticks)",
-   "note": "cheques for bank cheques"
+   "note": "cheques for paying from a bank"
   },
   "curb": {
    "ca": false,

@@ -2735,7 +2735,7 @@ const workWords = async page => {
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'license' }));
       assert.match(await text(pg, '#l-homo'), /In British spelling: licence \(the noun\)\./);
       assert.equal(await pg.evaluate(() => variantNote({ kind: 'sense', note: 'licence is the British noun' }, 'licence', 'license')), 'Licence is the British and Canadian noun. Letterwise uses: license.');
-      assert.equal(await pg.evaluate(() => variantNote({ kind: 'sense', note: 'cheque for a bank cheque' }, 'cheque', 'check')), 'Cheque is the British and Canadian spelling, for a bank cheque. Letterwise uses: check.');
+      assert.equal(await pg.evaluate(() => variantNote({ kind: 'sense', note: 'cheque for paying from a bank' }, 'cheque', 'check')), 'Cheque is the British and Canadian spelling, for paying from a bank. Letterwise uses: check.');
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'dialog' }));
       assert.match(await text(pg, '#l-homo'), /^Also spelled dialogue\./);
       await pg.evaluate(() => runAction({ type: 'lookup', word: 'rhythm' }));
@@ -3071,7 +3071,7 @@ const workWords = async page => {
       await pg.evaluate(() => { setSpelling('ca'); showTab('lookup'); findSpelling('organise'); });
       await pg.waitForFunction(() => /organise is the British spelling\. Canadian spelling uses organize\..*organize/.test(document.getElementById('l-say').textContent));
       await pg.evaluate(() => { setSpelling('gb'); showTab('practice'); startRound(['behavior', 'color'], 'list'); setSpelling('us'); });
-      assert.equal(await pg.evaluate(() => spellProbe().sp), 'us', 'a running round follows a change in Settings for the words still to come');
+      assert.equal(await pg.evaluate(() => spellProbe().sp), 'gb', 'the word on screen keeps its spelling (the change starts at the next word; checked in the code review fixes)');
       await pg.evaluate(() => { setSpelling('gb'); startRound(['behavior', 'color'], 'list'); });
       assert.match(await pg.evaluate(() => judge('color', 'color').note), /^color is the American spelling\. You're learning British spelling: colour\.$/, 'a normal round never says "This list"');
       await pg.evaluate(() => { setSpelling('us'); startRound(['color'], 'list', { sp: 'gb' }); setSpelling('gb'); setSpelling('us'); });
@@ -3139,7 +3139,13 @@ const workWords = async page => {
       assert.doesNotMatch(await a.pg.evaluate(() => judge('colour', 'color', 'us').note), /Settings/);
       await a.ctx.close();
       const d = await modePage({ locale: 'de-DE', languages: ['de-DE'], opts: { intro: 1, grouped: 1, spelling: { v: 'us', chosen: false } } });
-      assert.deepEqual(await d.pg.evaluate(() => [/Settings/.test(judge('colour', 'color', 'us').note), /Settings/.test(judge('colour', 'color', 'us').note)]), [true, false], 'once a run');
+      assert.doesNotMatch(await d.pg.evaluate(() => judge('colour', 'color', 'us').note), /Settings/, 'not used up where it is never shown (Look up, Sprint, reminders)');
+      for (const want of [true, false]) { // shown in a round's feedback, once a run
+        await d.pg.evaluate(() => { showTab('practice'); startRound(['color'], 'list'); });
+        await d.pg.fill('#p-in', 'colour'); await d.pg.press('#p-in', 'Enter');
+        assert.equal(/You can choose British or Canadian spelling in Settings\./.test(await text(d.pg, '#p-fb')), want, 'once a run');
+        await d.pg.click('#p-next'); await d.pg.waitForFunction(() => spellProbe().phase === 'done');
+      }
       await d.ctx.close();
       // Canadian spelling: kerb by voice or Shortcuts opens curb, with the note.
       const c = await modePage({ opts: gbOpts('ca') });
@@ -3180,7 +3186,7 @@ const workWords = async page => {
       await pg.evaluate(() => { showTab('practice'); startRound(['licence', 'tire'], 'list'); });
       assert.match(await text(pg, '#p-ctx'), /The meaning asked: /);
       await pg.evaluate(() => setSpelling('us'));
-      assert.doesNotMatch(await text(pg, '#p-ctx'), /meaning asked/, 'no British cue once the round is American');
+      assert.match(await text(pg, '#p-ctx'), /The meaning asked: /, 'the word on screen keeps its cue: the change starts at the next word');
       await pg.evaluate(() => setSpelling('gb'));
       assert.match(await text(pg, '#p-ctx'), /The meaning asked: /, 'and back');
       for (let i = 0; i < 2; i++) { // licence answered with the other meaning, tire right
@@ -3248,6 +3254,41 @@ const workWords = async page => {
       await u.pg.waitForFunction(() => spellProbe().phase === 'done', null, { timeout: 4000 });
       assert.equal(await u.pg.$eval('#l-spellcard', e => e.hidden), false, 'back after it');
       await u.ctx.close();
+    });
+    await check('spelling modes: code review fixes (a mid-round change starts at the next word, the summary, the Settings line, searches, asked-for wording)', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts('us') });
+      await pg.evaluate(() => { showTab('practice'); startRound(['color', 'license'], 'list'); });
+      await pg.evaluate(() => setSpelling('gb'));
+      assert.equal(await text(pg, '#o-spellsaid'), 'British spelling from the next word.');
+      const first = await pg.evaluate(() => spellProbe().cur);
+      assert.equal(await pg.evaluate(() => spellProbe().sp), 'us', 'the word on screen stays American');
+      await pg.fill('#p-in', first === 'color' ? 'colour' : 'licence'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Right, in British spelling', 'judged as the American word it was asked as');
+      await pg.click('#p-next');
+      assert.equal(await pg.evaluate(() => spellProbe().sp), 'gb', 'the next word is British');
+      const second = await pg.evaluate(() => spellProbe().cur);
+      if (second === 'license') assert.match(await text(pg, '#p-ctx'), /The meaning asked: the noun/);
+      await pg.fill('#p-in', second === 'color' ? 'colour' : 'licence'); await pg.press('#p-in', 'Enter');
+      assert.equal(await text(pg, '#p-fb .verdict'), 'Correct');
+      await pg.click('#p-next').catch(() => {});
+      await pg.waitForFunction(() => spellProbe().phase === 'done');
+      assert.match(await text(pg, '#p-rightchips'), first === 'color' ? /British and Canadian spellings accepted: colour \(color\)\./ : /British and Canadian spellings accepted: licence \(license\)\./, 'each answer in its own spelling');
+      await pg.click('#gear');
+      assert.equal(await text(pg, '#o-spellsaid'), '', 'the line is for one visit');
+      await pg.evaluate(() => document.getElementById('settings').close());
+      // An edited search box isn't searched (or logged) on a spelling change; the search that ran is.
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => findSpelling('colr'));
+      await pg.fill('#l-guess', 'necesary');
+      const n0 = await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups') || '[]').length);
+      await pg.evaluate(() => setSpelling('us'));
+      assert.equal(await pg.evaluate(() => JSON.parse(localStorage.getItem('sb.lookups') || '[]').length), n0, 'no look-up added');
+      assert.doesNotMatch(await text(pg, '#l-sugg'), /necessary/, 'the edited text was not searched');
+      // "This one asked for": no doubled "for".
+      await pg.evaluate(() => setSpelling('gb'));
+      assert.equal(await pg.evaluate(() => askedFor('cheque')), ' This one asked for: paying from a bank.');
+      assert.doesNotMatch(await pg.evaluate(() => ['check', 'cheque', 'program', 'programme', 'meter', 'metre', 'tire', 'tyre', 'draft', 'draught', 'curb', 'kerb', 'story', 'storey', 'practice', 'practise', 'license', 'licence'].map(askedFor).join(' ')), /: for /);
+      await ctx.close();
     });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');

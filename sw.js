@@ -7,7 +7,7 @@
 // - Google Fonts: saved copy, refreshed in the background.
 const CACHE = 'letterwise-v1';
 const FONTS = 'letterwise-fonts-v1';
-const CORE = ['./', './index.html', './dict.json', './hyphen.json', './manifest.webmanifest',
+const CORE = ['./', './index.html', './dict.json', './hyphen.json', './hyphen-gb.json', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',
   './privacy.html', './support.html', './licenses.html'];
 const PAGE_TIMEOUT = 3000;
@@ -59,7 +59,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
-    if (/\/(dict|hyphen)\.json$|\/icons\//.test(url.pathname)) e.respondWith(cacheThenRefresh(e, req, CACHE));
+    if (/\/(dict|hyphen|hyphen-gb)\.json$|\/icons\//.test(url.pathname)) e.respondWith(cacheThenRefresh(e, req, CACHE));
     else e.respondWith(networkFirst(req, req.mode === 'navigate' ? PAGE_TIMEOUT : 0));
   } else if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     e.respondWith(cacheThenRefresh(e, req, FONTS));

@@ -3077,6 +3077,18 @@ const workWords = async page => {
       await ctx.close();
     });
 
+    await check('spelling modes: British forms split with the British patterns, which carry their license and are cached offline', async () => {
+      const gbFile = JSON.parse(fs.readFileSync(path.join(ROOT, 'hyphen-gb.json'), 'utf8'));
+      assert.ok(gbFile.patterns.length > 10000 && /must contain conditions identical to these/.test(gbFile.license), 'the ukhyphen conditions travel with the patterns');
+      assert.match(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), /'\.\/hyphen-gb\.json'/);
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      await pg.evaluate(() => wordParts('colour'));
+      await pg.waitForFunction(() => wordParts('colour').length > 1);
+      const r = await pg.evaluate(() => ['colour', 'jewellery', 'realise', 'recognise', 'paralyse', 'color', 'realize'].map(w => wordParts(w).join('·')));
+      assert.deepEqual(r.slice(0, 5), ['col·our', 'jew·ellery', 'real·ise', 're·cog·nise', 'para·lyse'], 'the British patterns (they split jewellery the same way the US ones do)');
+      assert.equal(r[5], 'col·or', 'American forms keep the US patterns');
+      await ctx.close();
+    });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

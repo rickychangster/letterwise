@@ -1278,23 +1278,35 @@ function trickyIdx(word){
   return s;
 }
 
-/* ---------- word parts (Liang hyphenation, US English patterns) ---------- */
-let HYPH = null, HMAX = 0;
-fetch('hyphen.json').then(r => r.json()).then(ps => {
-  const m = new Map();
+/* ---------- word parts (Liang hyphenation: US English patterns, and British ones for British forms) ---------- */
+let HYPH = null, HMAX = 0, HYPH_GB = null, HMAX_GB = 0, gbHyphLoading = false;
+function hyphTable(ps){
+  const m = new Map(); let max = 0;
   for (const p of ps) {
     const letters = p.replace(/\d/g, ''), pts = new Array(letters.length + 1).fill(0); let i = 0;
     for (const ch of p) { if (ch >= '0' && ch <= '9') pts[i] = +ch; else i++; }
-    m.set(letters, pts); HMAX = Math.max(HMAX, letters.length);
+    m.set(letters, pts); max = Math.max(max, letters.length);
   }
-  HYPH = m;
-  if (current) $('l-parts').textContent = partsText(current.f || current.w);
-}).catch(() => {});
+  return [m, max];
+}
+const redrawParts = () => { if (current) $('l-parts').textContent = partsText(current.f || current.w); if (session?.phase === 'study') $('p-sparts').textContent = partsText(rf(cur())); if ($('wordDlg')?.open && detailWord) $('wd-parts').textContent = partsText(spelled(detailWord)); };
+fetch('hyphen.json').then(r => r.json()).then(ps => { [HYPH, HMAX] = hyphTable(ps); redrawParts(); }).catch(() => {});
+// British and Canadian forms (colour, realise, storey) split with the British patterns (slice 18): the US ones give
+// colour no split and re·alise. Loaded the first time one is needed.
+function isBritishForm(lw){ if (KEY_OF.has(lw)) return true; const us = UK_US.get(lw); return !!us && ukGet('senses', us)?.f === lw; }
+function loadGBHyph(){
+  if (HYPH_GB || gbHyphLoading) return;
+  gbHyphLoading = true;
+  fetch('hyphen-gb.json').then(r => r.json()).then(d => { if (Array.isArray(d?.patterns)) { [HYPH_GB, HMAX_GB] = hyphTable(d.patterns); redrawParts(); } }).catch(() => {}).finally(() => { gbHyphLoading = false; });
+}
 function wordParts(word){
   if (!HYPH || word.length < 4 || !/^[a-z]+$/i.test(word)) return [word];
+  const gb = isBritishForm(word.toLowerCase());
+  if (gb && !HYPH_GB) loadGBHyph();
+  const T = gb && HYPH_GB ? HYPH_GB : HYPH, TMAX = gb && HYPH_GB ? HMAX_GB : HMAX;
   const w = '.' + word.toLowerCase() + '.', pts = new Array(w.length + 1).fill(0);
-  for (let i = 0; i < w.length; i++) for (let j = i + 1; j <= Math.min(w.length, i + HMAX); j++) {
-    const p = HYPH.get(w.slice(i, j)); if (p) p.forEach((v, k) => { if (v > pts[i + k]) pts[i + k] = v; });
+  for (let i = 0; i < w.length; i++) for (let j = i + 1; j <= Math.min(w.length, i + TMAX); j++) {
+    const p = T.get(w.slice(i, j)); if (p) p.forEach((v, k) => { if (v > pts[i + k]) pts[i + k] = v; });
   }
   const parts = []; let start = 0;
   for (let k = 2; k <= word.length - 2; k++) if (pts[k + 1] % 2) { parts.push(word.slice(start, k)); start = k; }

@@ -3161,6 +3161,39 @@ const workWords = async page => {
       assert.equal(await text(us.pg, '#p-fb .verdict'), 'Right, in British spelling');
       await us.ctx.close();
     });
+    await check('spelling modes: UX round 4 fixes (Learn mode copies the meaning typed, the summary, a cue after a switch, Also close)', async () => {
+      const { ctx, pg } = await modePage({ opts: gbOpts() });
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { setLookMode('learn'); findSpelling('license'); });
+      assert.equal(await pg.$eval('#l-copyuk', e => e.disabled), true, 'locked until typed');
+      await pg.fill('#l-in', 'licence'); await pg.press('#l-in', 'Enter');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'l-copyuk', 'the Copy for the spelling typed');
+      assert.equal(await pg.$eval('#l-copyuk', e => e.disabled), false);
+      assert.match(await text(pg, '#l-copyuk'), /^Copy licence/);
+      await pg.evaluate(() => findSpelling('license')); // the word itself typed: its own Copy
+      await pg.fill('#l-in', 'license'); await pg.press('#l-in', 'Enter');
+      assert.equal(await pg.evaluate(() => document.activeElement.id), 'l-copy');
+      await pg.evaluate(() => { showTab('practice'); startRound(['licence', 'tire'], 'list'); });
+      assert.match(await text(pg, '#p-ctx'), /The meaning asked: /);
+      await pg.evaluate(() => setSpelling('us'));
+      assert.doesNotMatch(await text(pg, '#p-ctx'), /meaning asked/, 'no British cue once the round is American');
+      await pg.evaluate(() => setSpelling('gb'));
+      assert.match(await text(pg, '#p-ctx'), /The meaning asked: /, 'and back');
+      for (let i = 0; i < 2; i++) { // licence answered with the other meaning, tire right
+        const w = await pg.evaluate(() => spellProbe().cur);
+        await pg.fill('#p-in', w === 'licence' ? 'license' : 'tire'); await pg.press('#p-in', 'Enter'); await pg.click('#p-next');
+      }
+      assert.equal(await text(pg, '#p-dline'), '1 on the first try, 1 with the other meaning');
+      assert.doesNotMatch(await text(pg, '#p-dsub'), /tough|hints/);
+      assert.match(await text(pg, '#p-rbody'), /Right word, other meaning.*spell the meaning asked/);
+      await pg.click('#tab-lookup');
+      await pg.evaluate(() => { setLookMode('quick'); findSpelling('color'); });
+      await pg.waitForTimeout(120);
+      const say = await text(pg, '#l-say');
+      if (/Also close/.test(say)) assert.match(say, /color: C\. O\. L\. O\. R\. colour: .*Also close/, 'the card text first');
+      assert.doesNotMatch(say, /\.\./, 'no double stops');
+      await ctx.close();
+    });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
       for (const where of ['Web app', 'Claude version', 'iPhone app', 'Android app']) assert.ok(t.includes(`<b>${where}`), `${where} has its own entry`);

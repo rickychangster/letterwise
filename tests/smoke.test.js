@@ -3267,8 +3267,8 @@ const workWords = async page => {
       await pg.click('#p-next');
       assert.equal(await pg.evaluate(() => spellProbe().sp), 'gb', 'the next word is British');
       const second = await pg.evaluate(() => spellProbe().cur);
-      if (second === 'license') assert.match(await text(pg, '#p-ctx'), /The meaning asked: the noun/);
-      await pg.fill('#p-in', second === 'color' ? 'colour' : 'licence'); await pg.press('#p-in', 'Enter');
+      if (second === 'license') assert.match(await text(pg, '#p-ctx'), /The meaning asked: the verb/, 'license is the British verb');
+      await pg.fill('#p-in', second === 'color' ? 'colour' : 'license'); await pg.press('#p-in', 'Enter');
       assert.equal(await text(pg, '#p-fb .verdict'), 'Correct');
       await pg.click('#p-next').catch(() => {});
       await pg.waitForFunction(() => spellProbe().phase === 'done');
@@ -3289,6 +3289,52 @@ const workWords = async page => {
       assert.equal(await pg.evaluate(() => askedFor('cheque')), ' This one asked for: paying from a bank.');
       assert.doesNotMatch(await pg.evaluate(() => ['check', 'cheque', 'program', 'programme', 'meter', 'metre', 'tire', 'tyre', 'draft', 'draught', 'curb', 'kerb', 'story', 'storey', 'practice', 'practise', 'license', 'licence'].map(askedFor).join(' ')), /: for /);
       await ctx.close();
+    });
+    await check('spelling modes: code review round 2 (the shell region path, Canadian kerb from Siri, Anki meanings, recognition tags, American dialogue)', async () => {
+      // A shell whose region() answers late on the first launch, then GB: offered with the card, never a silent switch.
+      const ctx = await browser.newContext({ serviceWorkers: 'block', locale: 'en-US' });
+      const pg = await ctx.newPage();
+      pg.on('pageerror', e => errors.push(`region: ${e.message}`));
+      await pg.addInitScript(() => {
+        const st = k => 'nat.' + k;
+        window.LetterwisePlatform = { api: 1, name: 'ios',
+          storage: { get: async k => localStorage.getItem(st(k)), set: async (k, v) => localStorage.setItem(st(k), v), remove: async k => localStorage.removeItem(st(k)) },
+          region: () => new Promise(r => setTimeout(() => r('GB'), location.hash === '#slow' ? 900 : 0)) };
+      });
+      await pg.goto(url + '#slow'); await pg.waitForFunction(() => typeof spellProbe === 'function' && spellProbe().spelling);
+      assert.equal((await pg.evaluate(() => spellProbe().spelling)).v, 'us', 'no answer in time: American for now');
+      await pg.goto('about:blank'); await pg.goto(url); await pg.waitForFunction(() => typeof spellProbe === 'function' && spellProbe().spelling);
+      const sp2 = await pg.evaluate(() => spellProbe().spelling);
+      assert.deepEqual([sp2.v, sp2.card], ['us', 'gb'], 'the next launch offers British with the card');
+      await ctx.close();
+      // '' is an answer (neither region known): not treated as a timeout.
+      const c2 = await browser.newContext({ serviceWorkers: 'block', locale: 'en-GB' });
+      const p2 = await c2.newPage();
+      await p2.addInitScript(() => { window.LetterwisePlatform = { api: 1, name: 'ios', storage: { get: async () => null, set: async () => {}, remove: async () => {} }, region: async () => '' }; });
+      await p2.goto(url); await p2.waitForFunction(() => typeof spellProbe === 'function' && spellProbe().spelling);
+      const sp3 = await p2.evaluate(() => spellProbe().spelling);
+      assert.deepEqual([sp3.v, !!sp3.retry], ['gb', false], 'the browser languages decide, once');
+      await c2.close();
+      // Canadian: kerb from Siri is kept as curb.
+      const c = await modePage({ opts: gbOpts('ca') });
+      await c.pg.evaluate(() => runAction({ type: 'looked-up', word: 'kerb' }));
+      assert.deepEqual(await c.pg.evaluate(() => spellProbe().lookups), ['curb']);
+      assert.equal(await c.pg.evaluate(() => recLang()), 'en-CA');
+      await c.ctx.close();
+      // British: Anki says which meaning; recognition never uses a tag like en-MT.
+      const b = await modePage({ opts: gbOpts(), store: { 'sb.lookups': [{ t: Date.now() - 864e5, w: 'license', ok: false, mode: 'quick' }] } });
+      assert.match(await b.pg.evaluate(() => { document.getElementById('a-which') && (document.getElementById('a-which').value = 'lookups'); return ankiFile().text; }), /license\[\/anki:tts\]<div>Listen and spell the word\.<\/div><div>The meaning asked: the verb\.<\/div>/);
+      await b.ctx.close();
+      // American: "dialogue" opens as said, with dialog under it, and typing dialogue unlocks Copy.
+      const a = await modePage({ opts: gbOpts('us') });
+      await a.pg.click('#tab-lookup');
+      await a.pg.evaluate(() => { setLookMode('learn'); showLookup(['dialogue']); });
+      assert.equal(await a.pg.evaluate(() => document.getElementById('l-word').textContent.replace(/\s/g, '')), 'dialogue');
+      assert.match(await text(a.pg, '#l-homo'), /Also spelled dialog\./);
+      await a.pg.fill('#l-in', 'dialogue'); await a.pg.press('#l-in', 'Enter');
+      assert.equal(await text(a.pg, '#l-verdict'), "Yes, that's it.");
+      assert.deepEqual(await a.pg.evaluate(() => spellProbe().lookups), ['dialog'], 'history keeps the American key');
+      await a.ctx.close();
     });
     await check('privacy page covers the web, Claude, iPhone and Android versions', async () => {
       const t = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');

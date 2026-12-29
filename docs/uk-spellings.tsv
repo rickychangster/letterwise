@@ -112,6 +112,7 @@ curated	defenses	defences
 -ll	deviled	devilled
 -ll	dialed	dialled
 -ll	dialing	dialling
+both	dialog	dialogue
 curated	diarrhea	diarrhoea
 -ise	digitized	digitised
 -our	discoloration	discolouration
@@ -122,6 +123,8 @@ curated	diarrhea	diarrhoea
 -our	dishonored	dishonoured
 -ise	disorganized	disorganised
 curated	distill	distil
+sense	draft	draught
+sense	drafts	draughts
 -ise	dramatize	dramatise
 -ll	dueling	duelling
 curated	edema	oedema
@@ -453,6 +456,8 @@ curated	specialty	speciality
 -ise	sterilization	sterilisation
 -ise	sterilize	sterilise
 -ise	sterilized	sterilised
+sense	stories	storeys
+sense	story	storey
 -ise	subsidize	subsidise
 -ise	subsidized	subsidised
 curated	sulfur	sulphur

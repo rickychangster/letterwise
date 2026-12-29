@@ -2896,7 +2896,7 @@ const workWords = async page => {
     };
     const gbOpts = (v = 'gb') => ({ intro: 1, grouped: 1, spelling: { v, chosen: true } });
     await check('spelling modes: the default comes from the first English language, once; upgraders keep American with a card', async () => {
-      for (const [locale, langs, want] of [['en-GB', null, 'gb'], ['en-IE', null, 'gb'], ['en-AU', null, 'gb'], ['en-IN', null, 'gb'], ['en-CA', null, 'ca'], ['en-US', null, 'us'], ['fr-FR', ['fr-FR', 'en-GB'], 'gb'], ['fr-FR', ['fr-FR'], 'us'], ['en-150', ['en-150'], 'gb']]) {
+      for (const [locale, langs, want] of [['en-GB', null, 'gb'], ['en-IE', null, 'gb'], ['en-AU', null, 'gb'], ['en-IN', null, 'gb'], ['en-CA', null, 'ca'], ['en-US', null, 'us'], ['fr-FR', ['fr-FR', 'en-GB'], 'gb'], ['fr-FR', ['fr-FR'], 'us'], ['fr-CA', ['fr-CA'], 'ca'], ['en-150', ['en-150'], 'gb']]) {
         const { ctx, pg } = await modePage({ locale, languages: langs });
         const s = await pg.evaluate(() => spellProbe().spelling);
         assert.equal(s.v, want, `${locale} ${langs || ''}`);
@@ -2956,7 +2956,7 @@ const workWords = async page => {
         "american: canceled is the American spelling. You're learning British spelling: cancelled.", 'sense: Both are British spellings, for different meanings: tyre (a wheel), tire (to get tired).',
         'wrong', "american: analyzes is the American spelling. You're learning British spelling: analyses.", 'wrong',
         'british: organise is the British spelling. Canadian spelling uses organize.', 'american: center is the American spelling. Canadian spelling uses centre.',
-        'british: Tyre for a wheel is the British spelling. Canadian spelling uses tire.', 'sense: Both are British spellings, for different meanings: cheque (a bank cheque), check (everything else).',
+        'british: tyre is the British spelling, for a wheel. Canadian spelling uses tire.', 'sense: Both are British spellings, for different meanings: cheque (a bank cheque), check (everything else).',
         'british: colour is the British and Canadian spelling. Letterwise uses American spelling: color.']);
       await ctx.close();
     });
@@ -3033,9 +3033,11 @@ const workWords = async page => {
     });
     await check('spelling modes: grouping starts with a badge snapshot; shared senses forms; reminders record under the key', async () => {
       const now = Date.now(), d = 864e5;
-      const { ctx, pg } = await modePage({ opts: { intro: 1, spelling: { v: 'gb', chosen: true } }, store: {
-        'sb.log': [{ t: now - 3 * d, w: 'grey', typed: 'grey', ok: true, type: '', hints: 0 }, { t: now - 2 * d, w: 'gray', typed: 'gray', ok: true, type: '', hints: 0 }] } });
-      assert.deepEqual(await pg.evaluate(() => [spellProbe().grouped, Object.keys(spellProbe().badges || {}).includes('first')]), [1, true], 'snapshot taken before grouping counts');
+      const words = ['rhythm', 'necessary', 'separate', 'definitely', 'calendar', 'tomorrow', 'weird', 'receive', 'grey', 'gray'];
+      const mastered = words.flatMap((w, i) => [0, 1, 2].map(k => ({ t: now - (30 - i) * d + k * 2 * d, w, typed: w, ok: true, type: '', hints: 0 })));
+      const { ctx, pg } = await modePage({ opts: { intro: 1, spelling: { v: 'gb', chosen: true } }, store: { 'sb.log': mastered } });
+      assert.deepEqual(await pg.evaluate(() => [spellProbe().grouped, Object.keys(spellProbe().badges || {}).includes('ten')]), [1, true], 'ten mastered before grouping (grey and gray were two): the badge is kept');
+      assert.ok(await pg.evaluate(() => !!badges().ten), 'and still shown, though grouping counts nine');
       await pg.evaluate(() => runAction({ type: 'shared', word: 'cheque' }));
       assert.ok((await pg.evaluate(() => spellProbe().lookups)).includes('cheque'), 'cheque is its own word in British mode');
       await pg.evaluate(() => runAction({ type: 'answered', word: 'colour', key: 'color', typed: 'colour' }));
@@ -3054,8 +3056,15 @@ const workWords = async page => {
       const anki = await pg.evaluate(() => { document.getElementById('a-which') && (document.getElementById('a-which').value = 'lookups'); return ankiFile().text; });
       assert.match(anki, /\[anki:tts lang=en_GB\]/); assert.doesNotMatch(anki, /en_US/);
       assert.deepEqual(await pg.evaluate(() => { const a = recLang(); setSpelling('us'); return [a, recLang()]; }), ['en-GB', 'en-US']);
-      await pg.evaluate(() => { setSpelling('gb'); startRound(['color'], 'list'); setSpelling('us'); });
+      await pg.evaluate(() => { setSpelling('gb'); startRound(['behavior', 'color'], 'list'); setSpelling('us'); });
       assert.deepEqual(await pg.evaluate(() => [spellProbe().sp, spelled('color', spellProbe().sp), spelled('color')]), ['gb', 'colour', 'color'], 'the round keeps its spelling; the rest follows the setting');
+      assert.match(await pg.evaluate(() => judge('color', 'color').note), /^color is the American spelling\. You're learning British spelling: colour\.$/, 'a normal round never says "This list"');
+      await pg.evaluate(() => { setSpelling('gb'); startRound(['behavior'], 'list'); });
+      await pg.click('#p-hintbtn'); await pg.click('#p-hintbtn');
+      assert.match(await pg.$eval('#p-hintview .blanks', e => e.getAttribute('aria-label')), /^9 letters/, 'hints count behaviour\'s letters');
+      // Changing the setting with a card open shows the card in the new spelling.
+      await pg.evaluate(() => { setSpelling('us'); showTab('lookup'); setLookMode('quick'); runAction({ type: 'lookup', word: 'color' }); setSpelling('gb'); });
+      assert.equal(await text(pg, '#l-word'), 'colour');
       await ctx.close();
     });
 

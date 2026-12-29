@@ -150,8 +150,7 @@ SENSES_CA = {"check", "checks", "license", "licenses", "practice", "practices", 
 SENSES_SWITCH = {"practiced", "practicing"}
 # Canadian mode teaches the British form only where Canadian usage prefers it: the pairs and
 # both forms the Canadian checker accepts (ca), hand-reviewed, plus these it misses.
-CA_PREFER_EXTRA = {"dialogue", "axe", "moustache", "moustaches", "pyjamas", "omelette", "omelettes",
-                   "worshipped", "worshipping"}
+CA_PREFER_EXTRA = {"dialogue", "axe", "moustache", "moustaches", "pyjamas", "worshipped", "worshipping"}
 
 BOTH = {
     "judgment": ["judgement"], "judgments": ["judgements"],

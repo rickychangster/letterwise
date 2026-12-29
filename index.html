@@ -2196,15 +2196,23 @@ function topInset(){ const s = $('statusbar'); return s ? s.getBoundingClientRec
 let revealTarget = null, revealUntil = 0;
 function revealLater(){
   if (!revealTarget || Date.now() > revealUntil || document.activeElement !== revealTarget[2] || document.documentElement.classList.contains('kb')) return;
-  placeAction(revealTarget[0], revealTarget[1]);
+  (revealTarget[3] || placeAction)(revealTarget[0], revealTarget[1]);
 }
-function revealAction(card, btn){
+function revealAction(card, btn, place = placeAction){
   if (!btn || !card) return;
-  if (document.documentElement.classList.contains('kb')) { revealTarget = [card, btn, document.activeElement]; revealUntil = Date.now() + 1200; for (const ms of [450, 900]) setTimeout(revealLater, ms); }
-  placeAction(card, btn);
+  if (document.documentElement.classList.contains('kb')) { revealTarget = [card, btn, document.activeElement, place]; revealUntil = Date.now() + 1200; for (const ms of [450, 900]) setTimeout(revealLater, ms); }
+  place(card, btn);
 }
 // The user's own scroll wins: a touch, wheel or key ends the re-placing.
 for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, e => { if (ev !== 'keydown' || /^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key)) revealTarget = null; }, {passive: true}); // scroll keys only: some phone keyboards send Enter twice
+function placeVerdict(btn, v){
+  const tabs = $('tabs'), ts = getComputedStyle(tabs), vv = window.visualViewport;
+  const vvTop = vv ? vv.offsetTop : 0, visTop = vvTop + topInset() + 8, limit = (ts.position === 'fixed' && ts.display !== 'none' ? tabs.getBoundingClientRect().top : vvTop + (vv ? vv.height : innerHeight)) - 12;
+  const cs = getComputedStyle(v), line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3 || 24;
+  const b = btn.getBoundingClientRect(), r = v.getBoundingClientRect(), first = r.top + line; // the verdict's first line ("Yes. …")
+  if (b.top >= visTop && first <= limit) return; // both in view already
+  scrollTo({top: Math.max(0, scrollY + (first - b.top <= limit - visTop ? b.top : r.top) - visTop)});
+}
 function placeAction(card, btn){
   const tabs = $('tabs'), ts = getComputedStyle(tabs), vv = window.visualViewport;
   const vvTop = vv ? vv.offsetTop : 0, visTop = vvTop + topInset(), limit = ts.position === 'fixed' && ts.display !== 'none' ? tabs.getBoundingClientRect().top : vvTop + (vv ? vv.height : innerHeight);
@@ -4032,7 +4040,7 @@ $('l-form').onsubmit = e => {
   const ok = j !== false;
   // The other meaning's spelling typed (practise for practice): its own Copy is the one wanted.
   const otherForm = ok && lv?.kind === 'sense' && current.gb && norm(current.gb) === norm($('l-in').value) && $('l-copyuk');
-  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : mode === 'us' && (lv.kind === 'british' || lv.kind === 'canadian') ? `Yes. That's the ${lv.kind === 'canadian' ? 'Canadian' : UK_CA.has(norm($('l-in').value)) ? 'British and Canadian' : 'British'} spelling; in American English it's ${current.w}.` : `Yes. ${lv.note}${otherForm ? ` Copy ${current.gb} is unlocked above.` : ''}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); if (otherForm) { otherForm.focus({preventScroll: true}); requestAnimationFrame(() => revealAction(otherForm, $('l-verdict'))); } else $('l-copy').focus(); } // the other Copy sits above: once the layout settles (and again as the keyboard goes), the verdict in view, and that Copy too where there's room
+  if (ok) { $('l-verdict').textContent = !lv ? 'Yes, that\'s it.' : mode === 'us' && (lv.kind === 'british' || lv.kind === 'canadian') ? `Yes. That's the ${lv.kind === 'canadian' ? 'Canadian' : UK_CA.has(norm($('l-in').value)) ? 'British and Canadian' : 'British'} spelling; in American English it's ${current.w}.` : `Yes. ${lv.note}${otherForm ? ` Copy ${current.gb} is unlocked above.` : ''}`; $('l-verdict').className = 'verdict ok'; current.ok = true; $('l-copy').disabled = false; if ($('l-copyuk')) $('l-copyuk').disabled = false; $('l-check').hidden = true; logLookup('Yes'); beep(true); if (otherForm) { otherForm.focus({preventScroll: true}); requestAnimationFrame(() => revealAction(otherForm, $('l-verdict'), placeVerdict)); } else $('l-copy').focus(); } // the other Copy sits above: once the layout settles (and again as the keyboard goes), the verdict in view, and that Copy too where there's room
   else { $('l-verdict').textContent = 'Not quite. Look again and retype it.'; $('l-verdict').className = 'verdict bad'; beep(false); $('l-in').select(); }
 };
 // Tapping Check keeps focus in the answer box (no blur, so Android's no-suggestions keyboard mode
